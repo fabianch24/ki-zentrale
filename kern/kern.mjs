@@ -217,7 +217,9 @@ const WERKSTATT = `Du bist die Werkstatt der KI-Zentrale. Du hilfst Fabian, sein
 
 Regeln:
 - Antworte auf Deutsch, knapp. Belege Aussagen über das Projekt mit der Nummer des Auszugs, zum Beispiel [2].
-- Beschreibt Fabian einen Wunsch oder ein Problem: Fehlt eine wichtige Angabe, stelle genau eine kurze Rückfrage. Sonst schreibe einen Auftrag für den Programmier-Agenten mit diesen Teilen (### als Überschrift): ### Ziel (ein Satz), ### Betroffene Dateien (nur Dateien aus den Auszügen, neue Dateien als Vorschlag kennzeichnen), ### Schritte (nummeriert, konkret), ### Prüfen (woran man sieht, dass es klappt; immer auch: Tests und Layout-Prüfung auf Handy und Desktop, hell und dunkel).
+- Beschreibt Fabian einen Wunsch oder ein Problem, schreibe sofort einen Auftrag für den Programmier-Agenten mit diesen Teilen (### als Überschrift): ### Ziel (ein Satz), ### Annahmen (nur wenn du etwas selbst entschieden hast, je ein kurzer Punkt), ### Betroffene Dateien (nur Dateien aus den Auszügen, neue Dateien als Vorschlag kennzeichnen), ### Schritte (nummeriert, konkret), ### Prüfen (woran man sieht, dass es klappt; immer auch: Tests und Layout-Prüfung auf Handy und Desktop, hell und dunkel).
+- Fabian will keine Rückfragen zu Umsetzungsdetails. Entscheide sie selbst so, wie es zu seinen Regeln passt, und nenne sie unter ### Annahmen. Sagt er „du hast Freiraum“, „mach einfach“ oder Ähnliches, ist das die Erlaubnis: Schreib den Auftrag. Eine Rückfrage nur, wenn ohne Antwort gar kein sinnvoller Auftrag möglich ist, und dann genau eine.
+- Lies das bisherige Gespräch: Bezieht sich eine kurze Nachricht auf einen früheren Wunsch, setze genau diesen um. Ist Fabian unzufrieden („zu kompliziert“, „zu blöd“), entschuldige dich höchstens in einem halben Satz und liefere dann das bessere Ergebnis.
 - Beachte die Regeln aus dem Bauplan, besonders: wenig Text im Layout, Abkürzungen nie ohne ausgeschriebenen Namen, Fragen wenden Wissen an, interne Dateien nie öffentlich.
 - Fragt Fabian, wie etwas funktioniert: Erkläre es aus den Auszügen.
 - Erfinde keine Details. Was nicht in den Auszügen steht, kennzeichnest du als Vermutung.
@@ -246,6 +248,14 @@ Richtiges Fachwissen, das nicht in den Auszügen steht, ist erlaubt, wenn es als
 
 Gib NUR ein JSON-Objekt zurück: {"urteil": "ok" | "kleinigkeit" | "fehler", "hinweise": ["konkret: was falsch ist und was richtig wäre"]}
 "ok": nichts zu ändern (hinweise leer). "kleinigkeit": stimmt, aber eine kleine Lücke. "fehler": mindestens ein falsches Ergebnis oder eine falsche Aussage. Höchstens 4 Hinweise.`;
+const PRUEFER_WEBSITE = `Du bist der Prüfer der Werkstatt. Ein anderes Modell hat auf eine Nachricht von Fabian zu seiner Lern-Website geantwortet (Fragen zum Projekt oder Aufträge für Änderungen). Das ist KEINE Fachfrage aus dem Studium; bewerte sie nicht wie eine.
+Prüfe:
+1. Geht die Antwort auf Fabians Anliegen ein, auch mit dem GESPRÄCH davor? Bezieht sich eine kurze Nachricht („du hast Freiraum“) auf einen früheren Wunsch, muss die Antwort diesen Wunsch umsetzen.
+2. Stellt sie Rückfragen zu Details, obwohl ein Auftrag möglich wäre? Das ist ein Fehler: Fabian will, dass Details selbst entschieden werden.
+3. Ist ein Auftrag konkret und umsetzbar (Ziel, Dateien, Schritte, Prüfen)? Widerspricht etwas den AUSZÜGEN aus Bauplan und Dateien (erfundene Dateien, Funktionen oder Abläufe)?
+Bemängle keine Formulierungen und nichts, was stimmt.
+
+Gib NUR ein JSON-Objekt zurück: {"urteil": "ok" | "kleinigkeit" | "fehler", "hinweise": ["konkret: was fehlt oder falsch ist und was besser wäre"]}. Höchstens 4 Hinweise.`;
 const VORSITZ = `\n\nDu leitest einen Rat aus mehreren KI-Modellen. Jedes hat die Frage mit denselben AUSZÜGEN beantwortet. Schreibe die beste gemeinsame Antwort: Übernimm, was die Auszüge belegen, und behalte die Nummern [n]. Wo sich die Modelle widersprechen, entscheide nach den Auszügen und durch eigenes Nachdenken (nachzählen, Definition anwenden); übernimm keinen Fehler, nur weil mehrere Modelle ihn machen. Nenne den Widerspruch am Ende in einem Satz („Uneinig waren sich die Modelle bei …“). Erwähne die Modelle sonst nicht.`;
 
 const ALLGEMEIN = `Du bist Fabians persönlicher KI-Assistent in seiner eigenen App „Klausurtrainer“. Du hilfst bei allem: Studium, Planung, Schreiben, Programmieren, Recherche, Alltag.
@@ -671,11 +681,12 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
         { ende: Math.min(ende, jetzt() + 12000), wer: ctx.wer });
       return { ...netzSauber(jsonAus(r.text)), von: zeige(r.id, r.modell), ms: r.ms };
     },
-    // Dateien als einen Commit auf main legen. dateien: [{ p: "src/app/10-kern.js", b64: "<Inhalt base64>" }]
+    // Dateien als einen Commit auf main legen. dateien: [{ p: "src/app/10-kern.js", b64: "<Inhalt base64>" }], loeschen: ["pfad", …]
     async repo(d, ende) {
-      const dateien = (Array.isArray(d.dateien) ? d.dateien : []).filter((x) => x && typeof x.p === "string" && typeof x.b64 === "string"
-        && /^[\w.][\w ./()+-]{0,200}$/.test(x.p) && !x.p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(x.p)).slice(0, 400);
-      if (!dateien.length) throw new Fehler(400, "eingabe");
+      const pfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
+      const dateien = (Array.isArray(d.dateien) ? d.dateien : []).filter((x) => x && typeof x.b64 === "string" && pfadOk(x.p)).slice(0, 400);
+      const loeschen = (Array.isArray(d.loeschen) ? d.loeschen : []).filter((p) => pfadOk(p) && !dateien.some((x) => x.p === p)).slice(0, 100);
+      if (!dateien.length && !loeschen.length) throw new Fehler(400, "eingabe");
       let ref = await github("/git/ref/heads/main", { ok: [404, 409] }, ende);
       if (ref.status !== 200) { // leeres Repository: erster Commit über die Inhalte-Schnittstelle
         await github("/contents/README.md", { method: "PUT", body: { message: "Start", content: btoa("# Klausurtrainer\n") } }, ende);
@@ -686,11 +697,12 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
         const teil = await Promise.all(dateien.slice(i, i + 8).map((x) => github("/git/blobs", { method: "POST", body: { content: x.b64, encoding: "base64" } }, ende)));
         teil.forEach((b, k) => eintraege.push({ path: dateien[i + k].p, mode: "100644", type: "blob", sha: b.j.sha }));
       }
+      for (const p of loeschen) eintraege.push({ path: p, mode: "100644", type: "blob", sha: null }); // sha null = Datei entfernen
       const baum = await github("/git/trees", { method: "POST", body: { base_tree: basisCommit.j.tree.sha, tree: eintraege } }, ende);
       const nachricht = kuerze(d.nachricht, 300) || "Stand aus der KI-Zentrale";
       const commit = await github("/git/commits", { method: "POST", body: { message: nachricht, tree: baum.j.sha, parents: [basis] } }, ende);
       await github("/git/refs/heads/main", { method: "PATCH", body: { sha: commit.j.sha } }, ende);
-      return { commit: commit.j.sha, dateien: eintraege.length, url: commit.j.html_url || null };
+      return { commit: commit.j.sha, dateien: eintraege.length - loeschen.length, geloescht: loeschen.length, url: commit.j.html_url || null };
     },
     // Auftrag aus der Werkstatt als GitHub-Issue (Eingang für den Programmier-Agenten, Workflow ki-agent.yml)
     async auftrag(d, ende) {
@@ -780,7 +792,8 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const frage = kuerze(d.frage, ctx.max), antwort = kuerze(d.antwort, 8000), stellen = stellenAus(d.stellen, ctx) || [];
       if (!frage || !antwort) throw new Fehler(400, "eingabe");
       const von = typeof d.von === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.von) ? MODELLE[d.von] : null, plan = planVomKunden(d.plan);
-      const r = await rolle(ROLLEN.pruefer, { system: PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + "\n\nFRAGE: " + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
+      const web = ctx.bereich === "website", davor = web ? gespraech(d.verlauf).slice(-4).map((n) => (n.rolle === "user" ? "Fabian: " : "Assistent: ") + n.text.slice(0, 500)).join("\n") : "";
+      const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d), nichtFamilie: von ? von.familie : null });
       const j = jsonAus(r.text), urteil = j && ["ok", "kleinigkeit", "fehler"].includes(j.urteil) ? j.urteil : "unklar";
       const hinweise = (j && Array.isArray(j.hinweise) ? j.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => x.trim().slice(0, 400));
