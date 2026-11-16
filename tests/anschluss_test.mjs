@@ -10,7 +10,8 @@ import { FIREBASE } from "../netlify/functions/mcp/mcp.mjs";
 let fehler = 0, n = 0;
 const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const O = "https://prufungstrainer.netlify.app", RUECK = "https://claude.ai/api/mcp/auth_callback";
-const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test" };
+const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test", GITHUB_TOKEN: "gh-test" };
+let gestartet = null;
 const env = (k) => ENV[k];
 let firestore = null, modellAufrufe = 0;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
@@ -23,6 +24,16 @@ const holen = async (url, opt = {}) => {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
     if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
     return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
+  }
+  if (url.startsWith("https://api.github.com/repos/fabianch24/klausurtrainer/")) {
+    if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
+    const p = url.slice(url.indexOf("/klausurtrainer/") + 15);
+    const lauf = { id: 111, run_number: 3, name: "Neue Vorlesungen", status: "completed", conclusion: "failure", created_at: "2026-11-16T22:20:00Z", run_started_at: "2026-11-16T22:20:05Z", updated_at: "2026-11-16T22:32:20Z", head_commit: { message: "Klausurtrainer 5.14.1\nDetails" } };
+    if (/^\/actions\/(workflows\/vorlesungen\.yml\/)?runs\?per_page=\d+$/.test(p)) return antwortJson({ workflow_runs: [lauf] });
+    if (p.startsWith("/actions/runs/111/jobs")) return antwortJson({ jobs: [{ id: 222, name: "lernpfad", status: "completed", conclusion: "failure", steps: [{ name: "Bauen und prüfen", status: "completed", conclusion: "failure" }, { name: "Veröffentlichen", status: "completed", conclusion: "skipped" }] }] });
+    if (p === "/actions/jobs/222/logs") return new Response("2026-11-16T22:30:00.1234567Z OK   alles gut\n2026-11-16T22:30:01.1234567Z    Zusammenfassung bwa-sb1 V5 → ragt seitlich aus th\n2026-11-16T22:30:02.1234567Z Layout-Funde: 2\n2026-11-16T22:30:03.1234567Z ##[error]Process completed with exit code 1.\n", { status: 200 });
+    if (p === "/actions/workflows/vorlesungen.yml/dispatches" && opt.method === "POST") { gestartet = JSON.parse(opt.body); return new Response(null, { status: 204 }); }
+    return antwortJson({ message: "Not Found" }, 404);
   }
   return antwortJson({}, 404);
 };
@@ -74,7 +85,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 7 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description), "tools/list: 7 Werkzeuge mit Schema");
+ok(liste.result.tools.length === 10 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description), "tools/list: 10 Werkzeuge mit Schema");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -92,6 +103,14 @@ const gm = await ruf("gedaechtnis_merken", { knoten: [{ n: "Fabian", typ: "perso
 ok(/Gemerkt: 2 Knoten, 1 Kanten/.test(gm.content[0].text) && firestore && firestore.fields.knoten, "gedaechtnis_merken schreibt nach Firestore (Alias FW1 = Sprachwissenschaft)");
 const gs = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
 ok(/Fabian \(person\).*17\.02\.2027/.test(gs.content[0].text) && /Fabian → schreibt Klausur → Sprachwissenschaft/.test(gs.content[0].text), "gedaechtnis_suchen findet Knoten und Kante");
+const gl = await ruf("github_laeufe", { ablauf: "vorlesungen.yml", anzahl: 3 });
+ok(!gl.isError && /#3 Neue Vorlesungen · fehlgeschlagen · 12 Min · .* · Nummer 111 · „Klausurtrainer 5\.14\.1“/.test(gl.content[0].text), "github_laeufe: Lauf mit Ergebnis, Dauer, Nummer und erster Zeile der Nachricht");
+const gd = await ruf("github_lauf", { nummer: "111" });
+ok(!gd.isError && gd.content[0].text.includes("- Bauen und prüfen: fehlgeschlagen") && gd.content[0].text.includes("ragt seitlich aus th") && gd.content[0].text.includes("##[error]") && !gd.content[0].text.includes("alles gut"), "github_lauf: Schritte und nur die wichtigen Protokollzeilen");
+const gst = await ruf("github_starten", { ablauf: "vorlesungen.yml" });
+ok(!gst.isError && gestartet && gestartet.ref === "main", "github_starten: startet den Lernpfad-Ablauf auf main");
+const gx = await ruf("github_starten", { ablauf: "ki-agent.yml" });
+ok(gx.isError, "github_starten: andere Abläufe werden nicht gestartet");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");

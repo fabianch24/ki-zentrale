@@ -59,7 +59,20 @@ const WERKZEUGE = [
       knoten: { type: "array", maxItems: 10, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
 ];
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen"]);
+// GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
+// Abläufe starten. Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Actions: Read“, zum Starten „Actions: Read and write“.
+const ABLAEUFE = ["vorlesungen.yml", "veroeffentlichen.yml", "ki-agent.yml"], STARTBAR = ["vorlesungen.yml", "veroeffentlichen.yml"];
+WERKZEUGE.push(
+  { name: "github_laeufe", title: "GitHub-Abläufe: letzte Läufe",
+    description: "Zeigt die letzten Läufe der GitHub-Abläufe des Klausurtrainers (Neue Vorlesungen, Prüfen und veröffentlichen, KI-Agent) mit Ergebnis, Dauer, Zeit und Nummer. Statt die GitHub-Seite im Browser zu lesen.",
+    inputSchema: { type: "object", properties: { ablauf: { type: "string", enum: ABLAEUFE, description: "Optional: nur dieser Ablauf." }, anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
+  { name: "github_lauf", title: "GitHub-Ablauf: ein Lauf im Detail",
+    description: "Schritte eines Laufs mit Ergebnis und die wichtigen Protokollzeilen (Fehler, Prüfergebnisse, Meldungen des Lernpfads). Nummer aus github_laeufe.",
+    inputSchema: { type: "object", properties: { nummer: { type: "string", description: "Lauf-Nummer (run id) aus github_laeufe." } }, required: ["nummer"] } },
+  { name: "github_starten", title: "GitHub-Ablauf starten",
+    description: "Startet einen Ablauf auf main: vorlesungen.yml (neue Vorlesungen in den Lernpfad) oder veroeffentlichen.yml (bauen, prüfen, veröffentlichen).",
+    inputSchema: { type: "object", properties: { ablauf: { type: "string", enum: STARTBAR } }, required: ["ablauf"] } });
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "github_laeufe", "github_lauf"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_") };
 
 /* ---------- Firestore (REST) als Fabian ---------- */
@@ -309,6 +322,59 @@ authM.onAuthStateChanged(auth, zeige);
       const { tok, netz } = await netzLesen(a), z = merge(netz, v);
       await netzSchreiben(a, tok, netz);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten.";
+    }
+    if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
+    throw new Error("Unbekanntes Werkzeug " + name);
+  }
+
+  /* --- GitHub-Abläufe --- */
+  async function gh(pfad, ende, opt = {}) {
+    const tok = env("GITHUB_TOKEN"), repo = env("GITHUB_REPO") || "fabianch24/klausurtrainer";
+    if (!tok) throw new Error("Die KI-Zentrale hat keinen GitHub-Schlüssel.");
+    const r = await holen(pfad.startsWith("https://") ? pfad : "https://api.github.com/repos/" + repo + pfad, { method: opt.method || "GET", body: opt.body ? JSON.stringify(opt.body) : undefined,
+      headers: { authorization: "Bearer " + tok, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "klausurtrainer-ki", ...(opt.body ? { "content-type": "application/json" } : {}) },
+      signal: AbortSignal.timeout(Math.max(1500, ende - jetzt() - 500)) });
+    if (r.status === 401 || r.status === 403) throw new Error("GitHub verweigert den Zugriff (HTTP " + r.status + "). Der Schlüssel der KI-Zentrale braucht „Actions: Read“" + (opt.method === "POST" ? " und zum Starten „Actions: Read and write“." : "."));
+    if (!r.ok) throw new Error("GitHub antwortet mit HTTP " + r.status + ".");
+    return opt.text ? r.text() : r.status === 204 ? null : r.json();
+  }
+  const ERGEBNIS = { success: "erfolgreich", failure: "fehlgeschlagen", cancelled: "abgebrochen", skipped: "übersprungen", timed_out: "Zeit abgelaufen", action_required: "wartet auf Freigabe" };
+  const zustandText = (x) => x.conclusion ? ERGEBNIS[x.conclusion] || x.conclusion : x.status === "queued" ? "wartet" : x.status === "in_progress" ? "läuft" : x.status || "?";
+  const zeit = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const PROTOKOLL = /FEHLER|##\[error\]|Error:|fehlgeschlagen|ABBRUCH|Funde|Prüfungen bestanden|\[vorlesung\]|verworfen|Einheit|ragt|Exit/;
+  async function githubWerkzeug(name, arg, ende) {
+    if (name === "github_laeufe") {
+      const anzahl = Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), ablauf = ABLAEUFE.includes(arg.ablauf) ? arg.ablauf : null;
+      const j = await gh((ablauf ? "/actions/workflows/" + ablauf + "/runs" : "/actions/runs") + "?per_page=" + anzahl, ende);
+      const laeufe = (j && j.workflow_runs) || [];
+      if (!laeufe.length) return "Keine Läufe gefunden.";
+      return laeufe.map((l) => {
+        const min = l.run_started_at && l.updated_at && l.conclusion ? Math.max(1, Math.round((Date.parse(l.updated_at) - Date.parse(l.run_started_at)) / 60000)) + " Min" : "";
+        return "#" + l.run_number + " " + l.name + " · " + zustandText(l) + (min ? " · " + min : "") + " · " + zeit(l.created_at) + " · Nummer " + l.id
+          + (l.head_commit && l.head_commit.message ? " · „" + String(l.head_commit.message).split("\n")[0].slice(0, 90) + "“" : "");
+      }).join("\n");
+    }
+    if (name === "github_lauf") {
+      const id = String(arg.nummer || "").replace(/\D/g, "");
+      if (!id) throw new Error("nummer fehlt");
+      const j = await gh("/actions/runs/" + id + "/jobs?per_page=10", ende), aus = [];
+      for (const job of (j && j.jobs) || []) {
+        aus.push("Job " + job.name + ": " + zustandText(job));
+        for (const st of job.steps || []) if (st.conclusion !== "skipped" || st.name) aus.push("  - " + st.name + ": " + zustandText(st));
+        if (jetzt() < ende - 4000) {
+          try {
+            const log = await gh("/actions/jobs/" + job.id + "/logs", ende, { text: true });
+            const zeilen = String(log).split("\n").map((z) => z.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, "").trim()).filter((z) => PROTOKOLL.test(z) && !/^OK /.test(z));
+            if (zeilen.length) aus.push("  Wichtige Protokollzeilen:", ...zeilen.slice(-40).map((z) => "    " + z.replace(/[A-Za-z0-9+/=_-]{40,}/g, "…").slice(0, 220)));
+          } catch (e) { aus.push("  (Protokoll nicht lesbar: " + meldung(e) + ")"); }
+        }
+      }
+      return aus.join("\n") || "Keine Jobs gefunden.";
+    }
+    if (name === "github_starten") {
+      if (!STARTBAR.includes(arg.ablauf)) throw new Error("Nur " + STARTBAR.join(" oder ") + " darf gestartet werden.");
+      await gh("/actions/workflows/" + arg.ablauf + "/dispatches", ende, { method: "POST", body: { ref: "main" } });
+      return "Gestartet: " + arg.ablauf + " auf main. Ergebnis in ein paar Minuten mit github_laeufe ansehen.";
     }
     throw new Error("Unbekanntes Werkzeug " + name);
   }
