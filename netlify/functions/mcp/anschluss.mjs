@@ -1,0 +1,366 @@
+// Claude-Anschluss der KI-Zentrale: ein MCP-Server (Model Context Protocol, Übertragung „Streamable HTTP“, ohne Sitzungen) mit
+// Anmeldung über OAuth 2.1. Fabian fügt ihn einmal in Claude als eigenen Connector hinzu (Adresse <Website>/mcp). Claude meldet
+// sich über /oauth/authorize an, Fabian bestätigt dort mit seinem Google-Konto (Firebase; nur wer in KI_NUTZER steht).
+// Danach kann Claude die kostenlosen Modelle der Zentrale fragen (einzeln oder als Rat), Unterlagen und Bauplan durchsuchen und
+// das Gedächtnis (Wissensnetz in Firestore) lesen und ergänzen. So spart Claude eigene Rechenzeit bei Massenarbeit.
+// Ohne Speicher: Client-Kennung, Code und Ausweise sind mit AES-GCM verschlüsselt (Schlüssel KI_ANSCHLUSS_GEHEIM oder aus den
+// Netlify-Geheimnissen abgeleitet; ändern sich diese, muss Fabian den Connector einmal neu verbinden). Der Firebase-Refresh-Token
+// steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
+import { suche, stellenName, netzSauber, Fehler } from "../ki/kern.mjs";
+
+const te = new TextEncoder(), td = new TextDecoder();
+const b64u = { an: (u8) => Buffer.from(u8).toString("base64url"), aus: (s) => new Uint8Array(Buffer.from(String(s), "base64url")) };
+const VERSIONEN = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const TAG = 86400;
+const MODULE = ["fd1-lit", "bwa-sb1", "bwa-sb2", "fw1-spr"];
+const GD_MAX = { knoten: 600, kanten: 1500 };
+const GD_RANG = { AMBIGUOUS: 0, INFERRED: 1, EXTRACTED: 2 };
+const slug = (x) => String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+const text = (x, max) => (typeof x === "string" ? x.replace(/\r/g, "").trim().slice(0, max) : "");
+// Rückruf-Adressen: nur Claude (Web, Desktop über claude.ai) und lokale Programme wie Claude Code.
+export function rueckrufErlaubt(u) {
+  try {
+    const x = new URL(u);
+    if (x.protocol === "https:" && ["claude.ai", "www.claude.ai", "claude.com", "www.claude.com"].includes(x.hostname)) return true;
+    return x.protocol === "http:" && ["localhost", "127.0.0.1"].includes(x.hostname);
+  } catch (e) { return false; }
+}
+
+const WERKZEUGE = [
+  { name: "ki_frage", title: "Kostenloses Modell fragen",
+    description: "Schickt eine Aufgabe an ein kostenloses Modell der KI-Zentrale (Gemini, Groq, Cerebras …) und gibt dessen Antwort zurück. Gut für Massenarbeit: Entwürfe, Zusammenfassungen langer Texte, Übersetzungen, Fragen erzeugen, Texte prüfen. Die Antwort ist ungeprüft. Höchstens etwa 25 Sekunden pro Aufruf, also lieber mehrere kleine Aufgaben.",
+    inputSchema: { type: "object", properties: {
+      aufgabe: { type: "string", description: "Die Aufgabe mit allem nötigen Material (das Modell kennt das Gespräch nicht)." },
+      system: { type: "string", description: "Optionale Rollenanweisung." },
+      staerke: { type: "string", enum: ["schnell", "gruendlich"], description: "schnell (Standard) oder gruendlich (stärkeres Modell, dauert länger)." },
+      modell: { type: "string", description: "Optional: Kennung aus ki_modelle, z. B. groq-gpt oder gemini-flash." },
+      max_tokens: { type: "integer", minimum: 100, maximum: 8000, description: "Längste Antwort in Tokens (Standard 1500)." } }, required: ["aufgabe"] } },
+  { name: "ki_rat", title: "Mehrere Modelle fragen",
+    description: "Stellt dieselbe Aufgabe zwei bis vier kostenlosen Modellen aus verschiedenen Familien und gibt alle Antworten nebeneinander zurück. Für Zweitmeinungen und zum Vergleichen.",
+    inputSchema: { type: "object", properties: { aufgabe: { type: "string" }, system: { type: "string" }, anzahl: { type: "integer", minimum: 2, maximum: 4 } }, required: ["aufgabe"] } },
+  { name: "ki_modelle", title: "Verfügbare Modelle",
+    description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
+  { name: "unterlagen_suchen", title: "Unterlagen durchsuchen",
+    description: "Sucht in Fabians Vorlesungsfolien, Zusammenfassungen, Tutorien und Prüfungsangaben (Volltextsuche, BM25) und gibt die besten Stellen mit Quelle (Fach, Vorlesung, Folie) und Wortlaut zurück. Spart das Lesen ganzer PDFs.",
+    inputSchema: { type: "object", properties: {
+      suche: { type: "string", description: "Suchbegriffe oder eine Frage." },
+      fach: { type: "string", enum: MODULE, description: "Optional: fd1-lit (Literaturdidaktik), bwa-sb1 und bwa-sb2 (Bildungswissenschaften), fw1-spr (Sprachwissenschaft)." },
+      anzahl: { type: "integer", minimum: 1, maximum: 15 } }, required: ["suche"] } },
+  { name: "projekt_suchen", title: "Bauplan und Code durchsuchen",
+    description: "Sucht im Bauplan der Klausurtrainer-App und in den Kopfkommentaren der Quelldateien. Für Fragen zur Website, zur KI-Zentrale und zu den Abläufen.",
+    inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
+  { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
+    description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten). Mit Suchbegriff: passende Knoten und ihre Nachbarn. Ohne: die wichtigsten Knoten.",
+    inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 } } } },
+  { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
+    description: "Ergänzt das Gedächtnis um Knoten (Name, Typ, Aliase, Fakten) und Kanten (von, zu, Beziehung). Gleiche Namen und Aliase werden ein Knoten. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
+    inputSchema: { type: "object", properties: {
+      knoten: { type: "array", maxItems: 10, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      kanten: { type: "array", maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
+];
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen"]);
+for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_") };
+
+/* ---------- Firestore (REST) als Fabian ---------- */
+function vonFirestore(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(vonFirestore);
+  if ("mapValue" in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, vonFirestore(x)]));
+  return null;
+}
+function zuFirestore(x) {
+  if (x === null || x === undefined) return { nullValue: null };
+  if (typeof x === "string") return { stringValue: x };
+  if (typeof x === "boolean") return { booleanValue: x };
+  if (typeof x === "number") return Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x };
+  if (Array.isArray(x)) return { arrayValue: { values: x.map(zuFirestore) } };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined).map(([k, y]) => [k, zuFirestore(y)])) } };
+}
+export { vonFirestore, zuFirestore };
+
+export function erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase, jetzt = () => Date.now(), pruefeToken = null }) {
+  const I = zentrale.intern, tokenPruefen = pruefeToken || I.pruefeToken;
+  let schluessel = null;
+  async function key() {
+    if (schluessel) return schluessel;
+    const roh = env("KI_ANSCHLUSS_GEHEIM") || ["GEMINI_API_KEY", "GROQ_API_KEY", "GITHUB_TOKEN"].map((k) => env(k)).filter(Boolean).join("|");
+    if (!roh) throw new Fehler(503, "keinmodell");
+    schluessel = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", te.encode("klausurtrainer-anschluss-v1|" + roh)), "AES-GCM", false, ["encrypt", "decrypt"]);
+    return schluessel;
+  }
+  async function verpacke(daten) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), te.encode(JSON.stringify(daten))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return "kt1." + b64u.an(out);
+  }
+  async function entpacke(s, typ) {
+    try {
+      if (typeof s !== "string" || !s.startsWith("kt1.") || s.length > 12000) return null;
+      const b = b64u.aus(s.slice(4)), d = JSON.parse(td.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, await key(), b.slice(12))));
+      return d && d.t === typ && (!d.exp || d.exp > jetzt() / 1000) ? d : null;
+    } catch (e) { return null; }
+  }
+  const json = (status, body, mehr = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...mehr } });
+
+  /* --- OAuth --- */
+  const metaRessource = (o) => ({ resource: o + "/mcp", authorization_servers: [o], bearer_methods_supported: ["header"], scopes_supported: ["ki"], resource_name: "KI-Zentrale (Fabians Klausurtrainer)" });
+  const metaServer = (o) => ({ issuer: o, authorization_endpoint: o + "/oauth/authorize", token_endpoint: o + "/oauth/token", registration_endpoint: o + "/oauth/register",
+    response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"],
+    token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["ki"] });
+  async function registrieren(req) {
+    let d; try { d = await req.json(); } catch (e) { d = null; }
+    const uris = d && Array.isArray(d.redirect_uris) ? d.redirect_uris.filter((u) => typeof u === "string").slice(0, 5) : [];
+    if (!uris.length || !uris.every(rueckrufErlaubt)) return json(400, { error: "invalid_redirect_uri", error_description: "Nur Claude (claude.ai, claude.com) und localhost." });
+    const name = text(d.client_name, 80) || "Claude";
+    const client_id = await verpacke({ t: "client", r: uris, n: name });
+    return json(201, { client_id, client_id_issued_at: Math.floor(jetzt() / 1000), client_name: name, redirect_uris: uris, token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: "ki" });
+  }
+  async function pruefeAnfrage(p) {
+    const client = await entpacke(p.client_id, "client");
+    if (!client) return "Unbekannter Client. Bitte den Connector in Claude neu hinzufügen.";
+    if (!client.r.includes(p.redirect_uri)) return "Die Rückruf-Adresse passt nicht zum Client.";
+    if (p.response_type !== "code" || p.code_challenge_method !== "S256" || !/^[\w-]{43,128}$/.test(p.code_challenge || "")) return "Unvollständige Anmeldeanfrage (PKCE).";
+    return { client };
+  }
+  async function anmeldeSeite(url) {
+    const p = Object.fromEntries(url.searchParams), ok = await pruefeAnfrage(p);
+    if (typeof ok === "string") return seite("Anschluss nicht möglich", ok, null, 400);
+    const daten = { client_id: p.client_id, redirect_uri: p.redirect_uri, state: p.state || "", code_challenge: p.code_challenge, scope: p.scope || "ki", resource: p.resource || "", name: ok.client.n, ziel: new URL(p.redirect_uri).host };
+    return seite("Claude-Anschluss", "", daten, 200);
+  }
+  function seite(titel, meldung, daten, status) {
+    const nonce = b64u.an(crypto.getRandomValues(new Uint8Array(16)));
+    const roh = (x) => JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
+    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titel}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f1ea;color:#1d2433;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
+main{background:#fff;border-radius:18px;padding:24px;max-width:420px;width:100%;box-shadow:0 6px 0 #d9d2c3}h1{font-size:1.3rem;margin:0 0 8px}p{margin:8px 0}
+.leise{color:#5b6475;font-size:.9rem}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;width:100%;margin-top:10px;cursor:pointer}
+.ja{background:#2f6fde;color:#fff}.nein{background:#e8e3d8;color:#1d2433}ul{padding-left:20px;margin:8px 0}@media(prefers-color-scheme:dark){body{background:#151922;color:#e8ebf2}main{background:#20263280;box-shadow:none}.leise{color:#a9b1c2}.nein{background:#2c3342;color:#e8ebf2}}</style></head>
+<body><main><h1>${titel}</h1><div id="inhalt"><p>${meldung || "Einen Moment …"}</p></div></main>
+${daten ? `<script type="module" nonce="${nonce}">
+const D = ${roh(daten)}, box = document.getElementById("inhalt");
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
+const zurueck = (fehler) => { const u = new URL(D.redirect_uri); u.searchParams.set("error", fehler); if (D.state) u.searchParams.set("state", D.state); location.href = u.toString(); };
+const appM = await import("/firebase/12.19.0/firebase-app.js"), authM = await import("/firebase/12.19.0/firebase-auth.js");
+const auth = authM.getAuth(appM.initializeApp(${roh(firebase)}));
+const zeige = (u) => {
+  box.replaceChildren();
+  if (!u) { box.append(el("p", "Melde dich mit dem Google-Konto an, mit dem du den Klausurtrainer nutzt.")); const b = el("button", "Mit Google anmelden", "ja");
+    b.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code, "leise"))); box.append(b); return; }
+  box.append(el("p", (D.name || "Claude") + " möchte die KI-Zentrale deines Klausurtrainers nutzen:"));
+  const ul = el("ul"); for (const t of ["kostenlose Modelle fragen", "Unterlagen und Bauplan durchsuchen", "dein Gedächtnis der KI lesen und ergänzen"]) ul.append(el("li", t)); box.append(ul);
+  box.append(el("p", "Angemeldet als " + (u.email || "?") + ". Weiter zu " + D.ziel + ".", "leise"));
+  const ja = el("button", "Zulassen", "ja"), nein = el("button", "Abbrechen", "nein");
+  ja.onclick = async () => { ja.disabled = true; ja.textContent = "Einen Moment …";
+    try { const r = await fetch("/oauth/authorize", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...D, idToken: await u.getIdToken(true), refreshToken: u.refreshToken }) });
+      const j = await r.json(); if (j.weiter) { location.href = j.weiter; return; } box.append(el("p", j.meldung || "Das hat nicht geklappt.", "leise")); }
+    catch (e) { box.append(el("p", "Keine Verbindung.", "leise")); }
+    ja.disabled = false; ja.textContent = "Zulassen"; };
+  nein.onclick = () => zurueck("access_denied");
+  box.append(ja, nein);
+};
+authM.onAuthStateChanged(auth, zeige);
+</script>` : ""}</body></html>`;
+    return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer", "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'" } });
+  }
+  async function zulassen(req) {
+    let d; try { d = await req.json(); } catch (e) { d = null; }
+    if (!d) return json(400, { meldung: "Unvollständig." });
+    const ok = await pruefeAnfrage({ ...d, response_type: "code", code_challenge_method: "S256" });
+    if (typeof ok === "string") return json(400, { meldung: ok });
+    let nutzer;
+    try { nutzer = await tokenPruefen(String(d.idToken || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(nutzer) !== "besitzer") return json(403, { meldung: "Der Anschluss ist nur für Fabian freigeschaltet." });
+    const code = await verpacke({ t: "code", uid: nutzer.uid, email: nutzer.email, rt: text(d.refreshToken, 4000), c: d.client_id, ru: d.redirect_uri, cc: d.code_challenge, exp: Math.floor(jetzt() / 1000) + 300 });
+    const u = new URL(d.redirect_uri); u.searchParams.set("code", code); if (d.state) u.searchParams.set("state", String(d.state));
+    return json(200, { weiter: u.toString() });
+  }
+  async function ausweise(basis, refresh) {
+    const t = Math.floor(jetzt() / 1000), a = { uid: basis.uid, email: basis.email, rt: basis.rt, c: basis.c };
+    return { access_token: await verpacke({ t: "a", ...a, exp: t + 30 * TAG }), token_type: "Bearer", expires_in: 30 * TAG, scope: "ki",
+      refresh_token: refresh || await verpacke({ t: "r", ...a, exp: t + 180 * TAG }) };
+  }
+  async function tokenStelle(req) {
+    const roh = await req.text(), typ = req.headers.get("content-type") || "";
+    let p; try { p = /json/.test(typ) ? JSON.parse(roh) : Object.fromEntries(new URLSearchParams(roh)); } catch (e) { p = {}; }
+    const fehler = (e, d) => json(400, { error: e, ...(d ? { error_description: d } : {}) });
+    if (p.grant_type === "authorization_code") {
+      const c = await entpacke(p.code, "code");
+      if (!c || c.c !== p.client_id || c.ru !== p.redirect_uri) return fehler("invalid_grant", "Code ungültig oder abgelaufen.");
+      const pr = b64u.an(new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode(String(p.code_verifier || "")))));
+      if (!p.code_verifier || pr !== c.cc) return fehler("invalid_grant", "PKCE passt nicht.");
+      return json(200, await ausweise(c));
+    }
+    if (p.grant_type === "refresh_token") {
+      const r = await entpacke(p.refresh_token, "r");
+      if (!r || (p.client_id && r.c !== p.client_id)) return fehler("invalid_grant", "Bitte neu verbinden.");
+      return json(200, await ausweise(r, p.refresh_token));
+    }
+    return fehler("unsupported_grant_type");
+  }
+
+  /* --- Gedächtnis --- */
+  async function firebaseIdToken(rt) {
+    if (!rt) throw new Error("Für das Gedächtnis den Connector in Claude einmal neu verbinden.");
+    const r = await holen("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(firebase.apiKey), { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: rt }).toString(), signal: AbortSignal.timeout(6000) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.id_token) throw new Error("Google-Anmeldung für das Gedächtnis abgelaufen. Den Connector in Claude neu verbinden.");
+    return j.id_token;
+  }
+  const netzUrl = (uid) => "https://firestore.googleapis.com/v1/projects/" + firebase.projectId + "/databases/(default)/documents/nutzer/" + encodeURIComponent(uid) + "/daten/ki-gedaechtnis";
+  async function netzLesen(a) {
+    const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
+    if (r.status === 404) return { tok, netz: { v: 1, knoten: {}, kanten: [], t: 0, uid: a.uid } };
+    if (!r.ok) throw new Error("Gedächtnis nicht lesbar (Firestore " + r.status + ").");
+    const doc = await r.json(), netz = vonFirestore({ mapValue: { fields: doc.fields || {} } }) || {};
+    return { tok, netz: { v: 1, knoten: netz.knoten || {}, kanten: Array.isArray(netz.kanten) ? netz.kanten : [], t: netz.t || 0, uid: netz.uid || a.uid } };
+  }
+  async function netzSchreiben(a, tok, netz) {
+    const r = await holen(netzUrl(a.uid), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: zuFirestore(netz).mapValue.fields }), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error("Gedächtnis nicht gespeichert (Firestore " + r.status + ").");
+  }
+  // Wie gdMerge in der App (src/app/86-gedaechtnis.js): gleiche Namen und Aliase = ein Knoten, Fakten und Kanten ergänzen.
+  function merge(N, v) {
+    const t = jetzt(), finde = (name) => { const id = slug(name); if (!id) return null; if (N.knoten[id]) return id; for (const [k, x] of Object.entries(N.knoten)) if ((x.a || []).some((y) => slug(y) === id)) return k; return null; };
+    const sicher = (name, typ) => { let id = finde(name); if (!id) { id = slug(name); if (!id) return null; N.knoten[id] = { n: String(name).slice(0, 60), typ: typ || "ding", a: [], f: [], z: 0, t }; } return id; };
+    let k = 0, e = 0;
+    for (const x of v.knoten) {
+      const id = sicher(x.n, x.typ); if (!id) continue; const y = N.knoten[id]; k++;
+      if (y.typ === "ding" && x.typ) y.typ = x.typ;
+      y.a = [...new Set([...(y.a || []), ...x.a])].filter((a) => slug(a) !== id).slice(0, 8);
+      y.f = [...new Set([...(y.f || []), ...x.f])].slice(-12); y.z = (y.z || 0) + 1; y.t = t;
+    }
+    for (const x of v.kanten) {
+      const von = sicher(x.von), zu = sicher(x.zu); if (!von || !zu || von === zu) continue; e++;
+      const alt = N.kanten.find((y) => y.von === von && y.zu === zu && y.rel === x.rel);
+      if (alt) { alt.t = t; alt.z = (alt.z || 1) + 1; if ((GD_RANG[x.k] || 0) > (GD_RANG[alt.k] || 0)) alt.k = x.k; }
+      else N.kanten.push({ von, zu, rel: x.rel, k: x.k, t, z: 1 });
+    }
+    const ids = Object.keys(N.knoten);
+    if (ids.length > GD_MAX.knoten) {
+      const grad = {}; for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + 1; grad[x.zu] = (grad[x.zu] || 0) + 1; }
+      const weg = new Set(ids.filter((id) => id !== "fabian").sort((a, b) => (grad[a] || 0) - (grad[b] || 0) || (N.knoten[a].t || 0) - (N.knoten[b].t || 0)).slice(0, ids.length - GD_MAX.knoten));
+      for (const id of weg) delete N.knoten[id];
+      N.kanten = N.kanten.filter((x) => !weg.has(x.von) && !weg.has(x.zu));
+    }
+    if (N.kanten.length > GD_MAX.kanten) N.kanten = N.kanten.sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, GD_MAX.kanten);
+    N.t = t;
+    return { k, e };
+  }
+  function netzText(N, frage, anzahl) {
+    const ids = Object.keys(N.knoten), grad = {};
+    for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + 1; grad[x.zu] = (grad[x.zu] || 0) + 1; }
+    const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
+    const punkte = (id) => { const x = N.knoten[id], s = [x.n, ...(x.a || []), ...(x.f || []), x.typ].join(" ").toLowerCase(); return woerter.reduce((p, w) => p + (s.includes(w) ? (x.n.toLowerCase().includes(w) ? 3 : 1) : 0), 0); };
+    let auswahl = woerter.length ? ids.map((id) => [id, punkte(id)]).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).map(([id]) => id) : ids.sort((a, b) => (grad[b] || 0) - (grad[a] || 0));
+    auswahl = auswahl.slice(0, anzahl);
+    const nachbarn = new Set(auswahl);
+    if (woerter.length) for (const x of N.kanten) { if (auswahl.includes(x.von)) nachbarn.add(x.zu); if (auswahl.includes(x.zu)) nachbarn.add(x.von); }
+    const zeilen = [...nachbarn].slice(0, anzahl * 2).map((id) => { const x = N.knoten[id]; return x ? "- " + x.n + " (" + x.typ + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (x.f && x.f.length ? ": " + x.f.join(" · ") : "") : ""; }).filter(Boolean);
+    const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
+    return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
+  }
+
+  /* --- Werkzeuge --- */
+  const FEHLERTEXT = { limit: "Das Tageslimit der kostenlosen Modelle ist gerade erreicht.", zeit: "Das Modell war zu langsam. Kleinere Aufgabe versuchen.", ausfall: "Kein Modell hat geantwortet.", keinmodell: "Kein passendes Modell eingerichtet.", modell: "Dieses Modell gibt es gerade nicht." };
+  const meldung = (e) => (e instanceof Fehler ? FEHLERTEXT[e.code] || "Fehler: " + e.code : String((e && e.message) || e).slice(0, 300));
+  const herkunft = (r) => "\n\n— " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id) + " (" + r.modell + "), " + (r.ms / 1000).toFixed(1) + " s" + (r.gekuerzt ? ", gekürzt" : "");
+  async function werkzeug(name, arg, a) {
+    const ende = jetzt() + 24000, anfrage = (x) => ({ system: text(x.system, 4000) || "Du arbeitest Claude zu. Antworte genau, knapp und auf Deutsch, wenn die Aufgabe nicht anders verlangt. Erfinde nichts.",
+      nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
+    if (name === "ki_frage") {
+      if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
+      const erlaubt = new Set(I.status("besitzer", a).modelle.map((m) => m.id));
+      const r = arg.modell && erlaubt.has(arg.modell) ? await I.frageModell(arg.modell, anfrage(arg), ende)
+        : await I.rolle(arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende, wer: "besitzer" });
+      return r.text + herkunft(r);
+    }
+    if (name === "ki_rat") {
+      if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
+      const stimmen = [], familien = new Set();
+      for (const id of I.ROLLEN.stimmen) { const m = I.MODELLE[id]; if (!m || familien.has(m.familie) || !I.status("besitzer", a).modelle.some((x) => x.id === id)) continue; familien.add(m.familie); stimmen.push(id); if (stimmen.length >= Math.min(Math.max(Number(arg.anzahl) || 3, 2), 4)) break; }
+      const erg = await Promise.allSettled(stimmen.map((id) => I.frageModell(id, anfrage(arg), ende)));
+      return erg.map((r, i) => "### " + I.MODELLE[stimmen[i]].name + "\n" + (r.status === "fulfilled" ? r.value.text + herkunft(r.value) : "(keine Antwort: " + meldung(r.reason) + ")")).join("\n\n") || "Keine Modelle eingerichtet.";
+    }
+    if (name === "ki_modelle") {
+      const s = I.status("besitzer", a);
+      return "Modelle:\n" + s.modelle.map((m) => "- " + m.id + ": " + m.name + " (" + m.familie + ", " + m.anbieter + ")").join("\n") + "\n\nAnbieter: " + s.anbieter.map((x) => x.name + (x.bereit ? "" : " (nicht eingerichtet)")).join(", ");
+    }
+    if (name === "unterlagen_suchen" || name === "projekt_suchen") {
+      const idx = name === "projekt_suchen" ? I.projektIndex : I.index, mat = name === "projekt_suchen" ? projekt : material;
+      if (!idx) return "Nicht verfügbar.";
+      const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15) });
+      return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
+    }
+    if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
+    if (name === "gedaechtnis_merken") {
+      const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten });
+      if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
+      const { tok, netz } = await netzLesen(a), z = merge(netz, v);
+      await netzSchreiben(a, tok, netz);
+      return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten.";
+    }
+    throw new Error("Unbekanntes Werkzeug " + name);
+  }
+
+  /* --- MCP (JSON-RPC 2.0) --- */
+  async function rpc(m, a) {
+    const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
+    if (!m || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
+    if (m.id === undefined) return null; // Benachrichtigung (z. B. notifications/initialized)
+    if (m.method === "initialize") {
+      const gewuenscht = m.params && m.params.protocolVersion;
+      return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Klausurtrainer)", version: "1.0.0" },
+        instructions: "Werkzeuge der KI-Zentrale von Fabians Klausurtrainer. ki_frage und ki_rat geben Aufgaben an kostenlose Modelle ab (Antworten ungeprüft, gegenlesen). unterlagen_suchen findet Stellen in den Vorlesungsfolien mit Quelle. gedaechtnis_* ist Fabians Wissensnetz: nur Gesagtes speichern." });
+    }
+    if (m.method === "ping") return antwort({});
+    if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
+    if (m.method === "tools/call") {
+      const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
+      if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
+      try { return antwort({ content: [{ type: "text", text: await werkzeug(name, arg, a) }] }); }
+      catch (e) { return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
+    }
+    return fehler(-32601, "Methode unbekannt");
+  }
+  async function mcp(req, origin) {
+    if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+    const tok = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    const a = tok ? await entpacke(tok, "a") : null;
+    const ohne = () => json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer resource_metadata="' + origin + '/.well-known/oauth-protected-resource", error="invalid_token"' });
+    if (!a || I.zugang({ uid: a.uid, email: a.email || "" }) !== "besitzer") return ohne();
+    let body; try { body = JSON.parse(await req.text()); } catch (e) { return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Kein JSON" } }); }
+    if (Array.isArray(body)) { const aus = (await Promise.all(body.slice(0, 20).map((x) => rpc(x, a)))).filter(Boolean); return aus.length ? json(200, aus) : new Response(null, { status: 202 }); }
+    const aus = await rpc(body, a);
+    return aus ? json(200, aus) : new Response(null, { status: 202 });
+  }
+
+  async function bearbeite(req) {
+    const url = new URL(req.url), origin = url.origin, pfad = url.pathname.replace(/\/+$/, "") || "/";
+    try {
+      if (pfad === "/.well-known/oauth-protected-resource" || pfad === "/.well-known/oauth-protected-resource/mcp") return json(200, metaRessource(origin), { "access-control-allow-origin": "*" });
+      if (pfad === "/.well-known/oauth-authorization-server" || pfad === "/.well-known/oauth-authorization-server/mcp" || pfad === "/.well-known/openid-configuration") return json(200, metaServer(origin), { "access-control-allow-origin": "*" });
+      if (pfad === "/oauth/register" && req.method === "POST") return await registrieren(req);
+      if (pfad === "/oauth/authorize" && req.method === "GET") return await anmeldeSeite(url);
+      if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
+      if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
+      if (pfad === "/mcp") return await mcp(req, origin);
+      return json(404, { error: "not_found" });
+    } catch (e) {
+      console.log(JSON.stringify({ anschluss: pfad, fehler: String((e && e.code) || (e && e.message) || e).slice(0, 120) }));
+      return json(500, { error: "server_error" });
+    }
+  }
+  return { bearbeite, intern: { verpacke, entpacke, merge, netzText } };
+}

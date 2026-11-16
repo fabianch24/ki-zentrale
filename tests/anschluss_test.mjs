@@ -1,0 +1,105 @@
+// Test des Claude-Anschlusses (netlify/functions/mcp/anschluss.mjs): OAuth-Ablauf wie bei Claude, MCP-Aufrufe, Werkzeuge.
+// Kein Netz: Modelle, Google-Anmeldung und Firestore sind nachgestellt. Nutzt den echten Kern und die gebauten Unterlagen.
+import { readFileSync } from "node:fs";
+import crypto from "node:crypto";
+import material from "../netlify/functions/ki/material.mjs";
+import projekt from "../netlify/functions/ki/projekt.mjs";
+import { erstelle } from "../netlify/functions/ki/kern.mjs";
+import { erstelleAnschluss, rueckrufErlaubt, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
+import { FIREBASE } from "../netlify/functions/mcp/mcp.mjs";
+let fehler = 0, n = 0;
+const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
+const O = "https://prufungstrainer.netlify.app", RUECK = "https://claude.ai/api/mcp/auth_callback";
+const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test" };
+const env = (k) => ENV[k];
+let firestore = null, modellAufrufe = 0;
+const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
+const holen = async (url, opt = {}) => {
+  url = String(url);
+  if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
+  if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
+  if (url.includes("securetoken.googleapis.com")) return /refresh_token=rt-fabian/.test(opt.body) ? antwortJson({ id_token: "fb-id" }) : antwortJson({ error: "x" }, 400);
+  if (url.includes("firestore.googleapis.com")) {
+    if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
+    if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
+    return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
+  }
+  return antwortJson({}, 404);
+};
+const zentrale = erstelle({ env, fetch: holen, material, projekt, plugins: [] });
+const pruefeToken = async (t) => { if (t === "id-fabian") return { uid: "u-fabian", email: "fabian@test.de" }; if (t === "id-fremd") return { uid: "u-x", email: "x@test.de" }; throw new Error("anmeldung"); };
+const A = erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase: FIREBASE, pruefeToken });
+const anfrage = (pfad, opt = {}) => A.bearbeite(new Request(O + pfad, opt));
+const post = (pfad, body, kopf = {}) => anfrage(pfad, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: typeof body === "string" ? body : JSON.stringify(body) });
+
+// Grundlagen
+ok(JSON.stringify(FIREBASE) === JSON.stringify(JSON.parse(readFileSync(new URL("../src/cloud.json", import.meta.url), "utf8"))), "Firebase-Kennung im Anschluss = src/cloud.json");
+ok(rueckrufErlaubt(RUECK) && rueckrufErlaubt("http://localhost:33418/callback") && !rueckrufErlaubt("https://claude.ai.boese.de/cb") && !rueckrufErlaubt("https://example.com/cb"), "Nur Rückrufe zu Claude und localhost");
+const roh = { v: 1, knoten: { fabian: { n: "Fabian", typ: "person", a: ["ich"], f: ["studiert Grundschullehramt"], z: 2, t: 1.5 } }, kanten: [{ von: "fabian", zu: "fw1", rel: "lernt", k: "EXTRACTED" }], t: 3 };
+ok(JSON.stringify(vonFirestore(zuFirestore(roh))) === JSON.stringify(roh), "Firestore-Format hin und zurück");
+
+// OAuth wie Claude: Metadaten, Registrierung, Anmeldeseite, Zulassen, Code gegen Ausweis
+const res = await (await anfrage("/.well-known/oauth-protected-resource")).json(), srv = await (await anfrage("/.well-known/oauth-authorization-server")).json();
+ok(res.resource === O + "/mcp" && res.authorization_servers[0] === O && srv.token_endpoint === O + "/oauth/token" && srv.code_challenge_methods_supported.includes("S256"), "Metadaten für Claude (RFC 9728 und 8414)");
+ok((await post("/oauth/register", { redirect_uris: ["https://boese.de/cb"] })).status === 400, "Registrierung mit fremder Rückruf-Adresse abgelehnt");
+const reg = await post("/oauth/register", { redirect_uris: [RUECK], client_name: "Claude" }), client = await reg.json();
+ok(reg.status === 201 && client.client_id.startsWith("kt1.") && client.token_endpoint_auth_method === "none", "Registrierung ohne Speicher (verschlüsselte Client-Kennung)");
+const verifier = crypto.randomBytes(32).toString("base64url"), challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+const q = new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: RUECK, code_challenge: challenge, code_challenge_method: "S256", state: "st-1", scope: "ki" });
+const seite = await anfrage("/oauth/authorize?" + q);
+const html = await seite.text();
+ok(seite.status === 200 && /Zulassen/.test(html) && seite.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(seite.headers.get("content-security-policy")), "Anmeldeseite mit Schutz gegen Einbetten");
+ok(!/<\/script><script/.test(html.replace(/<script type="module"[\s\S]*?<\/script>/, "")), "Anmeldeseite ohne eingeschleustes Skript");
+const q2 = new URLSearchParams(q); q2.set("redirect_uri", "https://claude.ai/anders");
+ok((await anfrage("/oauth/authorize?" + q2)).status === 400, "Rückruf-Adresse muss zur Registrierung passen");
+const daten = { client_id: client.client_id, redirect_uri: RUECK, state: "st-1", code_challenge: challenge, scope: "ki" };
+ok((await post("/oauth/authorize", { ...daten, idToken: "id-fremd", refreshToken: "rt-x" })).status === 403, "Nur Fabian (KI_NUTZER) darf zulassen");
+const zu = await (await post("/oauth/authorize", { ...daten, idToken: "id-fabian", refreshToken: "rt-fabian" })).json();
+const weiter = new URL(zu.weiter);
+ok(weiter.origin + weiter.pathname === RUECK && weiter.searchParams.get("state") === "st-1" && weiter.searchParams.get("code"), "Zulassen leitet mit Code und state zu Claude");
+const code = weiter.searchParams.get("code");
+const form = (p) => anfrage("/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(p).toString() });
+ok((await form({ grant_type: "authorization_code", code, redirect_uri: RUECK, client_id: client.client_id, code_verifier: "falsch".repeat(8) })).status === 400, "Falscher PKCE-Prüfwert abgelehnt");
+const t = await (await form({ grant_type: "authorization_code", code, redirect_uri: RUECK, client_id: client.client_id, code_verifier: verifier })).json();
+ok(t.access_token && t.refresh_token && t.token_type === "Bearer" && t.expires_in > 86400, "Code gegen Ausweis getauscht");
+const t2 = await (await form({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: client.client_id })).json();
+ok(t2.access_token && t2.access_token !== t.access_token, "Ausweis erneuern mit Refresh-Token");
+
+// MCP
+const mcp = (body, tok = t.access_token) => post("/mcp", body, tok ? { authorization: "Bearer " + tok, accept: "application/json, text/event-stream" } : {});
+const ohne = await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, null);
+ok(ohne.status === 401 && /resource_metadata=".*oauth-protected-resource"/.test(ohne.headers.get("www-authenticate")), "Ohne Ausweis: 401 mit Hinweis auf die Metadaten");
+ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "kt1.gefaelscht")).status === 401, "Gefälschter Ausweis: 401");
+const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude", version: "1" } } })).json();
+ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
+ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
+const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
+ok(liste.result.tools.length === 7 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description), "tools/list: 7 Werkzeuge mit Schema");
+const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
+const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
+ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
+const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
+ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
+const m = await ruf("ki_modelle", {});
+ok(/gemini-lite/.test(m.content[0].text) && /Groq/.test(m.content[0].text), "ki_modelle");
+const u = await ruf("unterlagen_suchen", { suche: "Graphem Minimalpaar", fach: "fw1-spr", anzahl: 3 });
+ok(/Sprachwissenschaft · Vorlesung \d+/.test(u.content[0].text), "unterlagen_suchen: Stellen mit Quelle");
+const p = await ruf("projekt_suchen", { suche: "Lernpfad-Automatik", anzahl: 2 });
+ok(/Bauplan|Datei/.test(p.content[0].text), "projekt_suchen: Bauplan");
+const g0 = await ruf("gedaechtnis_suchen", {});
+ok(/Keine passenden Knoten|0 Knoten/.test(g0.content[0].text), "Gedächtnis anfangs leer");
+const gm = await ruf("gedaechtnis_merken", { knoten: [{ n: "Fabian", typ: "person", f: ["schreibt am 17.02.2027 die Klausur Sprachwissenschaft"] }, { n: "Sprachwissenschaft", typ: "fach", a: ["FW1"] }], kanten: [{ von: "Fabian", zu: "FW1", rel: "schreibt Klausur", k: "EXTRACTED" }] });
+ok(/Gemerkt: 2 Knoten, 1 Kanten/.test(gm.content[0].text) && firestore && firestore.fields.knoten, "gedaechtnis_merken schreibt nach Firestore (Alias FW1 = Sprachwissenschaft)");
+const gs = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
+ok(/Fabian \(person\).*17\.02\.2027/.test(gs.content[0].text) && /Fabian → schreibt Klausur → Sprachwissenschaft/.test(gs.content[0].text), "gedaechtnis_suchen findet Knoten und Kante");
+const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
+ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
+ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");
+const abgelaufen = await erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase: FIREBASE, pruefeToken, jetzt: () => Date.now() + 31 * 86400000 }).bearbeite(new Request(O + "/mcp", { method: "POST", headers: { authorization: "Bearer " + t.access_token }, body: "{}" }));
+ok(abgelaufen.status === 401, "Abgelaufener Ausweis: 401");
+ENV.KI_NUTZER = "jemand@anders.de";
+ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 401, "Fabian aus KI_NUTZER entfernt: Ausweis gilt nicht mehr");
+ENV.KI_NUTZER = "fabian@test.de";
+ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
+console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
+process.exit(fehler ? 1 : 0);
