@@ -12,6 +12,8 @@ const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const O = "https://prufungstrainer.netlify.app", RUECK = "https://claude.ai/api/mcp/auth_callback";
 const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test", GITHUB_TOKEN: "gh-test" };
 let gestartet = null;
+const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n", "README.md": "# Klausurtrainer\n" };
+const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
 let firestore = null, modellAufrufe = 0;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
@@ -33,6 +35,18 @@ const holen = async (url, opt = {}) => {
     if (p.startsWith("/actions/runs/111/jobs")) return antwortJson({ jobs: [{ id: 222, name: "lernpfad", status: "completed", conclusion: "failure", steps: [{ name: "Bauen und prüfen", status: "completed", conclusion: "failure" }, { name: "Veröffentlichen", status: "completed", conclusion: "skipped" }] }] });
     if (p === "/actions/jobs/222/logs") return new Response("2026-11-16T22:30:00.1234567Z OK   alles gut\n2026-11-16T22:30:01.1234567Z    Zusammenfassung bwa-sb1 V5 → ragt seitlich aus th\n2026-11-16T22:30:02.1234567Z Layout-Funde: 2\n2026-11-16T22:30:03.1234567Z ##[error]Process completed with exit code 1.\n", { status: 200 });
     if (p === "/actions/workflows/vorlesungen.yml/dispatches" && opt.method === "POST") { gestartet = JSON.parse(opt.body); return new Response(null, { status: 204 }); }
+    // Repository (repo_*): ein kleiner Stand mit zwei Dateien
+    if (p.startsWith("/commits?sha=main")) return antwortJson([{ sha: "c0ffee1234", commit: { message: "Lernpfad: neue Einheit\nmehr", author: { date: "2026-11-17T10:00:00Z" } } }]);
+    if (p === "/commits/c0ffee1234") return antwortJson({ files: [{ filename: "src/inhalt/fd1/v05.json", status: "added" }, { filename: "vorlesungen/verarbeitet.json", status: "modified" }] });
+    if (p === "/git/trees/main?recursive=1") return antwortJson({ tree: Object.keys(REPO).map((path) => ({ path, type: "blob", size: REPO[path].length })).concat([{ path: "src", type: "tree" }]) });
+    const inhalt = p.match(/^\/contents\/(.+)\?ref=(.+)$/);
+    if (inhalt) { const datei = decodeURIComponent(inhalt[1]); return REPO[datei] != null && /raw/.test((opt.headers || {}).accept || "") ? new Response(REPO[datei]) : antwortJson({ message: "Not Found" }, 404); }
+    if (p === "/git/ref/heads/main") return antwortJson({ object: { sha: GIT.kopf } });
+    if (p.startsWith("/git/commits/")) return antwortJson({ tree: { sha: "baum-" + p.slice(13) } });
+    if (p === "/git/blobs" && opt.method === "POST") { const b = JSON.parse(opt.body); GIT.blobs.push(b); return antwortJson({ sha: "blob" + GIT.blobs.length }, 201); }
+    if (p === "/git/trees" && opt.method === "POST") { GIT.baum = JSON.parse(opt.body); return antwortJson({ sha: "baum-neu" }, 201); }
+    if (p === "/git/commits" && opt.method === "POST") { GIT.commit = JSON.parse(opt.body); return antwortJson({ sha: "neu1234567" }, 201); }
+    if (p === "/git/refs/heads/main" && opt.method === "PATCH") { if (GIT.konflikt) { GIT.konflikt = false; GIT.kopf = "kopf2"; return antwortJson({ message: "Update is not a fast forward" }, 422); } GIT.ref = JSON.parse(opt.body); return antwortJson({ object: { sha: GIT.ref.sha } }); }
     return antwortJson({ message: "Not Found" }, 404);
   }
   return antwortJson({}, 404);
@@ -85,7 +99,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 10 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description), "tools/list: 10 Werkzeuge mit Schema");
+ok(liste.result.tools.length === 13 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 13 Werkzeuge mit Schema, Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -111,6 +125,25 @@ const gst = await ruf("github_starten", { ablauf: "vorlesungen.yml" });
 ok(!gst.isError && gestartet && gestartet.ref === "main", "github_starten: startet den Lernpfad-Ablauf auf main");
 const gx = await ruf("github_starten", { ablauf: "ki-agent.yml" });
 ok(gx.isError, "github_starten: andere Abläufe werden nicht gestartet");
+// Repository ohne PC: lesen, Stand, ändern (mit Wiederholung, wenn main sich gerade bewegt hat)
+const rs = await ruf("repo_stand", { anzahl: 1 });
+ok(!rs.isError && /c0ffee1 · .* · Lernpfad: neue Einheit/.test(rs.content[0].text) && /\+src\/inhalt\/fd1\/v05\.json, vorlesungen\/verarbeitet\.json/.test(rs.content[0].text), "repo_stand: Commits mit geänderten Dateien");
+const rl0 = await ruf("repo_lesen", {});
+ok(!rl0.isError && /src\/app\/10-kern\.js \(\d+ B\)/.test(rl0.content[0].text) && !/^src \(/m.test(rl0.content[0].text), "repo_lesen ohne Pfad: Dateiliste");
+const rl = await ruf("repo_lesen", { pfad: "src/app/10-kern.js", von: 2, bis: 3 });
+ok(!rl.isError && rl.content[0].text.includes("Zeilen 2–3 von 4") && rl.content[0].text.includes("    2│const b = 2;") && !rl.content[0].text.includes("const a"), "repo_lesen: Zeilen mit Nummern");
+ok((await ruf("repo_lesen", { pfad: "../geheim" })).isError, "repo_lesen: kein Pfad nach oben");
+GIT.konflikt = true;
+const ra = await ruf("repo_aendern", { nachricht: "5.18: Test", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "const b = 2;", neu: "const b = 20;" }] }, { pfad: "neu/datei.txt", inhalt: "hallo" }], loeschen: ["README.md"] });
+ok(!ra.isError && /Commit neu1234 auf main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");
+ok(GIT.commit.parents[0] === "kopf2" && GIT.baum.base_tree === "baum-kopf2", "repo_aendern: nach Konflikt auf dem neuen Stand wiederholt");
+ok(GIT.blobs.some((b) => b.content === "const a = 1;\nconst b = 20;\nconst c = 3;\n") && GIT.baum.tree.some((e) => e.path === "README.md" && e.sha === null), "repo_aendern: Ersetzung genau angewendet, Löschen im Baum");
+const vorher = GIT.blobs.length;
+const rf = await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "gibt es nicht", neu: "y" }] }] });
+ok(rf.isError && /kommt nicht vor/.test(rf.content[0].text) && GIT.blobs.length === vorher, "repo_aendern: fehlende Stelle → nichts geändert");
+const rg = await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: "src/x.js", inhalt: "const k = 'AIza" + "x".repeat(35) + "';" }] });
+ok(rg.isError && /geheimen Schlüssel/.test(rg.content[0].text), "repo_aendern: Schlüssel werden abgewiesen");
+ok((await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: ".git/config", inhalt: "x" }] })).isError, "repo_aendern: nichts unter .git");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");

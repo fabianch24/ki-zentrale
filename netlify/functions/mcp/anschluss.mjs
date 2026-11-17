@@ -72,8 +72,43 @@ WERKZEUGE.push(
   { name: "github_starten", title: "GitHub-Ablauf starten",
     description: "Startet einen Ablauf auf main: vorlesungen.yml (neue Vorlesungen in den Lernpfad) oder veroeffentlichen.yml (bauen, prüfen, veröffentlichen).",
     inputSchema: { type: "object", properties: { ablauf: { type: "string", enum: STARTBAR } }, required: ["ablauf"] } });
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "github_laeufe", "github_lauf"]);
-for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_") };
+// Repository lesen und ändern ohne PC und Browser (ab 5.18): Claude liest einzelne Dateien und legt Änderungen als einen Commit
+// auf main. Jeder Commit startet „Prüfen und veröffentlichen“, online geht also nur, was alle Tests besteht.
+// Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Contents: Read and write“ (für Abläufe unter .github/workflows auch „Workflows“).
+WERKZEUGE.push(
+  { name: "repo_stand", title: "Repository: letzte Commits",
+    description: "Letzte Commits auf main mit den geänderten Dateien. Zeigt, was die Lernpfad-Automatik oder eine andere Sitzung geändert hat, bevor Claude Dateien bearbeitet.",
+    inputSchema: { type: "object", properties: { anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
+  { name: "repo_lesen", title: "Repository: Datei lesen",
+    description: "Liest eine Textdatei vom aktuellen Stand auf main, mit Zeilennummern (Format „  12│Text“; beim Ersetzen nur den Text nach │ verwenden). Lange Dateien in Teilen über von/bis. Ohne pfad: Liste aller Dateien mit Größe.",
+    inputSchema: { type: "object", properties: { pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
+      unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" } } } },
+  { name: "repo_aendern", title: "Repository ändern (Commit auf main)",
+    description: "Ändert Dateien in einem Commit auf main. Pro Datei entweder ersetzen (jedes alt muss genau einmal vorkommen, sonst wird nichts geändert) oder inhalt (ganze Datei, auch neu). loeschen entfernt Dateien. Danach baut, prüft und veröffentlicht GitHub automatisch, nur bei Grün (github_laeufe). Nie Schlüssel oder Passwörter hineinschreiben.",
+    inputSchema: { type: "object", properties: {
+      nachricht: { type: "string", description: "Commit-Nachricht, z. B. „5.18: …“" },
+      dateien: { type: "array", maxItems: 40, items: { type: "object", properties: { pfad: { type: "string" }, inhalt: { type: "string" },
+        ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } } }, required: ["pfad"] } },
+      loeschen: { type: "array", maxItems: 40, items: { type: "string" } } }, required: ["nachricht"] } });
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen"]);
+for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
+// Pfade im Repository: keine Sprünge nach oben, nichts unter .git
+export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
+// Was nach einem Schlüssel aussieht, kommt nie ins Repository
+export const siehtGeheimAus = (s) => /AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{40,}|\bsk-(?:or-|proj-)?[0-9A-Za-z_-]{30,}|\bgsk_[0-9A-Za-z]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(String(s));
+// Ersetzungen anwenden: Jedes alt muss genau einmal vorkommen. Gibt { text } oder { fehler } zurück.
+export function ersetzeGenau(text, liste) {
+  let t = String(text);
+  for (const [i, e] of (liste || []).entries()) {
+    const alt = String((e && e.alt) || ""), neu = String((e && e.neu) ?? "");
+    if (!alt) return { fehler: "Ersetzung " + (i + 1) + ": alt ist leer" };
+    const erst = t.indexOf(alt);
+    if (erst < 0) return { fehler: "Ersetzung " + (i + 1) + ": alt kommt nicht vor (" + JSON.stringify(alt.slice(0, 60)) + ")" };
+    if (t.indexOf(alt, erst + 1) >= 0) return { fehler: "Ersetzung " + (i + 1) + ": alt kommt mehrmals vor, bitte länger fassen (" + JSON.stringify(alt.slice(0, 60)) + ")" };
+    t = t.slice(0, erst) + neu + t.slice(erst + alt.length);
+  }
+  return { text: t };
+}
 
 /* ---------- Firestore (REST) als Fabian ---------- */
 function vonFirestore(v) {
@@ -324,6 +359,7 @@ authM.onAuthStateChanged(auth, zeige);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten.";
     }
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
+    if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
     throw new Error("Unbekanntes Werkzeug " + name);
   }
 
@@ -332,14 +368,15 @@ authM.onAuthStateChanged(auth, zeige);
     const tok = env("GITHUB_TOKEN"), repo = env("GITHUB_REPO") || "fabianch24/klausurtrainer";
     if (!tok) throw new Error("Die KI-Zentrale hat keinen GitHub-Schlüssel.");
     const r = await holen(pfad.startsWith("https://") ? pfad : "https://api.github.com/repos/" + repo + pfad, { method: opt.method || "GET", body: opt.body ? JSON.stringify(opt.body) : undefined,
-      headers: { authorization: "Bearer " + tok, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "klausurtrainer-ki", ...(opt.body ? { "content-type": "application/json" } : {}) },
+      headers: { authorization: "Bearer " + tok, accept: opt.accept || "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "klausurtrainer-ki", ...(opt.body ? { "content-type": "application/json" } : {}) },
       signal: AbortSignal.timeout(Math.max(1500, ende - jetzt() - 500)) });
-    if (r.status === 401 || r.status === 403) throw new Error("GitHub verweigert den Zugriff (HTTP " + r.status + "). Der Schlüssel der KI-Zentrale braucht „Actions: Read“" + (opt.method === "POST" ? " und zum Starten „Actions: Read and write“." : "."));
-    if (!r.ok) throw new Error("GitHub antwortet mit HTTP " + r.status + ".");
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("GitHub verweigert den Zugriff (HTTP " + r.status + "). Der Schlüssel der KI-Zentrale braucht " + (opt.recht ||
+      ("„Actions: Read“" + (opt.method === "POST" ? " und zum Starten „Actions: Read and write“" : ""))) + "."), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error("GitHub antwortet mit HTTP " + r.status + (r.status === 404 && opt.wasFehlt ? ": " + opt.wasFehlt + " gibt es nicht" : "") + "."), { status: r.status });
     return opt.text ? r.text() : r.status === 204 ? null : r.json();
   }
   const ERGEBNIS = { success: "erfolgreich", failure: "fehlgeschlagen", cancelled: "abgebrochen", skipped: "übersprungen", timed_out: "Zeit abgelaufen", action_required: "wartet auf Freigabe" };
-  const zustandText = (x) => x.conclusion ? ERGEBNIS[x.conclusion] || x.conclusion : x.status === "queued" ? "wartet" : x.status === "in_progress" ? "läuft" : x.status || "?";
+  const zustandText = (x) => x.conclusion ? ERGEBNIS[x.conclusion] || x.conclusion : x.status === "queued" ? "wartet" : x.status === "in_progress" ? "läuft" : x.status === "pending" || x.status === "waiting" ? "wartet" : x.status || "?";
   const zeit = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   const PROTOKOLL = /FEHLER|##\[error\]|Error:|fehlgeschlagen|ABBRUCH|Funde|Prüfungen bestanden|\[vorlesung\]|verworfen|Einheit|ragt|Exit/;
   async function githubWerkzeug(name, arg, ende) {
@@ -375,6 +412,70 @@ authM.onAuthStateChanged(auth, zeige);
       if (!STARTBAR.includes(arg.ablauf)) throw new Error("Nur " + STARTBAR.join(" oder ") + " darf gestartet werden.");
       await gh("/actions/workflows/" + arg.ablauf + "/dispatches", ende, { method: "POST", body: { ref: "main" } });
       return "Gestartet: " + arg.ablauf + " auf main. Ergebnis in ein paar Minuten mit github_laeufe ansehen.";
+    }
+    throw new Error("Unbekanntes Werkzeug " + name);
+  }
+
+  /* --- Repository (repo_stand, repo_lesen, repo_aendern) --- */
+  const INHALT = { recht: "„Contents: Read and write“" };
+  const lies = (p, ref, ende) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p });
+  async function repoWerkzeug(name, arg, ende) {
+    if (name === "repo_stand") {
+      const anzahl = Math.min(Math.max(Number(arg.anzahl) || 5, 1), 15);
+      const liste = await gh("/commits?sha=main&per_page=" + anzahl, ende, INHALT), aus = [];
+      for (const c of liste || []) {
+        let dateien = "";
+        if (jetzt() < ende - 3000) { try { const d = await gh("/commits/" + c.sha, ende, INHALT); dateien = ((d && d.files) || []).map((f) => (f.status === "removed" ? "−" : f.status === "added" ? "+" : "") + f.filename).slice(0, 25).join(", "); } catch (e) {} }
+        aus.push(c.sha.slice(0, 7) + " · " + zeit(c.commit && c.commit.author && c.commit.author.date) + " · " + String((c.commit && c.commit.message) || "").split("\n")[0].slice(0, 100) + (dateien ? "\n    " + dateien : ""));
+      }
+      return aus.join("\n") || "Keine Commits gefunden.";
+    }
+    if (name === "repo_lesen") {
+      if (!arg.pfad) {
+        const baum = await gh("/git/trees/main?recursive=1", ende, INHALT), unter = text(arg.unter, 200).replace(/\/+$/, "");
+        const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && (!unter || x.path.startsWith(unter + "/")));
+        return dateien.length ? dateien.slice(0, 600).map((x) => x.path + " (" + (x.size >= 1024 ? Math.round(x.size / 1024) + " KB" : x.size + " B") + ")").join("\n") + (dateien.length > 600 ? "\n… und " + (dateien.length - 600) + " weitere" : "") : "Keine Dateien gefunden.";
+      }
+      if (!repoPfadOk(arg.pfad)) throw new Error("Ungültiger Pfad.");
+      const zeilen = String(await lies(arg.pfad, "main", ende)).split("\n"), n = zeilen.length;
+      const von = Math.min(Math.max(Number(arg.von) || 1, 1), n), bis = Math.min(Math.max(Number(arg.bis) || von + 799, von), n);
+      let aus = [], laenge = 0, ende2 = von - 1;
+      for (let i = von - 1; i < bis; i++) { const z = String(i + 1).padStart(5) + "│" + zeilen[i]; if (laenge + z.length > 60000) break; aus.push(z); laenge += z.length + 1; ende2 = i + 1; }
+      return arg.pfad + " · Zeilen " + von + "–" + ende2 + " von " + n + (ende2 < n ? " (weiter mit von: " + (ende2 + 1) + ")" : "") + "\n" + aus.join("\n");
+    }
+    if (name === "repo_aendern") {
+      const nachricht = text(arg.nachricht, 300), dateien = Array.isArray(arg.dateien) ? arg.dateien.slice(0, 40) : [], loeschen = Array.isArray(arg.loeschen) ? arg.loeschen.slice(0, 40) : [];
+      if (!nachricht) throw new Error("nachricht fehlt.");
+      if (!dateien.length && !loeschen.length) throw new Error("Keine Änderung angegeben.");
+      for (const d of dateien) {
+        if (!d || !repoPfadOk(d.pfad)) throw new Error("Ungültiger Pfad: " + JSON.stringify(d && d.pfad));
+        if ((typeof d.inhalt === "string") === (Array.isArray(d.ersetzen) && d.ersetzen.length > 0)) throw new Error(d.pfad + ": entweder inhalt oder ersetzen angeben.");
+        if (siehtGeheimAus(d.inhalt || "") || (d.ersetzen || []).some((e) => siehtGeheimAus(e && e.neu))) throw new Error(d.pfad + ": Das sieht nach einem geheimen Schlüssel aus. Geheimnisse gehören in die Umgebungsvariablen, nie ins Repository.");
+      }
+      for (const p of loeschen) if (!repoPfadOk(p)) throw new Error("Ungültiger Pfad zum Löschen: " + JSON.stringify(p));
+      // Zweimal versuchen: Hat jemand (z. B. die Lernpfad-Automatik) gerade auf main geschrieben, auf dem neuen Stand wiederholen.
+      for (let versuch = 0; ; versuch++) {
+        const ref = await gh("/git/ref/heads/main", ende, INHALT), basis = ref.object.sha, basisCommit = await gh("/git/commits/" + basis, ende, INHALT);
+        const neu = [];
+        for (const d of dateien) {
+          if (typeof d.inhalt === "string") { neu.push([d.pfad, d.inhalt]); continue; }
+          const r = ersetzeGenau(await lies(d.pfad, basis, ende), d.ersetzen);
+          if (r.fehler) throw new Error(d.pfad + ": " + r.fehler + ". Nichts wurde geändert.");
+          neu.push([d.pfad, r.text]);
+        }
+        const eintraege = [];
+        for (let i = 0; i < neu.length; i += 8) {
+          const blobs = await Promise.all(neu.slice(i, i + 8).map(([, inhalt]) => gh("/git/blobs", ende, { ...INHALT, method: "POST", body: { content: inhalt, encoding: "utf-8" } })));
+          blobs.forEach((b, k) => eintraege.push({ path: neu[i + k][0], mode: "100644", type: "blob", sha: b.sha }));
+        }
+        for (const p of loeschen) if (!neu.some(([q]) => q === p)) eintraege.push({ path: p, mode: "100644", type: "blob", sha: null });
+        const baum = await gh("/git/trees", ende, { ...INHALT, method: "POST", body: { base_tree: basisCommit.tree.sha, tree: eintraege } });
+        const commit = await gh("/git/commits", ende, { ...INHALT, method: "POST", body: { message: nachricht, tree: baum.sha, parents: [basis] } });
+        try { await gh("/git/refs/heads/main", ende, { ...INHALT, method: "PATCH", body: { sha: commit.sha, force: false } }); }
+        catch (e) { if (e.status === 422 && versuch < 1) continue; throw e; }
+        return "Commit " + commit.sha.slice(0, 7) + " auf main: " + neu.length + " Datei(en) geändert" + (loeschen.length ? ", " + loeschen.length + " gelöscht" : "") + ".\n"
+          + neu.map(([p]) => "  " + p).join("\n") + "\nJetzt läuft „Prüfen und veröffentlichen“ (Ergebnis mit github_laeufe, etwa 4 bis 7 Minuten).";
+      }
     }
     throw new Error("Unbekanntes Werkzeug " + name);
   }
