@@ -128,7 +128,7 @@ export function erkenneBezug(text, material) {
     }
   }
   const v = /(?:vorlesung|sitzung|\bvl)\s*(?:nr\.?\s*)?(\d{1,2})\b/.exec(t) || /\b(\d{1,2})\.\s*(?:vorlesung|sitzung)/.exec(t);
-  const f = /\bfolie\s*(\d{1,3})\b/.exec(t), tut = /\btutorium\s*(\d{1,2})?/.exec(t);
+  const f = /\bfolie\s*(\d{1,3})\b/.exec(t), tut = /\b(?:tutorium|u(?:e)?bung(?:sblatt)?)\s*(\d{1,2})?/.exec(t);
   return { fach, vorlesung: v ? Number(v[1]) : tut && tut[1] ? Number(tut[1]) : null, folie: f ? Number(f[1]) : null, tutorium: !!tut,
     klausur: /klausur|pruefung|termin|zulassung|bestehen|studienleistung|anmeld/.test(t) };
 }
@@ -147,7 +147,8 @@ export function suche(index, { frage, begriffe, davor, fach, vorlesung, folie, t
     }
   }
   const imFach = (s) => !fach || !fach.length || (s.ms || [s.m]).some((x) => fach.includes(x)); // Prüfungsangaben gelten für alle Teile
-  const inVorlesung = (s) => vorlesung != null && s.v === vorlesung && (tutorium ? s.a === "t" : s.a !== "t");
+  const zusatz = (s) => s.a === "t" || s.a === "u"; // Tutorium oder Übung (Aufgabenblatt, Lösungsskizze)
+  const inVorlesung = (s) => vorlesung != null && s.v === vorlesung && (tutorium ? zusatz(s) : !zusatz(s));
   const ganzeVorlesung = vorlesung != null && fach && fach.length === 1 && (aufgabe === "zusammenfassen" || aufgabe === "abfragen" || !terme.size);
   const treffer = [];
   for (const d of index.docs) {
@@ -161,11 +162,11 @@ export function suche(index, { frage, begriffe, davor, fach, vorlesung, folie, t
       p += g * Math.log(1 + (index.N - df + 0.5) / (df + 0.5)) * (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * d.n / index.mittel));
     }
     if (s.a === "z") p = p * 1.2 + (ganzeVorlesung ? 3 : 0); // Zusammenfassungen sind ausformuliert und decken die Vorlesung ab
-    if (s.a === "t") p *= tutorium ? 1.5 : 0.9;
+    if (zusatz(s)) p *= tutorium ? 1.5 : 0.9;
     if (inVorlesung(s)) p *= 1.8;
     if (s.a === "p") p = klausur || aufgabe === "lernplan" ? p + 4 : p * 0.6;
     if (folie != null && s.f === folie && inVorlesung(s)) p += 50;
-    else if (d.uebung) p *= 0.25;
+    else if (d.uebung && !(tutorium && zusatz(s))) p *= 0.25; // Aufgaben-Folien zählen nur, wenn nach Übung oder Tutorium gefragt ist
     if (p > 0) treffer.push({ s, p });
   }
   treffer.sort((a, b) => b.p - a.p);
@@ -188,6 +189,7 @@ export function stellenName(s, material) {
   const m = (material.module || {})[s.m] || { name: s.m, vorlesungen: {} };
   if (s.a === "p") return s.u || "Prüfung";
   if (s.a === "t") return m.name + " · Tutorium " + s.v + " · Folie " + s.f;
+  if (s.a === "u") return m.name + " · Übung " + s.v + (s.u ? " · " + s.u : "") + " · Seite " + s.f;
   return m.name + " · Vorlesung " + s.v + (s.a === "z" ? " · Zusammenfassung" + (s.u ? " „" + s.u + "“" : "") : " · Folie " + s.f);
 }
 
