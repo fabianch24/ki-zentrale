@@ -347,7 +347,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "unterlagen_suchen" || name === "projekt_suchen") {
       const idx = name === "projekt_suchen" ? I.projektIndex : I.index, mat = name === "projekt_suchen" ? projekt : material;
       if (!idx) return "Nicht verfügbar.";
-      const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15) });
+      const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), mitDrive: true }); // Claude-Anschluss: nur Fabian, mit Drive-Wissen
       return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
