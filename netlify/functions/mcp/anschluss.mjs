@@ -51,13 +51,16 @@ const WERKZEUGE = [
     description: "Sucht im Bauplan der Klausurtrainer-App und in den Kopfkommentaren der Quelldateien. Für Fragen zur Website, zur KI-Zentrale und zu den Abläufen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
-    description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten). Mit Suchbegriff: passende Knoten und ihre Nachbarn. Ohne: die wichtigsten Knoten.",
+    description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten, auch die Ordnerstruktur von Studium). Mit Suchbegriff: passende Knoten, ihre Nachbarn nach Stärke der Verbindung und gut eingeübte Wege einen Schritt weiter. Ohne: die wichtigsten Knoten. Bei Abgaben zuerst nach dem Fach suchen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 } } } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
-    description: "Ergänzt das Gedächtnis um Knoten (Name, Typ, Aliase, Fakten) und Kanten (von, zu, Beziehung). Gleiche Namen und Aliase werden ein Knoten. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
+    description: "Ergänzt das Gedächtnis um Knoten (Name, Typ wie fach, ordner, datei, regel, aufgabe, Aliase, Fakten) und Kanten (von, zu, Beziehung). Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
     inputSchema: { type: "object", properties: {
-      knoten: { type: "array", maxItems: 10, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
-      kanten: { type: "array", maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
+      knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
+  { name: "gedaechtnis_weg", title: "Weg im Gedächtnis stärken",
+    description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
+    inputSchema: { type: "object", properties: { pfad: { type: "array", minItems: 2, maxItems: 8, items: { type: "string" } }, rel: { type: "string" } }, required: ["pfad"] } },
 ];
 // GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
 // Abläufe starten. Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Actions: Read“, zum Starten „Actions: Read and write“.
@@ -277,9 +280,10 @@ authM.onAuthStateChanged(auth, zeige);
     const r = await holen(netzUrl(a.uid), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: zuFirestore(netz).mapValue.fields }), signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error("Gedächtnis nicht gespeichert (Firestore " + r.status + ").");
   }
+  const findeIn = (N, name) => { const id = slug(name); if (!id) return null; if (N.knoten[id]) return id; for (const [k, x] of Object.entries(N.knoten)) if ((x.a || []).some((y) => slug(y) === id)) return k; return null; };
   // Wie gdMerge in der App (src/app/86-gedaechtnis.js): gleiche Namen und Aliase = ein Knoten, Fakten und Kanten ergänzen.
   function merge(N, v) {
-    const t = jetzt(), finde = (name) => { const id = slug(name); if (!id) return null; if (N.knoten[id]) return id; for (const [k, x] of Object.entries(N.knoten)) if ((x.a || []).some((y) => slug(y) === id)) return k; return null; };
+    const t = jetzt(), finde = (name) => findeIn(N, name);
     const sicher = (name, typ) => { let id = finde(name); if (!id) { id = slug(name); if (!id) return null; N.knoten[id] = { n: String(name).slice(0, 60), typ: typ || "ding", a: [], f: [], z: 0, t }; } return id; };
     let k = 0, e = 0;
     for (const x of v.knoten) {
@@ -305,17 +309,34 @@ authM.onAuthStateChanged(auth, zeige);
     N.t = t;
     return { k, e };
   }
+  // Weg entlanggehen (ab 5.23): jede benutzte Verbindung wird um 1 stärker, fehlende zwischen bekannten Knoten werden angelegt
+  function weg(N, pfad, rel) {
+    const t = jetzt(), ids = pfad.map((n) => findeIn(N, n)), fehlt = pfad.filter((n, i) => !ids[i]), aus = [];
+    if (fehlt.length) return { fehlt, aus };
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const a = ids[i], b = ids[i + 1]; if (a === b) continue;
+      let e = N.kanten.find((x) => (x.von === a && x.zu === b) || (x.von === b && x.zu === a));
+      if (e) { e.z = (e.z || 1) + 1; e.t = t; } else { e = { von: a, zu: b, rel: rel || "führt zu", k: "INFERRED", t, z: 1 }; N.kanten.push(e); }
+      N.knoten[a].t = t; N.knoten[b].t = t;
+      aus.push("- " + N.knoten[e.von].n + " → " + e.rel + " → " + N.knoten[e.zu].n + " (Stärke " + e.z + ")");
+    }
+    N.t = t; return { fehlt, aus };
+  }
   function netzText(N, frage, anzahl) {
-    const ids = Object.keys(N.knoten), grad = {};
-    for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + 1; grad[x.zu] = (grad[x.zu] || 0) + 1; }
+    const ids = Object.keys(N.knoten), grad = {}, staerke = (x) => x.z || 1;
+    for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
     const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
     const punkte = (id) => { const x = N.knoten[id], s = [x.n, ...(x.a || []), ...(x.f || []), x.typ].join(" ").toLowerCase(); return woerter.reduce((p, w) => p + (s.includes(w) ? (x.n.toLowerCase().includes(w) ? 3 : 1) : 0), 0); };
     let auswahl = woerter.length ? ids.map((id) => [id, punkte(id)]).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).map(([id]) => id) : ids.sort((a, b) => (grad[b] || 0) - (grad[a] || 0));
     auswahl = auswahl.slice(0, anzahl);
     const nachbarn = new Set(auswahl);
-    if (woerter.length) for (const x of N.kanten) { if (auswahl.includes(x.von)) nachbarn.add(x.zu); if (auswahl.includes(x.zu)) nachbarn.add(x.von); }
+    if (woerter.length) { // Nachbarn nach Stärke, gut eingeübte Wege (Stärke ab 2) einen Schritt weiter
+      for (const x of N.kanten.filter((y) => auswahl.includes(y.von) || auswahl.includes(y.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0))) { nachbarn.add(x.von); nachbarn.add(x.zu); }
+      const erste = new Set(nachbarn);
+      for (const x of N.kanten.filter((y) => staerke(y) >= 2).sort((a, b) => staerke(b) - staerke(a))) { if (erste.has(x.von)) nachbarn.add(x.zu); if (erste.has(x.zu)) nachbarn.add(x.von); }
+    }
     const zeilen = [...nachbarn].slice(0, anzahl * 2).map((id) => { const x = N.knoten[id]; return x ? "- " + x.n + " (" + x.typ + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (x.f && x.f.length ? ": " + x.f.join(" · ") : "") : ""; }).filter(Boolean);
-    const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
+    const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
     return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
   }
 
@@ -352,11 +373,19 @@ authM.onAuthStateChanged(auth, zeige);
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
     if (name === "gedaechtnis_merken") {
-      const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten });
+      const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
       const { tok, netz } = await netzLesen(a), z = merge(netz, v);
       await netzSchreiben(a, tok, netz);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten.";
+    }
+    if (name === "gedaechtnis_weg") {
+      const pfad = (Array.isArray(arg.pfad) ? arg.pfad : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 8);
+      if (pfad.length < 2) return "Ein Weg braucht mindestens zwei Knoten.";
+      const { tok, netz } = await netzLesen(a), w = weg(netz, pfad, text(arg.rel, 40));
+      if (w.fehlt.length) return "Nicht im Gedächtnis: " + w.fehlt.join(", ") + ". Erst mit gedaechtnis_merken anlegen.";
+      await netzSchreiben(a, tok, netz);
+      return "Weg gestärkt:\n" + w.aus.join("\n");
     }
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
     if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
@@ -489,7 +518,7 @@ authM.onAuthStateChanged(auth, zeige);
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Klausurtrainer)", version: "1.0.0" },
-        instructions: "Werkzeuge der KI-Zentrale von Fabians Klausurtrainer. ki_frage und ki_rat geben Aufgaben an kostenlose Modelle ab (Antworten ungeprüft, gegenlesen). unterlagen_suchen findet Stellen in den Vorlesungsfolien mit Quelle. gedaechtnis_* ist Fabians Wissensnetz: nur Gesagtes speichern." });
+        instructions: "Werkzeuge der KI-Zentrale von Fabians Klausurtrainer. ki_frage und ki_rat geben Aufgaben an kostenlose Modelle ab (Antworten ungeprüft, gegenlesen). unterlagen_suchen findet Stellen in den Vorlesungsfolien mit Quelle. gedaechtnis_* ist Fabians Wissensnetz (auch die Ordnerstruktur von Studium): nur Gesagtes speichern. Bei Abgaben und Studienaufgaben zuerst gedaechtnis_suchen mit dem Fach, den starken Wegen folgen (Aufgabenblatt, Abgabe-Hinweise, APA-Regeln, Literatur, Abgaben-Ordner) und danach den gegangenen Weg mit gedaechtnis_weg stärken." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });

@@ -99,7 +99,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 13 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 13 Werkzeuge mit Schema, Schreiben als solches markiert");
+ok(liste.result.tools.length === 14 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 13 Werkzeuge mit Schema, Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -117,6 +117,12 @@ const gm = await ruf("gedaechtnis_merken", { knoten: [{ n: "Fabian", typ: "perso
 ok(/Gemerkt: 2 Knoten, 1 Kanten/.test(gm.content[0].text) && firestore && firestore.fields.knoten, "gedaechtnis_merken schreibt nach Firestore (Alias FW1 = Sprachwissenschaft)");
 const gs = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
 ok(/Fabian \(person\).*17\.02\.2027/.test(gs.content[0].text) && /Fabian → schreibt Klausur → Sprachwissenschaft/.test(gs.content[0].text), "gedaechtnis_suchen findet Knoten und Kante");
+const gw = await ruf("gedaechtnis_weg", { pfad: ["Fabian", "FW1"] });
+ok(!gw.isError && /Fabian → schreibt Klausur → Sprachwissenschaft \(Stärke 2\)/.test(gw.content[0].text), "gedaechtnis_weg stärkt eine benutzte Verbindung");
+const gwx = await ruf("gedaechtnis_weg", { pfad: ["Fabian", "Unbekannt"] });
+ok(/Nicht im Gedächtnis: Unbekannt/.test(gwx.content[0].text), "gedaechtnis_weg: Unbekanntes wird genannt, nichts erfunden");
+const gs2 = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
+ok(/Sprachwissenschaft \(Stärke 2\)/.test(gs2.content[0].text), "gedaechtnis_suchen zeigt die Stärke der Verbindung");
 const gl = await ruf("github_laeufe", { ablauf: "vorlesungen.yml", anzahl: 3 });
 ok(!gl.isError && /#3 Neue Vorlesungen · fehlgeschlagen · 12 Min · .* · Nummer 111 · „Klausurtrainer 5\.14\.1“/.test(gl.content[0].text), "github_laeufe: Lauf mit Ergebnis, Dauer, Nummer und erster Zeile der Nachricht");
 const gd = await ruf("github_lauf", { nummer: "111" });

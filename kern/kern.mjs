@@ -185,6 +185,12 @@ export function suche(index, { frage, begriffe, davor, fach, vorlesung, folie, t
   }
   return aus;
 }
+// Prüfer-Hinweis höchstens max Zeichen, gekürzt am Satzende (sonst am Wortende mit „…“), nie mitten im Wort
+export const satzKurz = (x, max = 300) => {
+  const s = String(x).trim(); if (s.length <= max) return s;
+  const teil = s.slice(0, max), ende = Math.max(teil.lastIndexOf(". "), teil.lastIndexOf("! "), teil.lastIndexOf("? "));
+  return ende > max / 3 ? teil.slice(0, ende + 1) : teil.slice(0, teil.lastIndexOf(" ") > 0 ? teil.lastIndexOf(" ") : max).replace(/[,;:\s]+$/, "") + " …";
+};
 const grenze = (s) => (s.a === "z" || s.a === "b" ? 1100 : s.a === "p" || s.a === "d" || s.a === "l" ? 900 : 700);
 export function stellenName(s, material) {
   if (s.a === "b") return "Bauplan · " + s.u;
@@ -212,8 +218,9 @@ Regeln:
 - Ist ein Begriff in der Frage mehrdeutig (z. B. „Wort“: Wortform, syntaktisches Wort, Lexem; „Laut“: Phon, Phonem; „Buchstabe“: Graph, Graphem), dann unterscheide die Lesarten und beantworte die Frage für jede einzeln (bei „Wie viele …?“ eine Zahl je Lesart).
 - Fehlt ein Begriff oder Fakt in den Auszügen, nutze dein Fachwissen und markiere nur diese Stelle kurz mit „(nicht aus den Folien)“. Erfinde keine Folieninhalte und keine Quellen. Beantworte genau die gestellte Frage, nicht eine ähnliche aus den Auszügen.
 - Bei Aufgaben: zuerst die **Lösung** in einem Satz, dann die Begründung in 2 bis 5 Sätzen mit den Fachbegriffen der Vorlesung. Mehrere Aufgaben: nummeriert, jede für sich. Erkläre Schwieriges zuerst einfach, nenne danach den Fachbegriff.
+- Rechenwege: Schreibe nur den gültigen Weg, keine verworfenen Versuche oder Selbstkorrekturen. Wähle Beispiele, die den Kern zeigen, beim schriftlichen Rechnen in Stellenwertsystemen also eines mit Übertrag (Bündeln), und schreibe die Rechnung als Stellenwerttafel (Spalten wie Neuner, Dreier, Einer und eine Zeile für den Übertrag). Prüfe Umrechnungen durch Rückrechnen. Ist eine Aufgabe mehrdeutig (z. B. erst umrechnen oder erst rechnen), löse die naheliegende Lesart und nenne die andere in einem Satz.
 - Widersprechen sich Auszüge, weise darauf hin. Nenne etwas nur dann prüfungsrelevant, wenn ein Auszug das stützt. Schreibe Abkürzungen beim ersten Mal aus.
-- Format: kurze Absätze, Listen mit „- “, **fett** für Lösungen und Schlüsselbegriffe. Tabellen nur für Vergleiche. Überschriften (###) nur bei Zusammenfassungen. Kein Code, keine Backticks. Stelle am Ende keine Gegenfrage, außer es wird abgefragt.`;
+- Format: kurze Absätze, Listen mit „- “, **fett** für Lösungen und Schlüsselbegriffe. Tabellen nur für Vergleiche und Stellenwerttafeln. Überschriften (###) nur bei Zusammenfassungen. Kein Code, keine Backticks. Stelle am Ende keine Gegenfrage, außer es wird abgefragt.`;
 const ZUSATZ = {
   abfragen: `\n\nEs wird abgefragt: Stelle immer nur EINE Frage und warte auf die Antwort. Verrate die Lösung nicht vorher. Nach einer Antwort: Sag zuerst, was richtig war, dann was fehlt, dann wie eine bessere Antwort lautet, und stelle danach die nächste Frage. Frage nach Verständnis und Anwendung, nicht nach Foliennummern oder Organisatorischem. Ist unklar, zu welchem Fach oder welcher Vorlesung: frage kurz nach.`,
   zusammenfassen: `\n\nGewünscht ist eine Zusammenfassung. Gliedere sie so (### als Überschrift): 1. Thema und zentrale Frage, 2. Wichtigste Inhalte und Zusammenhänge, 3. Fachbegriffe verständlich erklärt, 4. Theorien, Modelle, Unterschiede, 5. Mögliche Prüfungsschwerpunkte (nur was die Auszüge stützen), 6. Offene oder schwierige Stellen, 7. Drei mögliche Prüfungsfragen mit kurzer Musterantwort. Lass Wiederholungen weg. Hier darfst du länger schreiben.`,
@@ -247,13 +254,14 @@ Gib NUR ein JSON-Objekt zurück, ohne Erklärung:
 const PRUEFER = `Du bist der Prüfer. Ein anderes Modell hat eine Frage oder Aufgabe aus dem Studium beantwortet. Prüfe die ANTWORT wie eine strenge, faire Dozentin:
 1. Löse die Aufgabe zuerst selbst mit den Definitionen aus den AUSZÜGEN (zählen, zuordnen, begründen). Vergleiche dann mit der Antwort. Ist ein Begriff der Frage mehrdeutig (z. B. „Wort“), muss die Antwort die Lesarten unterscheiden; fehlt das, ist sie unvollständig.
 2. Ist das Ergebnis fachlich richtig? Werden die Begriffe der Vorlesung genau angewendet?
-3. Beantwortet sie genau die gestellte Frage und nicht eine ähnliche?
+3. Beantwortet sie genau die gestellte Frage und nicht eine ähnliche? Bezieht sich die FRAGE auf das GESPRÄCH davor (z. B. „dort“, „das“, „noch eine Möglichkeit“), lies sie in diesem Zusammenhang und bemängle nicht, dass sie ohne das Gespräch unklar wäre.
 4. Stimmen Aussagen mit Nummer [n] mit Auszug n überein?
 5. Falls abgefragt wird: nur eine Frage, Lösung nicht vorab verraten?
+6. Rechenwege: Zeigt die Antwort verworfene Versuche oder Selbstkorrekturen (z. B. „…? Nein, …“) oder ein Beispiel, das den gefragten Kern nicht zeigt (z. B. schriftliche Addition ohne Übertrag), ist das mindestens eine Kleinigkeit.
 Richtiges Fachwissen, das nicht in den Auszügen steht, ist erlaubt, wenn es als „(nicht aus den Folien)“ gekennzeichnet ist. Bemängle keine Formulierungen und nichts, was richtig ist.
 
 Gib NUR ein JSON-Objekt zurück: {"urteil": "ok" | "kleinigkeit" | "fehler", "hinweise": ["konkret: was falsch ist und was richtig wäre"]}
-"ok": nichts zu ändern (hinweise leer). "kleinigkeit": stimmt, aber eine kleine Lücke. "fehler": mindestens ein falsches Ergebnis oder eine falsche Aussage. Höchstens 4 Hinweise.`;
+"ok": nichts zu ändern (hinweise leer). "kleinigkeit": stimmt, aber eine kleine Lücke. "fehler": mindestens ein falsches Ergebnis oder eine falsche Aussage. Höchstens 4 Hinweise, jeder ein kurzer, vollständiger Satz.`;
 const PRUEFER_WEBSITE = `Du bist der Prüfer der Werkstatt. Ein anderes Modell hat auf eine Nachricht von Fabian zu seiner Lern-Website geantwortet (Fragen zum Projekt oder Aufträge für Änderungen). Das ist KEINE Fachfrage aus dem Studium; bewerte sie nicht wie eine.
 Prüfe:
 1. Geht die Antwort auf Fabians Anliegen ein, auch mit dem GESPRÄCH davor? Bezieht sich eine kurze Nachricht („du hast Freiraum“) auf einen früheren Wunsch, muss die Antwort diesen Wunsch umsetzen.
@@ -282,13 +290,13 @@ Regeln:
 - k: EXTRACTED = Fabian hat es selbst gesagt. INFERRED = naheliegend geschlossen. AMBIGUOUS = unsicher.
 - Speichere nie Passwörter, Schlüssel, Konto-, Karten- oder Ausweisnummern und keine Gesundheitsdaten.
 - Nichts Neues: {"knoten": [], "kanten": []}`;
-const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ding"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
+const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
 // Säubert den Vorschlag eines Modells für das Gedächtnis-Netz: nur bekannte Felder, begrenzte Mengen und Längen.
-export function netzSauber(j) {
+export function netzSauber(j, g = { knoten: 10, kanten: 12 }) { // Claude-Anschluss darf mehr auf einmal (Ordnerstruktur)
   const text = (x, max) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const liste = (x, n, max) => (Array.isArray(x) ? x.map((y) => text(y, max)).filter(Boolean).slice(0, n) : []);
-  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, 4, 200) })).filter((k) => k.n).slice(0, 10);
-  const kanten = (j && Array.isArray(j.kanten) ? j.kanten : []).map((e) => ({ von: text(e && e.von, 60), zu: text(e && e.zu, 60), rel: text(e && e.rel, 40), k: NETZ_K.includes(e && e.k) ? e.k : "INFERRED" })).filter((e) => e.von && e.zu && e.rel && e.von !== e.zu).slice(0, 12);
+  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, 4, 200) })).filter((k) => k.n).slice(0, g.knoten);
+  const kanten = (j && Array.isArray(j.kanten) ? j.kanten : []).map((e) => ({ von: text(e && e.von, 60), zu: text(e && e.zu, 60), rel: text(e && e.rel, 40), k: NETZ_K.includes(e && e.k) ? e.k : "INFERRED" })).filter((e) => e.von && e.zu && e.rel && e.von !== e.zu).slice(0, g.kanten);
   return { knoten, kanten };
 }
 // Quellen aus der eingebauten Websuche: tolerant gesucht, weil die Anbieter das Format ändern.
@@ -798,11 +806,11 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const frage = kuerze(d.frage, ctx.max), antwort = kuerze(d.antwort, 8000), stellen = stellenAus(d.stellen, ctx) || [];
       if (!frage || !antwort) throw new Fehler(400, "eingabe");
       const von = typeof d.von === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.von) ? MODELLE[d.von] : null, plan = planVomKunden(d.plan);
-      const web = ctx.bereich === "website", davor = web ? gespraech(d.verlauf).slice(-4).map((n) => (n.rolle === "user" ? "Fabian: " : "Assistent: ") + n.text.slice(0, 500)).join("\n") : "";
+      const web = ctx.bereich === "website", davor = gespraech(d.verlauf).slice(-4).map((n) => (n.rolle === "user" ? "Fabian: " : "Assistent: ") + n.text.slice(0, 500)).join("\n"); // auch beim Lernen (ab 5.23): Folgefragen wie „und dort?“
       const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d), nichtFamilie: von ? von.familie : null });
       const j = jsonAus(r.text), urteil = j && ["ok", "kleinigkeit", "fehler"].includes(j.urteil) ? j.urteil : "unklar";
-      const hinweise = (j && Array.isArray(j.hinweise) ? j.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => x.trim().slice(0, 400));
+      const hinweise = (j && Array.isArray(j.hinweise) ? j.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => satzKurz(x, 300));
       return { urteil: urteil === "fehler" && !hinweise.length ? "unklar" : urteil, hinweise, von: zeige(r.id, r.modell), ms: r.ms, andereFamilie: r.andereFamilie, versucht: r.versucht };
     },
     async korrektur(d, ende, ctx) {
