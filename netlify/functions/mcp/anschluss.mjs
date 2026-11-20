@@ -61,6 +61,14 @@ const WERKZEUGE = [
   { name: "gedaechtnis_weg", title: "Weg im Gedächtnis stärken",
     description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
     inputSchema: { type: "object", properties: { pfad: { type: "array", minItems: 2, maxItems: 8, items: { type: "string" } }, rel: { type: "string" } }, required: ["pfad"] } },
+  { name: "gedaechtnis_pflegen", title: "Gedächtnis aufräumen",
+    description: "Räumt das Gedächtnis auf. liste: alle Knoten mit Typ und Zahl der Verbindungen, alle Kanten, lose Knoten und Inseln ohne Weg zu Fabian. loeschen: Knoten samt Kanten. umbenennen: neuer Name (der alte bleibt Alias, außer ohne_alias); gibt es den neuen Namen schon, werden beide zusammengeführt. setzen: Typ, Aliase oder Fakten ersetzen. kanten_weg: alle Verbindungen zwischen zwei Knoten entfernen. Danach mit gedaechtnis_merken sinnvoll verbinden. Nichts erfinden.",
+    inputSchema: { type: "object", properties: {
+      liste: { type: "boolean" },
+      loeschen: { type: "array", maxItems: 40, items: { type: "string" } },
+      umbenennen: { type: "array", maxItems: 40, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" }, typ: { type: "string" }, ohne_alias: { type: "boolean" } }, required: ["alt", "neu"] } },
+      setzen: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      kanten_weg: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" } }, required: ["von", "zu"] } } } } },
 ];
 // GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
 // Abläufe starten. Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Actions: Read“, zum Starten „Actions: Read and write“.
@@ -322,6 +330,64 @@ authM.onAuthStateChanged(auth, zeige);
     }
     N.t = t; return { fehlt, aus };
   }
+  // Aufräumen (ab 5.26, Fabians Wunsch: keine losen Knoten und Inseln): löschen, umbenennen und zusammenführen, setzen, Kanten weg
+  function pflegen(N, arg) {
+    const aus = [], fehlt = [], wo = (n) => { const id = findeIn(N, n); if (!id) fehlt.push(n); return id; }, liste = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
+    const umhaengen = (alt, neu) => { for (const e of N.kanten) { if (e.von === alt) e.von = neu; if (e.zu === alt) e.zu = neu; } };
+    for (const n of liste(arg.loeschen, 40)) {
+      const id = wo(text(n, 60)); if (!id || id === "fabian") continue;
+      delete N.knoten[id]; N.kanten = N.kanten.filter((e) => e.von !== id && e.zu !== id); aus.push("gelöscht: " + n);
+    }
+    for (const u of liste(arg.umbenennen, 40)) {
+      const id = wo(text(u.alt, 60)), name = text(u.neu, 60), nid = slug(name); if (!id || !nid) continue;
+      const x = N.knoten[id], ziel = findeIn(N, name), typ = text(u.typ, 30);
+      if (ziel && ziel !== id) {
+        const y = N.knoten[ziel];
+        y.a = [...new Set([...(y.a || []), ...(u.ohne_alias ? [] : [x.n]), ...(x.a || [])])].filter((a) => slug(a) !== ziel).slice(0, 8);
+        y.f = [...new Set([...(y.f || []), ...(x.f || [])])].slice(-12); y.z = (y.z || 0) + (x.z || 0); y.t = Math.max(y.t || 0, x.t || 0); if (typ) y.typ = typ;
+        delete N.knoten[id]; umhaengen(id, ziel); aus.push("zusammengeführt: " + u.alt + " → " + y.n);
+      } else {
+        const y = { ...x, n: name, a: [...new Set([...(x.a || []), ...(u.ohne_alias ? [] : [x.n])])].filter((a) => slug(a) !== nid).slice(0, 8), ...(typ ? { typ } : {}) };
+        delete N.knoten[id]; N.knoten[nid] = y; umhaengen(id, nid); aus.push("umbenannt: " + u.alt + " → " + name);
+      }
+    }
+    for (const x of liste(arg.setzen, 40)) {
+      const id = wo(text(x.n, 60)); if (!id) continue; const y = N.knoten[id];
+      if (text(x.typ, 30)) y.typ = text(x.typ, 30);
+      if (Array.isArray(x.a)) y.a = [...new Set(x.a.map((a) => text(a, 60)).filter((a) => a && slug(a) !== id))].slice(0, 8);
+      if (Array.isArray(x.f)) y.f = [...new Set(x.f.map((f) => text(f, 300)).filter(Boolean))].slice(-12);
+      aus.push("gesetzt: " + y.n);
+    }
+    for (const e of liste(arg.kanten_weg, 60)) {
+      const a = wo(text(e.von, 60)), b = wo(text(e.zu, 60)); if (!a || !b) continue;
+      const vorher = N.kanten.length; N.kanten = N.kanten.filter((x) => !((x.von === a && x.zu === b) || (x.von === b && x.zu === a)));
+      aus.push("Verbindungen weg: " + e.von + " – " + e.zu + " (" + (vorher - N.kanten.length) + ")");
+    }
+    // Nach dem Zusammenführen: Schleifen weg, doppelte Kanten werden eine (Stärke addiert)
+    const da = new Map();
+    N.kanten = N.kanten.filter((e) => { if (e.von === e.zu) return false; const s = e.von + ">" + e.zu + ">" + e.rel, alt = da.get(s); if (alt) { alt.z = (alt.z || 1) + (e.z || 1); alt.t = Math.max(alt.t || 0, e.t || 0); return false; } da.set(s, e); return true; });
+    if (aus.length) N.t = jetzt();
+    return { aus, fehlt };
+  }
+  // Knoten ohne Verbindung und Inseln: Teile des Netzes ohne Weg zu Fabian
+  function netzLose(N) {
+    const nach = new Map(Object.keys(N.knoten).map((id) => [id, []]));
+    for (const e of N.kanten) if (nach.has(e.von) && nach.has(e.zu)) { nach.get(e.von).push(e.zu); nach.get(e.zu).push(e.von); }
+    const teil = new Map(); let nr = 0;
+    for (const id of nach.keys()) { if (teil.has(id)) continue; const offen = [id]; teil.set(id, nr); while (offen.length) for (const n of nach.get(offen.pop())) if (!teil.has(n)) { teil.set(n, nr); offen.push(n); } nr++; }
+    const haupt = teil.has("fabian") ? teil.get("fabian") : null, lose = [...nach.keys()].filter((id) => !nach.get(id).length);
+    const inseln = new Map(); for (const [id, t] of teil) if (t !== haupt && nach.get(id).length) inseln.set(t, [...(inseln.get(t) || []), id]);
+    return { lose, inseln: [...inseln.values()], grad: new Map([...nach].map(([id, n]) => [id, n.length])) };
+  }
+  function netzListe(N) {
+    const { lose, inseln, grad } = netzLose(N), name = (id) => (N.knoten[id] || {}).n || id;
+    const ids = Object.keys(N.knoten).sort((a, b) => String(N.knoten[a].typ).localeCompare(String(N.knoten[b].typ)) || name(a).localeCompare(name(b)));
+    const zeilen = ids.map((id) => { const x = N.knoten[id], f = (x.f || [])[0]; return "- " + x.n + " [" + x.typ + ", " + (grad.get(id) || 0) + "]" + ((x.a || []).length ? " auch: " + x.a.join(", ") : "") + (f ? " · " + f.slice(0, 70) : ""); });
+    const kanten = N.kanten.map((e) => "- " + name(e.von) + " → " + e.rel + " → " + name(e.zu) + ((e.z || 1) >= 2 ? " (" + e.z + ")" : "") + (e.k !== "EXTRACTED" ? " [" + (e.k === "INFERRED" ? "I" : "A") + "]" : ""));
+    return "Knoten (Typ, Zahl der Verbindungen):\n" + zeilen.join("\n") + "\n\nKanten:\n" + kanten.join("\n")
+      + "\n\nOhne Verbindung: " + (lose.map(name).join(", ") || "keine") + "\nInseln ohne Weg zu Fabian: " + (inseln.map((t) => t.map(name).join(", ")).join(" | ") || "keine")
+      + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten)";
+  }
   function netzText(N, frage, anzahl) {
     const ids = Object.keys(N.knoten), grad = {}, staerke = (x) => x.z || 1;
     for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
@@ -377,7 +443,16 @@ authM.onAuthStateChanged(auth, zeige);
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
       const { tok, netz } = await netzLesen(a), z = merge(netz, v);
       await netzSchreiben(a, tok, netz);
-      return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten.";
+      const lose = netzLose(netz).lose.filter((id) => v.knoten.some((x) => findeIn(netz, x.n) === id)).map((id) => netz.knoten[id].n);
+      return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten."
+        + (lose.length ? " Ohne Verbindung: " + lose.join(", ") + ". Bitte mit einer Kante an Fach, Vorlesung oder Fabian anbinden." : "");
+    }
+    if (name === "gedaechtnis_pflegen") {
+      const { tok, netz } = await netzLesen(a), p = pflegen(netz, arg || {});
+      if (p.aus.length) await netzSchreiben(a, tok, netz);
+      const teile = [p.aus.length ? "Erledigt:\n" + p.aus.join("\n") : "", p.fehlt.length ? "Nicht im Gedächtnis: " + p.fehlt.join(", ") : ""].filter(Boolean);
+      if (arg && arg.liste) teile.push(netzListe(netz));
+      return teile.join("\n\n") || "Nichts zu tun (liste, loeschen, umbenennen, setzen oder kanten_weg angeben).";
     }
     if (name === "gedaechtnis_weg") {
       const pfad = (Array.isArray(arg.pfad) ? arg.pfad : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 8);

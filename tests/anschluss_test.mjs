@@ -99,7 +99,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 14 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 13 Werkzeuge mit Schema, Schreiben als solches markiert");
+ok(liste.result.tools.length === 15 && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 15 Werkzeuge mit Schema, Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -123,6 +123,18 @@ const gwx = await ruf("gedaechtnis_weg", { pfad: ["Fabian", "Unbekannt"] });
 ok(/Nicht im Gedächtnis: Unbekannt/.test(gwx.content[0].text), "gedaechtnis_weg: Unbekanntes wird genannt, nichts erfunden");
 const gs2 = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
 ok(/Sprachwissenschaft \(Stärke 2\)/.test(gs2.content[0].text), "gedaechtnis_suchen zeigt die Stärke der Verbindung");
+// Aufräumen (ab 5.26): lose Knoten melden, Liste, umbenennen mit Zusammenführen, löschen, Kanten weg
+const gl1 = await ruf("gedaechtnis_merken", { knoten: [{ n: "Vokaltrapez", typ: "konzept" }, { n: "Zungenhöhe", typ: "konzept" }, { n: "Folie43", typ: "termin" }, { n: "Phonetik", typ: "vorlesung" }, { n: "Lautlehre", typ: "konzept", f: ["andere Bezeichnung"] }],
+  kanten: [{ von: "Vokaltrapez", zu: "Zungenhöhe", rel: "zeigt" }, { von: "Folie43", zu: "Vokaltrapez", rel: "zeigt" }, { von: "Lautlehre", zu: "Vokaltrapez", rel: "erklärt" }] });
+ok(/Ohne Verbindung: Phonetik\./.test(gl1.content[0].text), "gedaechtnis_merken nennt neue Knoten ohne Verbindung");
+const gp0 = await ruf("gedaechtnis_pflegen", { liste: true });
+ok(/- Vokaltrapez \[konzept, 3\]/.test(gp0.content[0].text) && /Ohne Verbindung: Phonetik/.test(gp0.content[0].text) && /Inseln ohne Weg zu Fabian: (?=.*Vokaltrapez)(?=.*Folie43)/.test(gp0.content[0].text), "gedaechtnis_pflegen liste: Knoten mit Zahl der Verbindungen, lose Knoten und Inseln");
+const gp1 = await ruf("gedaechtnis_pflegen", { umbenennen: [{ alt: "Lautlehre", neu: "Phonetik", typ: "vorlesung" }], loeschen: ["Folie43", "Gibtsnicht"], kanten_weg: [{ von: "Vokaltrapez", zu: "Zungenhöhe" }] });
+const gp2 = await ruf("gedaechtnis_pflegen", { liste: true }), tp2 = gp2.content[0].text;
+ok(/zusammengeführt: Lautlehre → Phonetik/.test(gp1.content[0].text) && /gelöscht: Folie43/.test(gp1.content[0].text) && /Nicht im Gedächtnis: Gibtsnicht/.test(gp1.content[0].text)
+  && /- Phonetik \[vorlesung, 1\] auch: Lautlehre · andere Bezeichnung/.test(tp2) && /Phonetik → erklärt → Vokaltrapez/.test(tp2) && !/Folie43/.test(tp2) && !/Vokaltrapez → zeigt → Zungenhöhe/.test(tp2),
+  "gedaechtnis_pflegen: zusammenführen (alter Name wird Alias, Kanten wandern mit), löschen, Kanten weg, Unbekanntes wird genannt");
+await ruf("gedaechtnis_pflegen", { loeschen: ["Phonetik", "Vokaltrapez", "Zungenhöhe"] });
 const gl = await ruf("github_laeufe", { ablauf: "vorlesungen.yml", anzahl: 3 });
 ok(!gl.isError && /#3 Neue Vorlesungen · fehlgeschlagen · 12 Min · .* · Nummer 111 · „Klausurtrainer 5\.14\.1“/.test(gl.content[0].text), "github_laeufe: Lauf mit Ergebnis, Dauer, Nummer und erster Zeile der Nachricht");
 const gd = await ruf("github_lauf", { nummer: "111" });
