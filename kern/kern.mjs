@@ -281,16 +281,17 @@ Regeln:
 - Kommen SUCHERGEBNISSE aus dem Web mit, stütze dich darauf und belege mit [n]. Ohne Suchergebnisse: Dein Wissen kann veraltet sein; sag das bei aktuellen Themen.
 - Medizin, Recht, Geld: sachlich informieren und auf Fachleute verweisen.`;
 const MERKEN = `Du pflegst das Gedächtnis eines persönlichen Assistenten als Wissensnetz aus Knoten und Kanten (ähnlich graphify). Lies den Gesprächsausschnitt und gib NUR ein JSON-Objekt zurück:
-{"knoten": [{"n": "Name", "typ": "person|ort|organisation|projekt|fach|konzept|vorliebe|ziel|termin|aufgabe|ding", "a": ["Alias"], "f": ["kurzer, dauerhafter Fakt"]}],
+{"knoten": [{"n": "Name", "typ": "person|ort|organisation|projekt|fach|vorlesung|literatur|konzept|vorliebe|ziel|termin|aufgabe|ding", "a": ["Alias"], "f": ["kurzer, dauerhafter Fakt"]}],
  "kanten": [{"von": "Name", "zu": "Name", "rel": "Verb, 1 bis 4 Wörter", "k": "EXTRACTED|INFERRED|AMBIGUOUS"}]}
 
 Regeln:
 - Nur dauerhafte, nützliche Fakten über Fabian und seine Welt: Studium, Projekte, Vorlieben, Ziele, Personen, Termine, Entscheidungen. Kein Smalltalk, keine reinen Lehrbuch-Inhalte, nichts, was nur für dieses eine Gespräch gilt.
-- Fabian selbst ist der Knoten "Fabian". Verbinde neue Knoten mit vorhandenen; benutze dafür die Namen aus BEKANNT, wenn dasselbe gemeint ist.
+- Fabian selbst ist der Knoten "Fabian". Jeder neue Knoten braucht mindestens eine Kante zu einem vorhandenen Knoten (Fabian, ein Fach, eine Vorlesung oder ein Projekt); benutze dafür die Namen aus BEKANNT, wenn dasselbe gemeint ist.
+- Stoff aus Vorlesungen nur als Thema: Fragt Fabian nach einem Begriff oder hat er Mühe damit, genügt ein Knoten (typ konzept) mit Kante zu Fabian („fragt nach“, „übt“) und zum Fach. Keine Einzelheiten des Stoffs, keine Folien- oder Seitennummern als Knoten, keine Knoten wie „Vorlesung 6“ ohne Fach.
 - k: EXTRACTED = Fabian hat es selbst gesagt. INFERRED = naheliegend geschlossen. AMBIGUOUS = unsicher.
 - Speichere nie Passwörter, Schlüssel, Konto-, Karten- oder Ausweisnummern und keine Gesundheitsdaten.
 - Nichts Neues: {"knoten": [], "kanten": []}`;
-const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
+const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesung", "literatur", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
 // Säubert den Vorschlag eines Modells für das Gedächtnis-Netz: nur bekannte Felder, begrenzte Mengen und Längen.
 export function netzSauber(j, g = { knoten: 10, kanten: 12 }) { // Claude-Anschluss darf mehr auf einmal (Ordnerstruktur)
   const text = (x, max) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
