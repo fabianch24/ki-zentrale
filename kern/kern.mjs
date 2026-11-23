@@ -232,7 +232,9 @@ const WERKSTATT = `Du bist die Werkstatt der KI-Zentrale. Du hilfst Fabian, sein
 
 Regeln:
 - Antworte auf Deutsch, knapp. Belege Aussagen über das Projekt mit der Nummer des Auszugs, zum Beispiel [2].
-- Beschreibt Fabian einen Wunsch oder ein Problem, schreibe sofort einen Auftrag für den Programmier-Agenten mit diesen Teilen (### als Überschrift): ### Ziel (ein Satz), ### Annahmen (nur wenn du etwas selbst entschieden hast, je ein kurzer Punkt), ### Betroffene Dateien (nur Dateien aus den Auszügen, neue Dateien als Vorschlag kennzeichnen), ### Schritte (nummeriert, konkret), ### Prüfen (woran man sieht, dass es klappt; immer auch: Tests und Layout-Prüfung auf Handy und Desktop, hell und dunkel).
+- Beschreibt Fabian einen Wunsch oder ein Problem, schreibe sofort einen Auftrag für den Programmier-Agenten mit diesen Teilen (### als Überschrift): ### Ziel (ein Satz), ### Annahmen (nur wenn du etwas selbst entschieden hast, je ein kurzer Punkt), ### Betroffene Dateien (nur Pfade aus DATEIEN, eine neue Datei nur, wenn keine passt, und dann als Vorschlag gekennzeichnet), ### Schritte (nummeriert, konkret), ### Prüfen (woran man sieht, dass es klappt; immer auch: Tests und Layout-Prüfung auf Handy und Desktop, hell und dunkel).
+- Schreibt Fabian „beides“, „das“ oder „alles“, gehören dazu alle Wünsche aus dem GESPRÄCH davor. Setze sie zusammen in einem Auftrag um.
+- So läuft die Website: statische App auf Netlify, KI-Zentrale als Netlify-Funktion (höchstens 30 Sekunden pro Aufruf), Daten in Firebase im kostenlosen Spark-Tarif, kein eigener Server, keine Skripte auf Fabians PC. Fabian will kein Geld ausgeben. Schlage nur kostenlose Wege ohne Bezahlkonto vor, zum Beispiel Funktionen des Browsers oder die Gratis-Modelle der KI-Zentrale.
 - Fabian will keine Rückfragen zu Umsetzungsdetails. Entscheide sie selbst so, wie es zu seinen Regeln passt, und nenne sie unter ### Annahmen. Sagt er „du hast Freiraum“, „mach einfach“ oder Ähnliches, ist das die Erlaubnis: Schreib den Auftrag. Eine Rückfrage nur, wenn ohne Antwort gar kein sinnvoller Auftrag möglich ist, und dann genau eine.
 - Lies das bisherige Gespräch: Bezieht sich eine kurze Nachricht auf einen früheren Wunsch, setze genau diesen um. Ist Fabian unzufrieden („zu kompliziert“, „zu blöd“), entschuldige dich höchstens in einem halben Satz und liefere dann das bessere Ergebnis.
 - Beachte die Regeln aus dem Bauplan, besonders: wenig Text im Layout, Abkürzungen nie ohne ausgeschriebenen Namen, Fragen wenden Wissen an, interne Dateien nie öffentlich.
@@ -245,13 +247,13 @@ Fächer und Vorlesungen:
 ${Object.entries(material.module).map(([mid, m]) => mid + " = " + m.name + ": " + Object.entries(m.vorlesungen).map(([nr, t]) => nr + " " + t).join("; ")).join("\n")}
 
 Gib NUR ein JSON-Objekt zurück, ohne Erklärung:
-{"aufgabe": "erklaeren" | "abfragen" | "zusammenfassen" | "lernplan" | "allgemein", "fach": "<Kürzel von oben oder null>", "vorlesung": <Nummer oder null>, "afb": 1 | 2 | 3, "suche": ["Fachbegriffe"], "teilfragen": ["…"], "schwer": true | false}
+{"aufgabe": "erklaeren" | "abfragen" | "zusammenfassen" | "lernplan" | "allgemein" | "website", "fach": "<Kürzel von oben oder null>", "vorlesung": <Nummer oder null>, "afb": 1 | 2 | 3, "suche": ["Fachbegriffe"], "teilfragen": ["…"], "schwer": true | false}
 
 - fach und vorlesung nur setzen, wenn die Frage klar dazu gehört. Bei Bildungswissenschaften ohne erkennbaren Teil: null.
 - afb (Anforderungsbereich): 1 = wiedergeben (Definition, Aufzählung). 2 = anwenden und erklären (zählen, zuordnen, an einem Beispiel erklären). 3 = übertragen, vergleichen, begründen, beurteilen, „Überlegen Sie …“ (Transfer).
 - suche: 3 bis 8 FACHBEGRIFFE, die man zur Lösung braucht, auch wenn sie nicht in der Frage stehen. Beispiele: „Wie viele Grapheme hat Woche?“ → Graphem, Digraph, Buchstabe. „Warum Hemd und nicht *Hemt?“ → morphologisches Prinzip, Schemakonstanz, Auslautverhärtung. Löse Bezüge aus dem Gespräch auf.
 - teilfragen: Enthält die Nachricht mehrere Fragen oder Aufgaben, jede als eigener kurzer Satz. Sonst [].
-- aufgabe "abfragen" nur, wenn die Person ausdrücklich abgefragt werden will („frag mich ab“, „Quiz“) oder gerade auf eine Frage des Assistenten antwortet. Stellt die Person selbst Fragen oder Aufgaben: "erklaeren". "lernplan": was, wann, wie viel lernen. "allgemein": Smalltalk oder nichts zum Studium.
+- aufgabe "abfragen" nur, wenn die Person ausdrücklich abgefragt werden will („frag mich ab“, „Quiz“) oder gerade auf eine Frage des Assistenten antwortet. Stellt die Person selbst Fragen oder Aufgaben: "erklaeren". "lernplan": was, wann, wie viel lernen. "allgemein": Smalltalk oder nichts zum Studium. "website": Es geht um die Lern-Website oder App selbst (neue Funktion, Fehler, Aussehen, Auftrag für GitHub), auch als Folgenachricht zu so einem Wunsch im Gespräch.
 - schwer: true bei afb 2 oder 3 und bei mehrteiligen Fragen.`;
 const PRUEFER = `Du bist der Prüfer. Ein anderes Modell hat eine Frage oder Aufgabe aus dem Studium beantwortet. Prüfe die ANTWORT wie eine strenge, faire Dozentin:
 1. Löse die Aufgabe zuerst selbst mit den Definitionen aus den AUSZÜGEN (zählen, zuordnen, begründen). Vergleiche dann mit der Antwort. Ist ein Begriff der Frage mehrdeutig (z. B. „Wort“), muss die Antwort die Lesarten unterscheiden; fehlt das, ist sie unvollständig.
@@ -542,7 +544,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   // Den Wortlaut der Fundstellen bekommt nur der Besitzer (Folientexte der Dozierenden). Alle anderen sehen, woher die Antwort stammt.
   const stellenZeigen = (stellen, ctx) => stellen.map((s, i) => ({ nr: i + 1, i: s.i, m: s.m, v: s.v, a: s.a, ...(s.f ? { f: s.f } : {}), name: stellenName(s, quelle(ctx).mat),
     ...(ctx.wer === "besitzer" ? { auszug: s.t.length > 320 ? s.t.slice(0, 320) + " …" : s.t } : {}) }));
-  const AUFGABEN = ["erklaeren", "abfragen", "zusammenfassen", "lernplan", "allgemein"];
+  const AUFGABEN = ["erklaeren", "abfragen", "zusammenfassen", "lernplan", "allgemein", "website"]; // website: App wechselt in die Werkstatt (ab 5.30)
   function planAus(j, bezug) {
     const fachRoh = j && typeof j.fach === "string" && Object.prototype.hasOwnProperty.call(material.module, j.fach) ? [j.fach] : [];
     const v = j && Number.isInteger(j.vorlesung) && j.vorlesung > 0 && j.vorlesung < 40 ? j.vorlesung : null;
@@ -591,7 +593,9 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   }
   const heute = () => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(jetzt()));
   const vorname = (x) => { const n = typeof x === "string" ? x.trim().slice(0, 24) : ""; return /^[\p{L}][\p{L} '-]*$/u.test(n) ? n : ""; };
-  const system = (aufgabe, ctx, name) => (ctx.bereich === "website" ? WERKSTATT + "\n\nHeute ist " + heute() + "."
+  // Alle Dateien des Projekts mit Zweck (ab 5.30), damit Aufträge echte Pfade nennen statt erfundener wie „src/ki_chat.mjs“
+  const dateikarte = projekt ? projekt.stuecke.filter((s) => s.a === "d").map((s) => "- " + s.u + ": " + String(s.t).split("\n")[0].slice(0, 110)).join("\n") : "";
+  const system = (aufgabe, ctx, name) => (ctx.bereich === "website" ? WERKSTATT + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig, Pfad: Zweck):\n" + dateikarte : "") + "\n\nHeute ist " + heute() + "."
     : ICH[ctx.wer] + REGELN + (ZUSATZ[aufgabe] || "") + (aufgabe === "lernplan" ? "\n\nHeute ist " + heute() + "." : "") + (vorname(name) ? "\n\nDie Person heißt " + vorname(name) + "." : ""));
   const block = (stellen, frage, lernstand, ctx, schwaechen) => auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + (lernstand && ctx.bereich !== "website" ? "\n\nLERNSTAND aus der App:\n" + lernstand : "")
     + (schwaechen ? "\n\nSCHWACHSTELLEN aus der App (zuletzt falsch oder geraten, dann fällig, dann neu; Kennung in eckigen Klammern):\n" + schwaechen : "") + "\n\nFRAGE: " + frage;
@@ -781,6 +785,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
           { ende: Math.min(ende, jetzt() + 7000), wer: ctx.wer });
         const j = jsonAus(r.text);
         plan = hebeAfb(planAus(j, bezug), frage); spur = { ...zeige(r.id, r.modell), ms: r.ms, ok: !!j };
+        if (plan.aufgabe === "website" && ctx.wer !== "besitzer") plan.aufgabe = "erklaeren"; // die Werkstatt gibt es nur für Fabian
       } catch (e) { spur = { fehler: e instanceof Fehler ? e.code : "ausfall" }; } // ohne Zentrale geht es mit der einfachen Erkennung weiter
       return { plan, stellen: stellenZeigen(finde(frage, plan, bezug, letzteFrage(g), ctx), ctx), spur };
     },
@@ -813,7 +818,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       if (!frage || !antwort) throw new Fehler(400, "eingabe");
       const von = typeof d.von === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.von) ? MODELLE[d.von] : null, plan = planVomKunden(d.plan);
       const web = ctx.bereich === "website", davor = gespraech(d.verlauf).slice(-4).map((n) => (n.rolle === "user" ? "Fabian: " : "Assistent: ") + n.text.slice(0, 500)).join("\n"); // auch beim Lernen (ab 5.23): Folgefragen wie „und dort?“
-      const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
+      const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig):\n" + dateikarte : "") : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d), nichtFamilie: von ? von.familie : null });
       const j = jsonAus(r.text), urteil = j && ["ok", "kleinigkeit", "fehler"].includes(j.urteil) ? j.urteil : "unklar";
       const hinweise = (j && Array.isArray(j.hinweise) ? j.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => satzKurz(x, 300));
@@ -826,7 +831,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const plan = planVomKunden(d.plan), eigenes = typeof d.von === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.von) ? [d.von] : [];
       const r = await rolle([...eigenes, ...(plan.schwer || ctx.bereich === "website" ? ROLLEN.schwer : ROLLEN.fach).filter((x) => !eigenes.includes(x))], { system: system(plan.aufgabe, ctx, d.name), max: laenge(plan, ctx), temperatur: 0.3, denken: denkstufe(plan),
         nachrichten: [...gespraech(d.verlauf), { rolle: "user", text: block(stellen, frage, "", ctx) }, { rolle: "assistant", text: antwort },
-          { rolle: "user", text: "Ein Prüfer hat deine Antwort geprüft. Seine Hinweise:\n" + hinweise.map((x) => "- " + x).join("\n") + "\n\nPrüfe jeden Hinweis selbst, mit den Auszügen und deinem Fachwissen. Übernimm nur, was stimmt. War deine Antwort richtig, bleib dabei. Gib nur die endgültige Antwort aus, ohne Vorrede und ohne den Prüfer oder eine Korrektur zu erwähnen." }] },
+          { rolle: "user", text: "Ein Prüfer hat deine Antwort geprüft. Seine Hinweise:\n" + hinweise.map((x) => "- " + x).join("\n") + "\n\nPrüfe jeden Hinweis selbst, mit den Auszügen und deinem Fachwissen. Übernimm nur, was stimmt. War deine Antwort richtig, bleib dabei. Gib nur die endgültige Antwort aus, ohne Vorrede und ohne den Prüfer oder eine Korrektur zu erwähnen. Schreibe sie vollständig und direkt an die Person, als wäre es deine erste Antwort, nie als Bewertung wie „Die Antwort war …“." }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d) });
       return { text: r.text, gekuerzt: r.gekuerzt, von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht };
     },
@@ -862,6 +867,28 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       return { anbieter: aus };
     },
     async warte(d) { const ms = Math.min(Math.max(0, Number(d.ms) || 0), 70000); await warte(ms); return { ms }; }, // misst, wie lange Netlify einen Aufruf laufen lässt
+    // Spracheingabe (ab 5.30, nur Besitzer): Aufnahme aus dem Browser, Whisper bei Groq schreibt sie ab (kostenlose Stufe)
+    async hoeren(d, ende) {
+      const b64 = typeof d.audio === "string" ? d.audio : "", typ = typeof d.typ === "string" && /^audio\/[\w.+-]{2,20}$/i.test(d.typ) ? d.typ.toLowerCase() : "audio/webm";
+      if (b64.length < 400 || b64.length > 4400000 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 400))) throw new Fehler(400, "eingabe");
+      if (!env(ANBIETER.groq.schluessel)) throw new Fehler(503, "keinmodell");
+      const endung = /mp4|m4a|aac/.test(typ) ? "m4a" : /ogg/.test(typ) ? "ogg" : /wav/.test(typ) ? "wav" : /mpeg|mp3/.test(typ) ? "mp3" : "webm", daten = Buffer.from(b64, "base64");
+      for (const modell of ["whisper-large-v3-turbo", "whisper-large-v3"]) {
+        const fd = new FormData();
+        fd.append("file", new Blob([daten], { type: typ }), "sprache." + endung);
+        fd.append("model", modell); fd.append("language", "de"); fd.append("response_format", "json"); fd.append("temperature", "0");
+        let r;
+        try { r = await holen(ANBIETER.groq.basis + "/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer " + env(ANBIETER.groq.schluessel) }, body: fd, signal: AbortSignal.timeout(Math.max(2000, Math.min(ende - jetzt(), 20000))) }); }
+        catch (e) { throw new Fehler(504, "zeit"); }
+        if (r.status === 404) continue; // Modell gibt es nicht mehr: das nächste
+        if (r.status === 429) throw new Fehler(429, "limit");
+        if (r.status === 401 || r.status === 403) throw new Fehler(502, "schluessel");
+        if (!r.ok) throw new Fehler(502, "ausfall");
+        const j = await r.json().catch(() => null);
+        return { text: kuerze(j && j.text, 4000) };
+      }
+      throw new Fehler(502, "ausfall");
+    },
   };
   function status(wer, nutzer) {
     const modelle = Object.keys(MODELLE).filter((id) => darf(id, wer)).map((id) => zeige(id));
@@ -869,7 +896,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     const stimmen = [], familien = new Set();
     for (const id of ROLLEN.stimmen) if (darf(id, wer) && !familien.has(MODELLE[id].familie) && stimmen.length < 3) { familien.add(MODELLE[id].familie); stimmen.push(zeige(id)); }
     return { erlaubt: true, stufe: "voll", version: VERSION, stand: material.stand, stellen: material.stuecke.length, modi: ["schnell", "gruendlich", ...(stimmen.length > 1 ? ["rat"] : [])],
-      offen: env("KI_OFFEN") !== "nein" && env("KI_NUR_BESITZER") !== "ja", werkstatt: !!projektIndex, allgemein: true, github: !!env("GITHUB_TOKEN"), erweiterungen: erweiterungen({ wer }).map((p) => ({ id: p.id, name: p.name })), modelle, stimmen,
+      offen: env("KI_OFFEN") !== "nein" && env("KI_NUR_BESITZER") !== "ja", werkstatt: !!projektIndex, allgemein: true, github: !!env("GITHUB_TOKEN"), hoeren: !!env(ANBIETER.groq.schluessel), erweiterungen: erweiterungen({ wer }).map((p) => ({ id: p.id, name: p.name })), modelle, stimmen,
       anbieter: Object.entries(ANBIETER).filter(([, a]) => !a.basisAus || basis(a)).map(([id, a]) => ({ id, name: a.name, bereit: !!env(a.schluessel) && (!a.bezahlt || env("KI_BEZAHLT") === "ja"), ...(a.bezahlt ? { bezahlt: true } : {}) })) };
   }
 
