@@ -222,7 +222,9 @@ Regeln:
 - Widersprechen sich Auszüge, weise darauf hin. Nenne etwas nur dann prüfungsrelevant, wenn ein Auszug das stützt. Schreibe Abkürzungen beim ersten Mal aus.
 - Format: kurze Absätze, Listen mit „- “, **fett** für Lösungen und Schlüsselbegriffe. Tabellen nur für Vergleiche und Stellenwerttafeln. Überschriften (###) nur bei Zusammenfassungen. Kein Code, keine Backticks. Stelle am Ende keine Gegenfrage, außer es wird abgefragt.`;
 const ZUSATZ = {
-  abfragen: `\n\nEs wird abgefragt: Stelle immer nur EINE Frage und warte auf die Antwort. Verrate die Lösung nicht vorher. Nach einer Antwort: Sag zuerst, was richtig war, dann was fehlt, dann wie eine bessere Antwort lautet, und stelle danach die nächste Frage. Frage nach Verständnis und Anwendung, nicht nach Foliennummern oder Organisatorischem. Ist unklar, zu welchem Fach oder welcher Vorlesung: frage kurz nach.`,
+  abfragen: `\n\nEs wird abgefragt: Stelle immer nur EINE Frage und warte auf die Antwort. Verrate die Lösung nicht vorher. Nach einer Antwort: Sag zuerst, was richtig war, dann was fehlt, dann wie eine bessere Antwort lautet, und stelle danach die nächste Frage. Frage nach Verständnis und Anwendung, nicht nach Foliennummern oder Organisatorischem. Ist unklar, zu welchem Fach oder welcher Vorlesung: frage kurz nach.
+Gibt es SCHWACHSTELLEN aus der App, frage diese zuerst ab: offen und mit eigenen Worten, nicht als Auswahl mit denselben Antworten; Aussagen als „Stimmt das? Begründe.“. Die Lösungen dort sind nur für deine Bewertung.
+Markierungen für die App (Fabian sieht sie nicht): Stellst du eine Frage aus SCHWACHSTELLEN, schreibe als letzte Zeile ihre Kennung so: [[frage: fw1-v2-05]]. Bewertest du eine Antwort von Fabian, schreibe als letzte Zeile [[bewertung: richtig]], [[bewertung: teilweise]] oder [[bewertung: falsch]], bei einer Frage aus SCHWACHSTELLEN mit Kennung: [[bewertung: falsch; id: fw1-v2-05]]. Bewertest du und stellst danach eine neue Frage, gehören beide Zeilen ans Ende.`,
   zusammenfassen: `\n\nGewünscht ist eine Zusammenfassung. Gliedere sie so (### als Überschrift): 1. Thema und zentrale Frage, 2. Wichtigste Inhalte und Zusammenhänge, 3. Fachbegriffe verständlich erklärt, 4. Theorien, Modelle, Unterschiede, 5. Mögliche Prüfungsschwerpunkte (nur was die Auszüge stützen), 6. Offene oder schwierige Stellen, 7. Drei mögliche Prüfungsfragen mit kurzer Musterantwort. Lass Wiederholungen weg. Hier darfst du länger schreiben.`,
   lernplan: `\n\nGefragt ist, was oder wie gelernt werden soll. Nutze den LERNSTAND aus der App und die Prüfungstermine. Gib einen konkreten, kurzen Vorschlag für heute und die nächsten Tage.`,
 };
@@ -591,7 +593,10 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   const vorname = (x) => { const n = typeof x === "string" ? x.trim().slice(0, 24) : ""; return /^[\p{L}][\p{L} '-]*$/u.test(n) ? n : ""; };
   const system = (aufgabe, ctx, name) => (ctx.bereich === "website" ? WERKSTATT + "\n\nHeute ist " + heute() + "."
     : ICH[ctx.wer] + REGELN + (ZUSATZ[aufgabe] || "") + (aufgabe === "lernplan" ? "\n\nHeute ist " + heute() + "." : "") + (vorname(name) ? "\n\nDie Person heißt " + vorname(name) + "." : ""));
-  const block = (stellen, frage, lernstand, ctx) => auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + (lernstand && ctx.bereich !== "website" ? "\n\nLERNSTAND aus der App:\n" + lernstand : "") + "\n\nFRAGE: " + frage;
+  const block = (stellen, frage, lernstand, ctx, schwaechen) => auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + (lernstand && ctx.bereich !== "website" ? "\n\nLERNSTAND aus der App:\n" + lernstand : "")
+    + (schwaechen ? "\n\nSCHWACHSTELLEN aus der App (zuletzt falsch oder geraten, dann fällig, dann neu; Kennung in eckigen Klammern):\n" + schwaechen : "") + "\n\nFRAGE: " + frage;
+  // Abfrage mit der App (ab 5.29): Die App schickt Fabians schwache Stellen mit, nur beim Abfragen gehen sie an das Modell
+  const schwaechenFuer = (d, plan) => (plan.aufgabe === "abfragen" && typeof d.schwaechen === "string" ? kuerze(d.schwaechen, 3000) : "");
   const laenge = (plan, ctx) => (plan.aufgabe === "zusammenfassen" || ctx.bereich === "website" ? 1800 : 900);
   const ohneListe = (d) => (Array.isArray(d.ohne) ? d.ohne.filter((x) => typeof x === "string") : []);
 
@@ -800,7 +805,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
         if (w) return { text: w.text, gekuerzt: w.gekuerzt, von: zeige(w.id, w.modell), ms: w.ms, versucht: w.versucht, ...(w.genutzt.length ? { erweiterungen: [...new Set(w.genutzt)] } : {}), ...(d.stellen ? {} : { stellen: stellenZeigen(stellen, ctx), plan }) };
       }
       const r = await rolle(stimme || (plan.schwer || ctx.bereich === "website" ? ROLLEN.schwer : ROLLEN.fach), { system: system(plan.aufgabe, ctx, d.name), max: laenge(plan, ctx), temperatur: 0.4, denken: denkstufe(plan),
-        nachrichten: [...g, { rolle: "user", text: block(stellen, frage, kuerze(d.lernstand, 900), ctx) }] }, { ende, wer: ctx.wer, ohne: ohneListe(d) });
+        nachrichten: [...g, { rolle: "user", text: block(stellen, frage, kuerze(d.lernstand, 900), ctx, schwaechenFuer(d, plan)) }] }, { ende, wer: ctx.wer, ohne: ohneListe(d) });
       return { text: r.text, gekuerzt: r.gekuerzt, von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, ...(rest != null ? { rest } : {}), ...(d.stellen ? {} : { stellen: stellenZeigen(stellen, ctx), plan }) };
     },
     async pruefung(d, ende, ctx) {
