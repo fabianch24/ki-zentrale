@@ -232,6 +232,7 @@ Fehlt etwas in den Auszügen, nutze dein Fachwissen und markiere nur diese Stell
 Keine Einleitung, keine Wiederholung der Frage. Höchstens etwa 150 Wörter, bei Vergleich, Anwendung oder Transfer bis 300.`;
 const ZUSATZ = {
   abfragen: `\n\nEs wird abgefragt: Stelle immer nur EINE Frage und warte auf die Antwort. Verrate die Lösung nicht vorher. Nach einer Antwort: Sag zuerst, was richtig war, dann was fehlt, dann wie eine bessere Antwort lautet, und stelle danach die nächste Frage. Frage nach Verständnis und Anwendung, nicht nach Foliennummern oder Organisatorischem. Ist unklar, zu welchem Fach oder welcher Vorlesung: frage kurz nach.
+Schreibt Fabian „weiß ich nicht“, gib kurz die Lösung mit Beleg und stelle dann die nächste Frage. Will er eine andere Frage („nächste Frage“, „muss ich nicht wissen“), stelle sofort eine neue Frage zu einem anderen Punkt, ohne Bewertung. Schreib jede Frage vollständig in deine Nachricht.
 Gibt es SCHWACHSTELLEN aus der App, frage diese zuerst ab: offen und mit eigenen Worten, nicht als Auswahl mit denselben Antworten; Aussagen als „Stimmt das? Begründe.“. Die Lösungen dort sind nur für deine Bewertung.
 Markierungen für die App (Fabian sieht sie nicht): Stellst du eine Frage aus SCHWACHSTELLEN, schreibe als letzte Zeile ihre Kennung so: [[frage: fw1-v2-05]]. Bewertest du eine Antwort von Fabian, schreibe als letzte Zeile [[bewertung: richtig]], [[bewertung: teilweise]] oder [[bewertung: falsch]], bei einer Frage aus SCHWACHSTELLEN mit Kennung: [[bewertung: falsch; id: fw1-v2-05]]. Bewertest du und stellst danach eine neue Frage, gehören beide Zeilen ans Ende.`,
   zusammenfassen: `\n\nGewünscht ist eine Zusammenfassung. Gliedere sie so (### als Überschrift): 1. Thema und zentrale Frage, 2. Wichtigste Inhalte und Zusammenhänge, 3. Fachbegriffe verständlich erklärt, 4. Theorien, Modelle, Unterschiede, 5. Mögliche Prüfungsschwerpunkte (nur was die Auszüge stützen), 6. Offene oder schwierige Stellen, 7. Drei mögliche Prüfungsfragen mit kurzer Musterantwort. Lass Wiederholungen weg. Hier darfst du länger schreiben.`,
@@ -845,7 +846,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const plan = d.plan ? planVomKunden(d.plan) : planAus(null, bezug);
       // Ohne Zentrale (Modus „Schnell“): einfache Erkennung. Läuft schon eine Abfrage, bleibt es eine.
       const ABFRAGE = /frag mich ab|abfragen|quiz|teste mich|stell mir (eine )?frage/i;
-      if (!d.plan && (ABFRAGE.test(frage) || g.slice(-6).some((n) => n.rolle === "user" && ABFRAGE.test(n.text)))) plan.aufgabe = "abfragen";
+      if (!d.plan && (d.abfrage === true || ABFRAGE.test(frage) || g.slice(-6).some((n) => n.rolle === "user" && ABFRAGE.test(n.text)))) plan.aufgabe = "abfragen"; // abfrage: laufende Abfrage der App (ab 5.36)
       if (!d.plan && /fasse .*zusammen|zusammenfassung/i.test(frage)) plan.aufgabe = "zusammenfassen";
       if (!d.plan) Object.assign(plan, afbUndTeile({ afb: afbAusText(frage), schwer: (frage.match(/\?/g) || []).length >= 2 }));
       else hebeAfb(plan, frage);
