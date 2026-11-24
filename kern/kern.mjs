@@ -24,7 +24,7 @@
 //
 // Geheimnisse (API-Schlüssel) stehen nur in den Umgebungsvariablen von Netlify, nie im Code und nie in der Website.
 
-export const VERSION = 5;
+export const VERSION = 5.34;
 
 /* ---------- Anbieter und Modelle ----------
    kandidaten: Modellnamen in Reihenfolge. Gibt es einen nicht mehr, kommt der nächste; sind alle weg, sucht „finde“ in der Modellliste
@@ -36,6 +36,9 @@ const ANBIETER = {
   groq: { name: "Groq", schluessel: "GROQ_API_KEY", art: "openai", basis: "https://api.groq.com/openai/v1", maxFeld: "max_completion_tokens" },
   cerebras: { name: "Cerebras", schluessel: "CEREBRAS_API_KEY", art: "openai", basis: "https://api.cerebras.ai/v1", maxFeld: "max_completion_tokens" },
   mistral: { name: "Mistral", schluessel: "MISTRAL_API_KEY", art: "openai", basis: "https://api.mistral.ai/v1" },
+  // Cloudflare Workers AI (ab 5.34): kostenlos 10.000 Neuronen am Tag (neu ab 00:00 UTC), danach Fehler statt Kosten. Die Adresse enthält die Konto-ID.
+  // Keine Modellliste im OpenAI-Format (ohneListe). Ist das Tageskontingent aufgebraucht, ruhen alle Cloudflare-Modelle bis Mitternacht (UTC).
+  cloudflare: { name: "Cloudflare", schluessel: "CLOUDFLARE_API_TOKEN", art: "openai", basisVorlage: "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1", ohneListe: true, tageslimit: /neuron|daily|allocation|free (tier|plan)|\b4006\b/i },
   eigen: { name: "Eigener Server", schluessel: "EIGEN_API_KEY", art: "openai", basisAus: "EIGEN_BASIS" },
   openai: { name: "OpenAI", schluessel: "OPENAI_API_KEY", art: "openai", basis: "https://api.openai.com/v1", maxFeld: "max_completion_tokens", ohneTemperatur: true, bezahlt: true },
   anthropic: { name: "Anthropic", schluessel: "ANTHROPIC_API_KEY", art: "anthropic", basis: "https://api.anthropic.com/v1", bezahlt: true },
@@ -52,6 +55,8 @@ const MODELLE = {
   "cerebras-gpt": { anbieter: "cerebras", name: "GPT-OSS 120B (Cerebras)", familie: "OpenAI (offen)", kandidaten: ["gpt-oss-120b"], finde: /gpt-oss-120b/, denkt: 1200, extra: { reasoning_effort: "low" } },
   "cerebras-llama": { anbieter: "cerebras", name: "Llama 70B (Cerebras)", familie: "Meta", kandidaten: ["llama-3.3-70b", "llama-4-maverick-17b-128e-instruct"], finde: /llama.*(70b|maverick)/ },
   "cerebras-fix": { anbieter: "cerebras", name: "Llama 8B (Cerebras)", familie: "Meta", kandidaten: ["llama3.1-8b", "llama-4-scout-17b-16e-instruct"], finde: /8b|scout/ },
+  "cf-gpt": { anbieter: "cloudflare", name: "GPT-OSS 120B (Cloudflare)", familie: "OpenAI (offen)", kandidaten: ["@cf/openai/gpt-oss-120b"], finde: /gpt-oss-120b/, denkt: 1200, extra: { reasoning_effort: "low" } },
+  "cf-llama": { anbieter: "cloudflare", name: "Llama 4 Scout (Cloudflare)", familie: "Meta", kandidaten: ["@cf/meta/llama-4-scout-17b-16e-instruct"], finde: /llama-4-scout/ },
   mistral: { anbieter: "mistral", name: "Mistral Large", familie: "Mistral", kandidaten: ["mistral-large-latest", "mistral-medium-latest"], finde: /^mistral-(large|medium)/ },
   "mistral-klein": { anbieter: "mistral", name: "Mistral Small", familie: "Mistral", kandidaten: ["mistral-small-latest"], finde: /^mistral-small/ },
   eigen: { anbieter: "eigen", name: "Eigenes Modell", familie: "Eigen", kandidatenAus: "EIGEN_MODELL", kandidaten: [], finde: /./ },
@@ -62,15 +67,15 @@ const MODELLE = {
 };
 // Wer macht was. Die Reihenfolge ist die Vorliebe; nicht eingerichtete, gesperrte oder ausgefallene Modelle werden übersprungen.
 const ROLLEN = {
-  zentrale: ["groq-fix", "cerebras-fix", "gemini-lite", "mistral-klein", "groq-gpt", "groq-qwen", "eigen", "gemma", "openai-mini", "claude-haiku"],
-  fach: ["gemini-lite", "groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "gemini-flash", "openai-mini", "claude-haiku"],
+  zentrale: ["groq-fix", "cerebras-fix", "gemini-lite", "cf-llama", "mistral-klein", "groq-gpt", "groq-qwen", "eigen", "gemma", "openai-mini", "claude-haiku"],
+  fach: ["gemini-lite", "groq-gpt", "cf-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "gemini-flash", "openai-mini", "claude-haiku"],
   // schwer: GPT-OSS 120B zuerst. Es denkt schnell (bei afb 2 und 3 mit mehr Denkaufwand). Gemini Flash war am 15.11. und 23.11. oft zu
   // langsam, deshalb Flash-Lite davor. Am Ende Gemma und GPT-OSS 20B, damit statt „Gerade antwortet kein Modell“ noch jemand antwortet (ab 5.32).
-  schwer: ["claude", "openai", "groq-gpt", "cerebras-gpt", "gemini-lite", "gemini-flash", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "groq-fix"],
-  pruefer: ["groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "gemini-lite", "eigen", "gemma", "openai-mini", "claude-haiku", "groq-fix"],
-  urteil: ["claude", "openai", "gemini-flash", "groq-gpt", "cerebras-gpt", "gemini-lite", "groq-qwen", "cerebras-llama", "mistral", "eigen"],
-  stimmen: ["gemini-lite", "groq-gpt", "groq-qwen", "cerebras-gpt", "cerebras-llama", "mistral", "eigen", "claude-haiku", "openai-mini", "gemma"],
-  allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  schwer: ["claude", "openai", "groq-gpt", "cf-gpt", "cerebras-gpt", "gemini-lite", "gemini-flash", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "groq-fix"],
+  pruefer: ["groq-gpt", "cf-gpt", "cerebras-gpt", "groq-qwen", "cf-llama", "cerebras-llama", "mistral", "gemini-lite", "eigen", "gemma", "openai-mini", "claude-haiku", "groq-fix"],
+  urteil: ["claude", "openai", "gemini-flash", "groq-gpt", "cf-gpt", "cerebras-gpt", "gemini-lite", "groq-qwen", "cerebras-llama", "mistral", "eigen"],
+  stimmen: ["gemini-lite", "groq-gpt", "groq-qwen", "cf-llama", "cerebras-gpt", "cerebras-llama", "mistral", "eigen", "claude-haiku", "openai-mini", "gemma"],
+  allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "cf-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   websuche: ["groq-gpt", "gemini-lite", "groq-fix", "gemini-flash"], // eingebaute Suche: Groq „browser_search“, Gemini „google_search“
   werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "eigen"], // Function Calling (OpenAI-Format)
 };
@@ -356,7 +361,13 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   try { eigene = JSON.parse(env("KI_MODELLE") || "{}") || {}; } catch (e) { eigene = {}; }
 
   const anbieterVon = (id) => ANBIETER[MODELLE[id].anbieter];
-  const basis = (a) => (a.basisAus ? String(env(a.basisAus) || "").replace(/\/+$/, "") : a.basis);
+  const basis = (a) => {
+    if (a.basisAus) return String(env(a.basisAus) || "").replace(/\/+$/, "");
+    if (!a.basisVorlage) return a.basis;
+    let fehlt = false; // {NAME} aus der Umgebung, nur Buchstaben, Ziffern, - und _ (keine fremden Pfade)
+    const b = a.basisVorlage.replace(/\{(\w+)\}/g, (_, n) => { const w = String(env(n) || "").trim(); if (!/^[A-Za-z0-9_-]{6,64}$/.test(w)) fehlt = true; return w; });
+    return fehlt ? "" : b;
+  };
   const bereit = (id) => { const m = MODELLE[id], a = m && ANBIETER[m.anbieter]; return !!(a && env(a.schluessel) && basis(a) && (!a.bezahlt || env("KI_BEZAHLT") === "ja")); };
   // Welche Modelle diese Person benutzen darf: der Besitzer alle eingerichteten, alle anderen keine bezahlten und kein kostenloses Gemini.
   const darf = (id, wer) => bereit(id) && (wer === "besitzer" || (!anbieterVon(id).bezahlt && (MODELLE[id].anbieter !== "gemini" || env("KI_GEMINI_FUER_ALLE") === "ja")));
@@ -445,6 +456,9 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     if (a.art === "openai" && r.headers) merkeKontingent(id, r);
     if (!r.ok) {
       const text = (await r.text().catch(() => "")).slice(0, 600);
+      if (a.tageslimit && r.status >= 400 && r.status < 500 && a.tageslimit.test(text)) { // Tageskontingent aufgebraucht: bis Mitternacht (UTC) ruhen
+        const d = new Date(jetzt()); throw new Fehler(429, "limit", { warten: Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - jetzt()) / 1000), tag: true });
+      }
       if (r.status === 413 || /request too large|reduce your message size/i.test(text)) { // zu groß für das Kontingent pro Minute
         const lim = /Limit\s*(\d+)/i.exec(text); if (lim) (kontingent[id] = kontingent[id] || {}).limit = Number(lim[1]);
         throw new Fehler(413, "gross");
@@ -477,6 +491,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   }
   async function modellListe(a) {
     const name = Object.keys(ANBIETER).find((k) => ANBIETER[k] === a);
+    if (a.ohneListe) return [];
     if (listen[name] && listen[name].bis > jetzt()) return listen[name].ids;
     const kopf = a.art === "gemini" ? { "x-goog-api-key": env(a.schluessel) } : a.art === "anthropic" ? { "x-api-key": env(a.schluessel), "anthropic-version": "2023-06-01" } : { authorization: "Bearer " + env(a.schluessel) };
     const r = await holen(basis(a) + "/models" + (a.art === "gemini" ? "?pageSize=200" : ""), { headers: kopf, signal: AbortSignal.timeout(4000) });
@@ -531,7 +546,8 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       catch (e) {
         const grund = e instanceof Fehler ? e.code : "ausfall";
         versucht.push({ id, grund }); letzter = grund;
-        if (grund === "limit") gesperrt[id] = jetzt() + Math.min(e.warten || 60, 900) * 1000;
+        if (grund === "limit") gesperrt[id] = jetzt() + Math.min(e.warten || 60, e.tag ? 86400 : 900) * 1000;
+        if (grund === "limit" && e.tag) for (const x of Object.keys(MODELLE)) if (MODELLE[x].anbieter === MODELLE[id].anbieter) gesperrt[x] = gesperrt[id]; // gemeinsames Tageskontingent
         if (grund === "zeit") gesperrt[id] = jetzt() + 600000; // zu langsam: 10 Minuten lang nicht zuerst fragen
         if (grund === "schluessel") for (const x of Object.keys(MODELLE)) if (MODELLE[x].anbieter === MODELLE[id].anbieter) gesperrt[x] = jetzt() + 600000;
       }
@@ -695,6 +711,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     const g = gespraech(d.verlauf), ged = kuerze(d.gedaechtnis, 3000);
     const anfrage = { system: ALLGEMEIN + "\n\nHeute ist " + heute() + "." + (vorname(d.name) ? " Du sprichst mit " + vorname(d.name) + "." : ""), max: 1800, temperatur: 0.6,
       nachrichten: [...g, { rolle: "user", text: (ged ? "GEDÄCHTNIS:\n" + ged + "\n\n" : "") + "FRAGE: " + frage }] };
+    if (d.nurAuftrag === true) return { auftrag: { system: anfrage.system, max: anfrage.max, nachrichten: anfrage.nachrichten } }; // Puter im Browser (ab 5.34)
     let r = null, suche = null;
     if (d.suche === true) {
       try { r = await rolle(ROLLEN.websuche, { ...anfrage, websuche: true }, { ende: Math.min(ende, jetzt() + 16000), wer: ctx.wer, ohne: ohneListe(d) }); suche = r.quellen && r.quellen.length ? "ok" : "ohne Treffer"; }
@@ -828,6 +845,10 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       if (!d.plan) Object.assign(plan, afbUndTeile({ afb: afbAusText(frage), schwer: (frage.match(/\?/g) || []).length >= 2 }));
       else hebeAfb(plan, frage);
       const stellen = stellenAus(d.stellen, ctx) || finde(frage, plan, bezug, letzteFrage(g), ctx);
+      // Claude oder ChatGPT über Puter (ab 5.34): Die App bekommt die fertige Anfrage (System, Verlauf, Folienauszüge) und fragt das Modell selbst
+      // im Browser über das Puter-Konto der Person. Hier wird dann kein Modell gefragt.
+      if (d.nurAuftrag === true) return { auftrag: { system: system(plan.aufgabe, ctx, d.name), max: laenge(plan, ctx), nachrichten: [...g, { rolle: "user", text: block(stellen, frage, kuerze(d.lernstand, 900), ctx, schwaechenFuer(d, plan)) }] },
+        ...(rest != null ? { rest } : {}), ...(d.stellen ? {} : { stellen: stellenZeigen(stellen, ctx), plan }) };
       const stimme = typeof d.stimme === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.stimme) && darf(d.stimme, ctx.wer) ? [d.stimme] : null;
       const codeLesen = ctx.bereich === "website" ? erweiterungen(ctx).filter((p) => p.id === "code" || p.id === "rechner") : [];
       if (codeLesen.some((p) => p.id === "code")) {
@@ -923,7 +944,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     for (const id of ROLLEN.stimmen) if (darf(id, wer) && !familien.has(MODELLE[id].familie) && stimmen.length < 3) { familien.add(MODELLE[id].familie); stimmen.push(zeige(id)); }
     return { erlaubt: true, stufe: "voll", version: VERSION, stand: material.stand, stellen: material.stuecke.length, modi: ["schnell", "gruendlich", ...(stimmen.length > 1 ? ["rat"] : [])],
       offen: env("KI_OFFEN") !== "nein" && env("KI_NUR_BESITZER") !== "ja", werkstatt: !!projektIndex, allgemein: true, github: !!env("GITHUB_TOKEN"), hoeren: !!env(ANBIETER.groq.schluessel), erweiterungen: erweiterungen({ wer }).map((p) => ({ id: p.id, name: p.name })), modelle, stimmen,
-      anbieter: Object.entries(ANBIETER).filter(([, a]) => !a.basisAus || basis(a)).map(([id, a]) => ({ id, name: a.name, bereit: !!env(a.schluessel) && (!a.bezahlt || env("KI_BEZAHLT") === "ja"), ...(a.bezahlt ? { bezahlt: true } : {}) })) };
+      anbieter: Object.entries(ANBIETER).filter(([, a]) => !a.basisAus || basis(a)).map(([id, a]) => ({ id, name: a.name, bereit: !!env(a.schluessel) && !!basis(a) && (!a.bezahlt || env("KI_BEZAHLT") === "ja"), ...(a.bezahlt ? { bezahlt: true } : {}) })) };
   }
 
   // Ein Aufruf: { token, daten } -> { status, body }. Wirft nie; Fehler kommen als { ok: false, fehler, meldung }.
