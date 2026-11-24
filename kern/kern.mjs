@@ -225,6 +225,11 @@ Regeln:
 - Rechenwege: Schreibe nur den gültigen Weg, keine verworfenen Versuche oder Selbstkorrekturen. Wähle Beispiele, die den Kern zeigen, beim schriftlichen Rechnen in Stellenwertsystemen also eines mit Übertrag (Bündeln), und schreibe die Rechnung als Stellenwerttafel (Spalten wie Neuner, Dreier, Einer und eine Zeile für den Übertrag). Prüfe Umrechnungen durch Rückrechnen. Ist eine Aufgabe mehrdeutig (z. B. erst umrechnen oder erst rechnen), löse die naheliegende Lesart und nenne die andere in einem Satz.
 - Widersprechen sich Auszüge, weise darauf hin. Nenne etwas nur dann prüfungsrelevant, wenn ein Auszug das stützt. Schreibe Abkürzungen beim ersten Mal aus.
 - Format: kurze Absätze, Listen mit „- “, **fett** für Lösungen und Schlüsselbegriffe. Tabellen nur für Vergleiche und Stellenwerttafeln. Überschriften (###) nur bei Zusammenfassungen. Kein Code, keine Backticks. Stelle am Ende keine Gegenfrage, außer es wird abgefragt.`;
+// Knapp (ab 5.35): Regeln für Claude und ChatGPT über Puter. Dort kostet jedes Token Kontingent, deshalb kurz.
+const KNAPP = `
+Antworte auf Deutsch, genau und knapp, in einfachen Sätzen. Stütze dich auf die AUSZÜGE und belege jede Aussage daraus mit [n].
+Fehlt etwas in den Auszügen, nutze dein Fachwissen und markiere nur diese Stelle mit „(nicht aus den Folien)“. Erfinde keine Folien, Quellen oder Zitate.
+Keine Einleitung, keine Wiederholung der Frage. Höchstens etwa 150 Wörter, bei Vergleich, Anwendung oder Transfer bis 300.`;
 const ZUSATZ = {
   abfragen: `\n\nEs wird abgefragt: Stelle immer nur EINE Frage und warte auf die Antwort. Verrate die Lösung nicht vorher. Nach einer Antwort: Sag zuerst, was richtig war, dann was fehlt, dann wie eine bessere Antwort lautet, und stelle danach die nächste Frage. Frage nach Verständnis und Anwendung, nicht nach Foliennummern oder Organisatorischem. Ist unklar, zu welchem Fach oder welcher Vorlesung: frage kurz nach.
 Gibt es SCHWACHSTELLEN aus der App, frage diese zuerst ab: offen und mit eigenen Worten, nicht als Auswahl mit denselben Antworten; Aussagen als „Stimmt das? Begründe.“. Die Lösungen dort sind nur für deine Bewertung.
@@ -847,8 +852,14 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const stellen = stellenAus(d.stellen, ctx) || finde(frage, plan, bezug, letzteFrage(g), ctx);
       // Claude oder ChatGPT über Puter (ab 5.34): Die App bekommt die fertige Anfrage (System, Verlauf, Folienauszüge) und fragt das Modell selbst
       // im Browser über das Puter-Konto der Person. Hier wird dann kein Modell gefragt.
-      if (d.nurAuftrag === true) return { auftrag: { system: system(plan.aufgabe, ctx, d.name), max: laenge(plan, ctx), nachrichten: [...g, { rolle: "user", text: block(stellen, frage, kuerze(d.lernstand, 900), ctx, schwaechenFuer(d, plan)) }] },
-        ...(rest != null ? { rest } : {}), ...(d.stellen ? {} : { stellen: stellenZeigen(stellen, ctx), plan }) };
+      if (d.nurAuftrag === true) {
+        // knapp (ab 5.35): höchstens 3 Auszüge mit je 600 Zeichen, die letzten 2 Nachrichten, kurze Regeln, kürzere Antwort
+        const k = d.knapp === true && ctx.bereich !== "website", st = k ? stellen.slice(0, 3).map((s) => ({ ...s, t: s.t.length > 600 ? s.t.slice(0, 600) + " …" : s.t })) : stellen;
+        const sys = k ? ICH[ctx.wer] + KNAPP + (ZUSATZ[plan.aufgabe] || "") + (vorname(d.name) ? "\n\nDie Person heißt " + vorname(d.name) + "." : "") : system(plan.aufgabe, ctx, d.name);
+        return { auftrag: { system: sys, max: k ? Math.min(laenge(plan, ctx), plan.schwer || plan.afb === 3 ? 1100 : 650) : laenge(plan, ctx),
+          nachrichten: [...(k ? g.slice(-2).map((n) => ({ ...n, text: n.text.slice(0, 500) })) : g), { rolle: "user", text: block(st, frage, k ? "" : kuerze(d.lernstand, 900), ctx, schwaechenFuer(d, plan)) }] },
+          ...(rest != null ? { rest } : {}), ...(d.stellen ? {} : { stellen: stellenZeigen(st, ctx), plan }) };
+      }
       const stimme = typeof d.stimme === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.stimme) && darf(d.stimme, ctx.wer) ? [d.stimme] : null;
       const codeLesen = ctx.bereich === "website" ? erweiterungen(ctx).filter((p) => p.id === "code" || p.id === "rechner") : [];
       if (codeLesen.some((p) => p.id === "code")) {
