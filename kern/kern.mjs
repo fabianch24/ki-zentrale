@@ -36,7 +36,6 @@ const ANBIETER = {
   groq: { name: "Groq", schluessel: "GROQ_API_KEY", art: "openai", basis: "https://api.groq.com/openai/v1", maxFeld: "max_completion_tokens" },
   cerebras: { name: "Cerebras", schluessel: "CEREBRAS_API_KEY", art: "openai", basis: "https://api.cerebras.ai/v1", maxFeld: "max_completion_tokens" },
   mistral: { name: "Mistral", schluessel: "MISTRAL_API_KEY", art: "openai", basis: "https://api.mistral.ai/v1" },
-  openrouter: { name: "OpenRouter", schluessel: "OPENROUTER_API_KEY", art: "openai", basis: "https://openrouter.ai/api/v1", nur: /:free$/ },
   eigen: { name: "Eigener Server", schluessel: "EIGEN_API_KEY", art: "openai", basisAus: "EIGEN_BASIS" },
   openai: { name: "OpenAI", schluessel: "OPENAI_API_KEY", art: "openai", basis: "https://api.openai.com/v1", maxFeld: "max_completion_tokens", ohneTemperatur: true, bezahlt: true },
   anthropic: { name: "Anthropic", schluessel: "ANTHROPIC_API_KEY", art: "anthropic", basis: "https://api.anthropic.com/v1", bezahlt: true },
@@ -55,7 +54,6 @@ const MODELLE = {
   "cerebras-fix": { anbieter: "cerebras", name: "Llama 8B (Cerebras)", familie: "Meta", kandidaten: ["llama3.1-8b", "llama-4-scout-17b-16e-instruct"], finde: /8b|scout/ },
   mistral: { anbieter: "mistral", name: "Mistral Large", familie: "Mistral", kandidaten: ["mistral-large-latest", "mistral-medium-latest"], finde: /^mistral-(large|medium)/ },
   "mistral-klein": { anbieter: "mistral", name: "Mistral Small", familie: "Mistral", kandidaten: ["mistral-small-latest"], finde: /^mistral-small/ },
-  openrouter: { anbieter: "openrouter", name: "OpenRouter (frei)", familie: "OpenRouter", kandidaten: ["openai/gpt-oss-120b:free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"], finde: /(gpt-oss-120b|llama-3\.3-70b|deepseek|qwen).*:free$/ },
   eigen: { anbieter: "eigen", name: "Eigenes Modell", familie: "Eigen", kandidatenAus: "EIGEN_MODELL", kandidaten: [], finde: /./ },
   openai: { anbieter: "openai", name: "GPT", familie: "OpenAI", kandidaten: ["gpt-5.1", "gpt-5", "gpt-4.1"], finde: /^gpt-[\d.]+$/, denkt: 2000 },
   "openai-mini": { anbieter: "openai", name: "GPT mini", familie: "OpenAI", kandidaten: ["gpt-5-mini", "gpt-4.1-mini"], finde: /^gpt-[\d.]+-mini$/, denkt: 1500 },
@@ -64,16 +62,17 @@ const MODELLE = {
 };
 // Wer macht was. Die Reihenfolge ist die Vorliebe; nicht eingerichtete, gesperrte oder ausgefallene Modelle werden übersprungen.
 const ROLLEN = {
-  zentrale: ["groq-fix", "cerebras-fix", "gemini-lite", "mistral-klein", "groq-gpt", "groq-qwen", "openrouter", "eigen", "gemma", "openai-mini", "claude-haiku"],
-  fach: ["gemini-lite", "groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "openrouter", "eigen", "gemma", "gemini-flash", "openai-mini", "claude-haiku"],
-  // schwer: GPT-OSS 120B zuerst. Es denkt schnell (bei afb 2 und 3 mit mehr Denkaufwand); Gemini Flash war am 15.11. oft zu langsam.
-  schwer: ["claude", "openai", "groq-gpt", "gemini-flash", "gemini-lite", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "openrouter", "eigen"],
-  pruefer: ["groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "openrouter", "gemini-lite", "eigen", "gemma", "openai-mini", "claude-haiku"],
-  urteil: ["claude", "openai", "gemini-flash", "groq-gpt", "cerebras-gpt", "gemini-lite", "groq-qwen", "cerebras-llama", "mistral", "openrouter", "eigen"],
-  stimmen: ["gemini-lite", "groq-gpt", "groq-qwen", "cerebras-gpt", "cerebras-llama", "mistral", "openrouter", "eigen", "claude-haiku", "openai-mini", "gemma"],
-  allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "openrouter", "eigen", "gemma"],
+  zentrale: ["groq-fix", "cerebras-fix", "gemini-lite", "mistral-klein", "groq-gpt", "groq-qwen", "eigen", "gemma", "openai-mini", "claude-haiku"],
+  fach: ["gemini-lite", "groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "gemini-flash", "openai-mini", "claude-haiku"],
+  // schwer: GPT-OSS 120B zuerst. Es denkt schnell (bei afb 2 und 3 mit mehr Denkaufwand). Gemini Flash war am 15.11. und 23.11. oft zu
+  // langsam, deshalb Flash-Lite davor. Am Ende Gemma und GPT-OSS 20B, damit statt „Gerade antwortet kein Modell“ noch jemand antwortet (ab 5.32).
+  schwer: ["claude", "openai", "groq-gpt", "cerebras-gpt", "gemini-lite", "gemini-flash", "groq-qwen", "cerebras-llama", "mistral", "eigen", "gemma", "groq-fix"],
+  pruefer: ["groq-gpt", "cerebras-gpt", "groq-qwen", "cerebras-llama", "mistral", "gemini-lite", "eigen", "gemma", "openai-mini", "claude-haiku", "groq-fix"],
+  urteil: ["claude", "openai", "gemini-flash", "groq-gpt", "cerebras-gpt", "gemini-lite", "groq-qwen", "cerebras-llama", "mistral", "eigen"],
+  stimmen: ["gemini-lite", "groq-gpt", "groq-qwen", "cerebras-gpt", "cerebras-llama", "mistral", "eigen", "claude-haiku", "openai-mini", "gemma"],
+  allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   websuche: ["groq-gpt", "gemini-lite", "groq-fix", "gemini-flash"], // eingebaute Suche: Groq „browser_search“, Gemini „google_search“
-  werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "openrouter", "eigen"], // Function Calling (OpenAI-Format)
+  werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "eigen"], // Function Calling (OpenAI-Format)
 };
 const NICHT = /whisper|tts|speech|audio|guard|embed|rerank|moderation|image|vision|ocr|transcri|live|realtime|robotics|computer-use|imagen|veo|aqa|learnlm|compound|orpheus|search|research|pixtral|codestral/i;
 const JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -84,7 +83,7 @@ export class Fehler extends Error {
 }
 const MELDUNG = {
   anmeldung: "Bitte melde dich neu an.", gesperrt: "Der KI-Chat ist für dieses Konto nicht freigeschaltet.", eingabe: "Die Anfrage war unvollständig.",
-  keinmodell: "Es ist kein KI-Modell eingerichtet.", limit: "Das Tageslimit der kostenlosen Modelle ist gerade erreicht. Versuch es später noch einmal.",
+  keinmodell: "Es ist kein KI-Modell eingerichtet.", limit: "Die kostenlosen Modelle sind gerade ausgelastet. Versuch es in einer Minute noch einmal.",
   menge: "Für heute hast du viele Fragen gestellt. Später geht es weiter.",
   github: "GitHub ist noch nicht eingerichtet oder antwortet nicht.", tests: "Die Tests dieser Änderung sind nicht grün. So wird sie nicht übernommen.", "github-zugang": "GitHub lehnt den Zugang ab. Ist der Schlüssel noch gültig?",
   "github-fehlt": "GitHub findet das Repository nicht. Der Schlüssel braucht Zugriff darauf (Repository access).",
@@ -341,6 +340,16 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   const FRIST = Number(env("KI_FRIST_MS")) || 24000, VERSUCH = Number(env("KI_VERSUCH_MS")) || 14000;
   const OFFEN = { proStunde: Number(env("KI_LIMIT_STUNDE")) || 20, proTag: Number(env("KI_LIMIT_TAG")) || 60, alleTag: Number(env("KI_LIMIT_ALLE")) || 500, frage: 1500 };
   const gut = {}, tot = new Set(), ohneExtra = new Set(), gesperrt = {}, listen = {}, gezaehlt = new Map();
+  // Kontingent pro Minute (ab 5.32): Groq meldet in jeder Antwort Grenze und Rest an Tokens. Ist eine Anfrage zu groß für das Modell
+  // oder der Rest zu klein, kommt gleich das nächste Modell dran, statt auf einen Fehler zu warten.
+  const kontingent = {};
+  const dauerMs = (x) => { const m = /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?(?:([\d.]+)ms)?$/.exec(String(x || "").trim()); return m ? ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000 + (+m[4] || 0) : 0; };
+  function merkeKontingent(id, r) {
+    const k = (kontingent[id] = kontingent[id] || {}), lim = Number(r.headers.get("x-ratelimit-limit-tokens")), rest = r.headers.get("x-ratelimit-remaining-tokens");
+    if (lim > 0) k.limit = lim;
+    if (rest != null && Number.isFinite(Number(rest))) { k.rest = Number(rest); k.bis = jetzt() + (dauerMs(r.headers.get("x-ratelimit-reset-tokens")) || 60000); }
+  }
+  const schaetzung = (anfrage) => Math.ceil(((anfrage.system || "").length + (anfrage.nachrichten || []).reduce((s, n) => s + String(n.text || "").length, 0)) / 3.5) + (anfrage.max || 900);
   let alleHeute = { tag: "", n: 0 };
   let jwk = { bis: 0, keys: {}, geholt: 0 };
   let eigene = {};
@@ -433,8 +442,13 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     let r;
     try { r = await holen(url, { method: "POST", headers: kopf, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) }); }
     catch (e) { throw new Fehler(504, /abort|timeout/i.test((e && (e.name + e.message)) || "") ? "zeit" : "ausfall"); }
+    if (a.art === "openai" && r.headers) merkeKontingent(id, r);
     if (!r.ok) {
       const text = (await r.text().catch(() => "")).slice(0, 600);
+      if (r.status === 413 || /request too large|reduce your message size/i.test(text)) { // zu groß für das Kontingent pro Minute
+        const lim = /Limit\s*(\d+)/i.exec(text); if (lim) (kontingent[id] = kontingent[id] || {}).limit = Number(lim[1]);
+        throw new Fehler(413, "gross");
+      }
       if (r.status === 429) throw new Fehler(429, "limit", { warten: Number(r.headers.get("retry-after")) || 60 });
       if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid|invalid[ _]api[ _]key|incorrect api key/i.test(text)) throw new Fehler(502, "schluessel");
       if (probe && r.status === 400) throw new Fehler(502, "zusatz", { http: 400, text: text.replace(/\s+/g, " ").slice(0, 200) });
@@ -509,6 +523,9 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     let letzter = "ausfall";
     for (const id of reihe) {
       if ((gesperrt[id] || 0) > jetzt()) { versucht.push({ id, grund: "limit" }); letzter = "limit"; continue; }
+      const k = kontingent[id], braucht = schaetzung(anfrage);
+      if (k && k.limit && braucht > k.limit) { versucht.push({ id, grund: "gross" }); continue; } // passt nie: nicht erst fragen
+      if (k && k.bis > jetzt() && k.rest < braucht) { versucht.push({ id, grund: "limit" }); letzter = "limit"; continue; } // Rest dieser Minute reicht nicht
       if (ende - jetzt() < 1500) { letzter = "zeit"; break; }
       try { const r = await frageModell(id, anfrage, ende); return { ...r, versucht, andereFamilie: !nichtFamilie || MODELLE[id].familie !== nichtFamilie }; }
       catch (e) {
@@ -519,17 +536,21 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
         if (grund === "schluessel") for (const x of Object.keys(MODELLE)) if (MODELLE[x].anbieter === MODELLE[id].anbieter) gesperrt[x] = jetzt() + 600000;
       }
     }
-    const alle = versucht.length && versucht.every((v) => v.grund === "limit");
+    const alle = versucht.length && versucht.every((v) => v.grund === "limit" || v.grund === "gross");
     throw new Fehler(alle ? 429 : letzter === "zeit" ? 504 : 502, alle ? "limit" : letzter === "zeit" ? "zeit" : "ausfall", { versucht });
   }
 
   /* --- Eingaben säubern --- */
+  // Verlauf mit Budget (ab 5.32): die neuesten Nachrichten zuerst, Antworten bis 900, Fragen bis 700 Zeichen, zusammen höchstens
+  // 4000 Zeichen. Sonst sprengen lange Gespräche das Kontingent pro Minute der kostenlosen Modelle.
   function gespraech(verlauf) {
-    const aus = [];
-    for (const v of (Array.isArray(verlauf) ? verlauf : []).slice(-8)) {
-      const text = kuerze(v && v.t, 1500), r = v && v.r === "k" ? "assistant" : "user";
+    const aus = []; let summe = 0;
+    for (const v of (Array.isArray(verlauf) ? verlauf : []).slice(-8).reverse()) {
+      const r = v && v.r === "k" ? "assistant" : "user", text = kuerze(v && v.t, r === "assistant" ? 900 : 700);
       if (!text) continue;
-      if (aus.length && aus[aus.length - 1].rolle === r) aus[aus.length - 1].text += "\n\n" + text; else aus.push({ rolle: r, text });
+      if (aus.length && summe + text.length > 4000) break;
+      summe += text.length;
+      if (aus.length && aus[0].rolle === r) aus[0].text = text + "\n\n" + aus[0].text; else aus.unshift({ rolle: r, text });
     }
     while (aus.length && aus[0].rolle !== "user") aus.shift();
     return aus;
@@ -594,7 +615,10 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   const heute = () => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(jetzt()));
   const vorname = (x) => { const n = typeof x === "string" ? x.trim().slice(0, 24) : ""; return /^[\p{L}][\p{L} '-]*$/u.test(n) ? n : ""; };
   // Alle Dateien des Projekts mit Zweck (ab 5.30), damit Aufträge echte Pfade nennen statt erfundener wie „src/ki_chat.mjs“
-  const dateikarte = projekt ? projekt.stuecke.filter((s) => s.a === "d").map((s) => "- " + s.u + ": " + String(s.t).split("\n")[0].slice(0, 110)).join("\n") : "";
+  const dateikarte = projekt ? (() => { // ab 5.32 kompakt: Tests nur mit Namen
+    const d = projekt.stuecke.filter((s) => s.a === "d"), tests = d.filter((s) => /^tests\//.test(s.u)).map((s) => s.u.slice(6));
+    return d.filter((s) => !/^tests\//.test(s.u)).map((s) => "- " + s.u + ": " + String(s.t).split("\n")[0].slice(0, 70)).join("\n") + (tests.length ? "\n- tests/: " + tests.join(", ") : "");
+  })() : "";
   const system = (aufgabe, ctx, name) => (ctx.bereich === "website" ? WERKSTATT + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig, Pfad: Zweck):\n" + dateikarte : "") + "\n\nHeute ist " + heute() + "."
     : ICH[ctx.wer] + REGELN + (ZUSATZ[aufgabe] || "") + (aufgabe === "lernplan" ? "\n\nHeute ist " + heute() + "." : "") + (vorname(name) ? "\n\nDie Person heißt " + vorname(name) + "." : ""));
   const block = (stellen, frage, lernstand, ctx, schwaechen) => auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + (lernstand && ctx.bereich !== "website" ? "\n\nLERNSTAND aus der App:\n" + lernstand : "")
@@ -614,8 +638,10 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     let r;
     try { r = await holen(basis(a) + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env(a.schluessel) }, body: JSON.stringify({ model: modell, ...body, ...(mitExtra ? m.extra : {}) }), signal: AbortSignal.timeout(ms) }); }
     catch (e) { throw new Fehler(504, /abort|timeout/i.test((e && (e.name + e.message)) || "") ? "zeit" : "ausfall"); }
+    if (r.headers) merkeKontingent(id, r);
     if (!r.ok) {
       const text = (await r.text().catch(() => "")).slice(0, 600);
+      if (r.status === 413 || /request too large|reduce your message size/i.test(text)) throw new Fehler(413, "gross");
       if (r.status === 429) throw new Fehler(429, "limit", { warten: Number(r.headers.get("retry-after")) || 60 });
       if (r.status === 401 || r.status === 403) throw new Fehler(502, "schluessel");
       if (mitExtra && r.status === 400 && /reasoning|thinking|unknown|unsupported|unrecognized/i.test(text)) { ohneExtra.add(id); return chatRoh(id, modell, body, ms); }
