@@ -53,6 +53,9 @@ const WERKZEUGE = [
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
     description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten, auch die Ordnerstruktur von Studium). Mit Suchbegriff: passende Knoten, ihre Nachbarn nach Stärke der Verbindung und gut eingeübte Wege einen Schritt weiter. Ohne: die wichtigsten Knoten. Bei Abgaben zuerst nach dem Fach suchen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 } } } },
+  { name: "meldungen_lesen", title: "Gemeldete Aufgaben lesen",
+    description: "Aufgaben, die Fabian in der App als falsch oder unklar gemeldet hat (Kennung, Grund, Datum, Anfang der Aufgabe). Sie kommen in der App nicht mehr dran, bis sie korrigiert sind. Korrigieren: Aufgabe in src/inhalt/<fach>/vNN.json bzw. vNN.py ändern oder in src/daten.py unter OHNE aufnehmen. Danach nimmt Fabian die Meldung im Profil zurück.",
+    inputSchema: { type: "object", properties: {} } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
     description: "Ergänzt das Gedächtnis um Knoten (Name, Typ wie fach, ordner, datei, regel, aufgabe, Aliase, Fakten) und Kanten (von, zu, Beziehung). Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
     inputSchema: { type: "object", properties: {
@@ -101,7 +104,7 @@ WERKZEUGE.push(
       dateien: { type: "array", maxItems: 40, items: { type: "object", properties: { pfad: { type: "string" }, inhalt: { type: "string" },
         ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } } }, required: ["pfad"] } },
       loeschen: { type: "array", maxItems: 40, items: { type: "string" } } }, required: ["nachricht"] } });
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -276,7 +279,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (!r.ok || !j || !j.id_token) throw new Error("Google-Anmeldung für das Gedächtnis abgelaufen. Den Connector in Claude neu verbinden.");
     return j.id_token;
   }
-  const netzUrl = (uid) => "https://firestore.googleapis.com/v1/projects/" + firebase.projectId + "/databases/(default)/documents/nutzer/" + encodeURIComponent(uid) + "/daten/ki-gedaechtnis";
+  const netzUrl = (uid, doc = "ki-gedaechtnis") => "https://firestore.googleapis.com/v1/projects/" + firebase.projectId + "/databases/(default)/documents/nutzer/" + encodeURIComponent(uid) + "/daten/" + doc;
   async function netzLesen(a) {
     const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
     if (r.status === 404) return { tok, netz: { v: 1, knoten: {}, kanten: [], t: 0, uid: a.uid } };
@@ -438,6 +441,14 @@ authM.onAuthStateChanged(auth, zeige);
       return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
+    if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
+      const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "meldungen"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
+      if (r.status === 404) return "Keine Meldungen.";
+      if (!r.ok) throw new Error("Meldungen nicht lesbar (Firestore " + r.status + ").");
+      const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, GRUND = { falsch: "Lösung falsch", unklar: "Frage unklar", stoff: "Nicht aus der Vorlesung" };
+      const offen = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
+      return offen.length ? offen.length + " offene Meldungen:\n" + offen.map(([id, x]) => id + " · " + (GRUND[x.g] || x.g) + " · " + new Date(x.t || 0).toISOString().slice(0, 10) + (x.x ? " · " + String(x.x).slice(0, 160) : "")).join("\n") : "Keine offenen Meldungen.";
+    }
     if (name === "gedaechtnis_merken") {
       const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
