@@ -104,7 +104,16 @@ WERKZEUGE.push(
       dateien: { type: "array", maxItems: 40, items: { type: "object", properties: { pfad: { type: "string" }, inhalt: { type: "string" },
         ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } } }, required: ["pfad"] } },
       loeschen: { type: "array", maxItems: 40, items: { type: "string" } } }, required: ["nachricht"] } });
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen"]);
+// Ab 5.50 (spart Claude-Kontingent): Text im Repository finden und ein Lagebericht in einem Aufruf
+WERKZEUGE.push(
+  { name: "repo_suchen", title: "Repository: Text suchen",
+    description: "Findet Text im Repository auf main und gibt Fundstellen als „Pfad:Zeile│Text“ zurück. Mit unter (Ordner, z. B. src/app) wird jede Datei dort durchsucht (bis 120 Dateien), ohne unter die Code-Suche von GitHub. Groß- und Kleinschreibung egal.",
+    inputSchema: { type: "object", properties: { suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app oder gym/src" },
+      anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." } }, required: ["suche"] } },
+  { name: "lagebericht", title: "Lagebericht in einem Aufruf",
+    description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden mit den wichtigen Protokollzeilen, neue Vorlesungen und Drive-Wissen aus den letzten Commits, Stand der Texterkennung und offene Meldungen aus der App.",
+    inputSchema: { type: "object", properties: {} } });
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -475,7 +484,35 @@ authM.onAuthStateChanged(auth, zeige);
     }
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
     if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
+    if (name === "lagebericht") return lagebericht(a, ende);
     throw new Error("Unbekanntes Werkzeug " + name);
+  }
+
+  /* --- Lagebericht (ab 5.50): Abläufe, Fehler, neue Vorlesungen, Texterkennung, Meldungen in einem Aufruf --- */
+  async function lagebericht(a, ende) {
+    const aus = ["Lagebericht " + zeit(new Date().toISOString())], teil = async (titel, f) => { try { aus.push(await f()); } catch (e) { aus.push(titel + ": nicht lesbar (" + meldung(e) + ")"); } };
+    let fehlLauf = null;
+    await teil("Abläufe", async () => {
+      const j = await gh("/actions/runs?per_page=30", ende), laeufe = (j && j.workflow_runs) || [], je = new Map();
+      for (const l of laeufe) if (!je.has(l.name)) je.set(l.name, l);
+      const fehl = laeufe.filter((l) => l.conclusion === "failure" && Date.parse(l.created_at) > Date.now() - 864e5);
+      fehlLauf = fehl[0] || null;
+      return "Abläufe (letzter Lauf): " + [...je.values()].map((l) => l.name + " #" + l.run_number + " " + zustandText(l) + " (" + zeit(l.created_at) + ")").join(" · ")
+        + "\nFehlgeschlagen in 24 Stunden: " + (fehl.length ? fehl.map((l) => l.name + " #" + l.run_number + " (Nummer " + l.id + ")").join(", ") : "keine");
+    });
+    if (fehlLauf && Date.now() < ende - 5000) await teil("Fehler", async () => "Neuester Fehler im Detail:\n" + await githubWerkzeug("github_lauf", { nummer: String(fehlLauf.id) }, ende));
+    await teil("Commits", async () => {
+      const liste = await gh("/commits?sha=main&per_page=30", ende, INHALT), z = (c) => String((c.commit && c.commit.message) || "").split("\n")[0];
+      const lern = (liste || []).filter((c) => /^(Lernpfad|Drive-Wissen)/.test(z(c))).slice(0, 6);
+      return "Lernpfad und Drive-Wissen (letzte Commits): " + (lern.length ? "\n" + lern.map((c) => "  " + zeit(c.commit.author.date) + " · " + z(c).slice(0, 140)).join("\n") : "keine in den letzten 30 Commits");
+    });
+    await teil("Texterkennung", async () => {
+      const st = JSON.parse(await lies("wissen/stand.json", "main", ende)).dateien || {}, w = Object.values(st);
+      const ocr = w.filter((x) => x.ocr), ohne = w.filter((x) => !x.datei);
+      return "Drive-Wissen: " + w.length + " Dateien, " + ocr.length + " per Texterkennung gelesen, " + ohne.length + " ohne Text" + (ohne.length ? " (" + ohne.slice(0, 6).map((x) => x.name + (x.ocr ? ", Erkennung versucht" : "")).join("; ") + ")" : "");
+    });
+    if (a && a.rt && Date.now() < ende - 3000) await teil("Meldungen", async () => "Meldungen: " + await werkzeug("meldungen_lesen", {}, a));
+    return aus.join("\n");
   }
 
   /* --- GitHub-Abläufe --- */
@@ -534,7 +571,35 @@ authM.onAuthStateChanged(auth, zeige);
   /* --- Repository (repo_stand, repo_lesen, repo_aendern) --- */
   const INHALT = { recht: "„Contents: Read and write“" };
   const lies = (p, ref, ende) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p });
+  // Text in einer Datei finden (Groß- und Kleinschreibung egal), Ausgabe „Pfad:Zeile│Text“
+  const fundstellen = (pfad, inhalt, such, max) => { const aus = [], s = such.toLowerCase(); String(inhalt).split("\n").forEach((z, i) => { if (aus.length < max && z.toLowerCase().includes(s)) aus.push(pfad + ":" + (i + 1) + "│" + z.trim().slice(0, 200)); }); return aus; };
+  const TEXT_DATEI = /\.(m?js|py|json|md|txt|css|html|yml|yaml|gs|toml|rules|sh|webmanifest)$/i;
   async function repoWerkzeug(name, arg, ende) {
+    if (name === "repo_suchen") {
+      const such = text(arg.suche, 200), max = Math.min(Math.max(Number(arg.anzahl) || 30, 1), 80), unter = text(arg.unter, 200).replace(/\/+$/, "");
+      if (such.length < 2) throw new Error("suche braucht mindestens zwei Zeichen.");
+      if (unter && !repoPfadOk(unter)) throw new Error("Ungültiger Ordner.");
+      if (!unter) { // ohne Ordner: Code-Suche von GitHub (nur main, Dateien bis 384 KB, kann nach Commits kurz hinterherhinken)
+        try {
+          const repo = env("GITHUB_REPO") || "fabianch24/klausurtrainer";
+          const j = await gh("https://api.github.com/search/code?per_page=30&q=" + encodeURIComponent(such + " repo:" + repo), ende, { ...INHALT, accept: "application/vnd.github.text-match+json" });
+          const aus = [];
+          for (const it of (j && j.items) || []) for (const m of it.text_matches || []) aus.push(...fundstellen(it.path + " (Ausschnitt)", m.fragment, such, max - aus.length));
+          if (aus.length) return aus.slice(0, max).join("\n") + "\n(GitHub-Code-Suche; genaue Zeilen mit unter: Ordner)";
+          if (j) return "Nichts gefunden (GitHub-Code-Suche). Für frische Änderungen mit unter: Ordner suchen.";
+        } catch (e) { /* Code-Suche nicht erlaubt oder nicht erreichbar: Hinweis unten */ }
+        return "Die Code-Suche von GitHub ist gerade nicht nutzbar. Bitte mit unter eingrenzen, zum Beispiel src/app, gym/src oder werkzeug.";
+      }
+      const baum = await gh("/git/trees/main?recursive=1", ende, INHALT);
+      const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && x.path.startsWith(unter + "/") && TEXT_DATEI.test(x.path) && x.size <= 400000).slice(0, 120);
+      if (!dateien.length) return "Keine Textdateien unter " + unter + ".";
+      const aus = []; let gelesen = 0;
+      for (let i = 0; i < dateien.length && aus.length < max && Date.now() < ende - 2500; i += 12) {
+        const teile = await Promise.all(dateien.slice(i, i + 12).map((d) => lies(d.path, "main", ende).then((t) => [d.path, t], () => [d.path, ""])));
+        for (const [p, t] of teile) { gelesen++; aus.push(...fundstellen(p, t, such, max - aus.length)); }
+      }
+      return (aus.length ? aus.join("\n") : "Nichts gefunden.") + "\n(" + gelesen + " von " + dateien.length + " Dateien unter " + unter + " durchsucht)";
+    }
     if (name === "repo_stand") {
       const anzahl = Math.min(Math.max(Number(arg.anzahl) || 5, 1), 15);
       const liste = await gh("/commits?sha=main&per_page=" + anzahl, ende, INHALT), aus = [];

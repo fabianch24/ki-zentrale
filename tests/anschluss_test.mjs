@@ -12,7 +12,8 @@ const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const O = "https://prufungstrainer.netlify.app", RUECK = "https://claude.ai/api/mcp/auth_callback";
 const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test", GITHUB_TOKEN: "gh-test" };
 let gestartet = null;
-const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n", "README.md": "# Klausurtrainer\n" };
+const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n", "README.md": "# Klausurtrainer\n",
+  "wissen/stand.json": JSON.stringify({ dateien: { x1: { name: "Spinner (2007).pdf", datei: "spinner.txt", ocr: true }, x2: { name: "Bild.docx", datei: "" }, x3: { name: "Folien.pdf", datei: "f.txt" } } }) };
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
 let firestore = null, modellAufrufe = 0;
@@ -26,6 +27,10 @@ const holen = async (url, opt = {}) => {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
     if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
     return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
+  }
+  if (url.startsWith("https://api.github.com/search/code?")) { // Code-Suche von GitHub (ab 5.50)
+    if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
+    return /q=const%20b/.test(url) ? antwortJson({ items: [{ path: "src/app/10-kern.js", text_matches: [{ fragment: "const a = 1;\nconst b = 2;" }] }] }) : antwortJson({ items: [] });
   }
   if (url.startsWith("https://api.github.com/repos/fabianch24/klausurtrainer/")) {
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
@@ -99,7 +104,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 16 && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 16 Werkzeuge mit Schema (ab 5.38 mit meldungen_lesen), Schreiben als solches markiert");
+ok(liste.result.tools.length === 18 && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -151,6 +156,14 @@ ok(!rl0.isError && /src\/app\/10-kern\.js \(\d+ B\)/.test(rl0.content[0].text) &
 const rl = await ruf("repo_lesen", { pfad: "src/app/10-kern.js", von: 2, bis: 3 });
 ok(!rl.isError && rl.content[0].text.includes("Zeilen 2–3 von 4") && rl.content[0].text.includes("    2│const b = 2;") && !rl.content[0].text.includes("const a"), "repo_lesen: Zeilen mit Nummern");
 ok((await ruf("repo_lesen", { pfad: "../geheim" })).isError, "repo_lesen: kein Pfad nach oben");
+// Ab 5.50: repo_suchen (Ordner und Code-Suche) und lagebericht
+const rsu = await ruf("repo_suchen", { suche: "CONST B", unter: "src" });
+ok(!rsu.isError && /^src\/app\/10-kern\.js:2│const b = 2;/m.test(rsu.content[0].text) && /1 von 1 Dateien unter src/.test(rsu.content[0].text), "repo_suchen: Fundstelle mit Pfad und Zeile im Ordner");
+const rsg = await ruf("repo_suchen", { suche: "const b" });
+ok(!rsg.isError && /10-kern\.js \(Ausschnitt\):2│const b = 2;/.test(rsg.content[0].text), "repo_suchen: ohne Ordner über die Code-Suche von GitHub");
+ok((await ruf("repo_suchen", { suche: "x", unter: "src" })).isError && (await ruf("repo_suchen", { suche: "abc", unter: "../x" })).isError, "repo_suchen: zu kurze Suche und Pfad nach oben abgelehnt");
+const lb = await ruf("lagebericht", {});
+ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");
 GIT.konflikt = true;
 const ra = await ruf("repo_aendern", { nachricht: "5.18: Test", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "const b = 2;", neu: "const b = 20;" }] }, { pfad: "neu/datei.txt", inhalt: "hallo" }], loeschen: ["README.md"] });
 ok(!ra.isError && /Commit neu1234 auf main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");
