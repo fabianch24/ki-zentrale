@@ -81,7 +81,7 @@ const ROLLEN = {
 };
 const NICHT = /whisper|tts|speech|audio|guard|embed|rerank|moderation|image|vision|ocr|transcri|live|realtime|robotics|computer-use|imagen|veo|aqa|learnlm|compound|orpheus|search|research|pixtral|codestral/i;
 const JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
+const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
 
 export class Fehler extends Error {
   constructor(status, code, mehr) { super(code); this.status = status; this.code = code; Object.assign(this, mehr || {}); }
@@ -284,6 +284,17 @@ Prüfe:
 Bemängle keine Formulierungen und nichts, was stimmt.
 
 Gib NUR ein JSON-Objekt zurück: {"urteil": "ok" | "kleinigkeit" | "fehler", "hinweise": ["konkret: was fehlt oder falsch ist und was besser wäre"]}. Höchstens 4 Hinweise.`;
+// Offene Fragen (ab 5.52, Fabians Wunsch für die Literaturdidaktik-Klausur): eine eigene Antwort mit der Musterlösung der Karteikarte
+// und den Folien vergleichen. Bewertet wird der Inhalt, nicht der Wortlaut.
+const BEWERTEN = `Du bewertest die Antwort einer Lehramtsstudentin oder eines Lehramtsstudenten (Grundschule) auf eine offene Frage. Grundlage sind nur die MUSTERLÖSUNG (aus geprüften Karteikarten) und die AUSZÜGE aus den Vorlesungsfolien.
+Regeln:
+1. Vergleiche den Inhalt, nicht den Wortlaut. Andere Worte mit gleicher Bedeutung sind richtig. Rechtschreibung zählt nicht.
+2. "richtig": was in der Antwort stimmt. "fehlt": was Wesentliches aus Musterlösung oder Folien fehlt (nur, was zur Frage gehört). "falsch": was nicht stimmt, jeweils mit der richtigen Aussage.
+3. Nichts erfinden: Was weder in der Musterlösung noch in den Auszügen steht, ist kein Fehler und fehlt nicht.
+4. Je Punkt ein kurzer Satz, höchstens 4 Punkte je Liste. Deutsch, freundlich, direkt. Fachbegriffe wie auf den Folien. Keine Abkürzungen außer Fachkürzeln von den Folien.
+5. "urteil": "voll" (alles Wesentliche, nichts Falsches), "teilweise" (Kern getroffen, aber Lücken oder kleine Fehler) oder "falsch" (Kern fehlt oder ist falsch).
+6. "tipp": ein Satz, wie man sich das Fehlende merkt oder die Antwort besser aufbaut. Leer, wenn alles stimmt.
+Gib NUR ein JSON-Objekt zurück: {"urteil": "voll" | "teilweise" | "falsch", "richtig": ["…"], "fehlt": ["…"], "falsch": ["…"], "tipp": "…"}`;
 const VORSITZ = `\n\nDu leitest einen Rat aus mehreren KI-Modellen. Jedes hat die Frage mit denselben AUSZÜGEN beantwortet. Schreibe die beste gemeinsame Antwort: Übernimm, was die Auszüge belegen, und behalte die Nummern [n]. Wo sich die Modelle widersprechen, entscheide nach den Auszügen und durch eigenes Nachdenken (nachzählen, Definition anwenden); übernimm keinen Fehler, nur weil mehrere Modelle ihn machen. Nenne den Widerspruch am Ende in einem Satz („Uneinig waren sich die Modelle bei …“). Erwähne die Modelle sonst nicht.`;
 
 const ALLGEMEIN = `Du bist Fabians persönlicher KI-Assistent in seiner eigenen App „Klausurtrainer“. Du hilfst bei allem: Studium, Planung, Schreiben, Programmieren, Recherche, Alltag.
@@ -902,6 +913,20 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
         nachrichten: [...gespraech(d.verlauf), { rolle: "user", text: block(stellen, frage, kuerze(d.lernstand, 900), ctx) + "\n\n" + antworten.map((a, i) => "ANTWORT von Modell " + (i + 1) + ":\n" + a).join("\n\n") }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d) });
       return { text: r.text, gekuerzt: r.gekuerzt, von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht };
+    },
+    async bewerten(d, ende, ctx) {
+      const frage = kuerze(d.frage, 600), antwort = kuerze(d.antwort, 3000), muster = kuerze(d.muster, 1500);
+      if (!frage || !antwort.trim()) throw new Fehler(400, "eingabe");
+      const rest = ctx.wer === "besitzer" ? null : zaehle(ctx.uid);
+      const modul = typeof d.modul === "string" && material.module && Object.prototype.hasOwnProperty.call(material.module, d.modul) ? [d.modul] : null;
+      const vl = Number.isInteger(d.vl) ? d.vl : null, folie = Number.isInteger(d.folie) ? d.folie : null;
+      const stellen = stellenAus(d.stellen, ctx) || suche(index, { frage: frage + " " + muster, begriffe: [], fach: modul, vorlesung: vl, folie, anzahl: 5 });
+      const r = await rolle(ROLLEN.pruefer, { system: BEWERTEN, max: 700, temperatur: 0.1, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, false)
+        + "\n\nFRAGE: " + frage + (muster ? "\n\nMUSTERLÖSUNG: " + muster : "") + "\n\nANTWORT (zu bewerten):\n" + antwort }] }, { ende, wer: ctx.wer, ohne: ohneListe(d) });
+      const j = jsonAus(r.text) || {}, liste = (x) => (Array.isArray(x) ? x : []).filter((y) => typeof y === "string" && y.trim()).slice(0, 4).map((y) => satzKurz(y, 300));
+      const urteil = ["voll", "teilweise", "falsch"].includes(j.urteil) ? j.urteil : "unklar";
+      return { urteil, richtig: liste(j.richtig), fehlt: liste(j.fehlt), falsch: liste(j.falsch), tipp: typeof j.tipp === "string" ? satzKurz(j.tipp, 300) : "",
+        von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, stellen: stellenZeigen(stellen, ctx), ...(rest != null ? { rest } : {}) };
     },
     async test(d, ende) {
       const anfrage = { system: "Antworte nur mit dem Wort ok.", max: 40, temperatur: 0, nachrichten: [{ rolle: "user", text: "Sag ok." }] };
