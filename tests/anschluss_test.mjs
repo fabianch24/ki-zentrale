@@ -12,7 +12,7 @@ const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const O = "https://prufungstrainer.netlify.app", RUECK = "https://claude.ai/api/mcp/auth_callback";
 const ENV = { KI_NUTZER: "fabian@test.de", GEMINI_API_KEY: "g-test", GROQ_API_KEY: "q-test", GITHUB_TOKEN: "gh-test" };
 let gestartet = null;
-const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n", "README.md": "# Klausurtrainer\n",
+const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n", "README.md": "# Klausurtrainer\n", "wissen/aufgabe-4-abcdefghijklmnop.txt": "# Aufgabe 4.pdf\nPfad: BW-A Sb2/Aufgaben\nId: abcdefghijklmnopqrst\n## S1\nErste Seite Text\n## S2\nZweite Seite Text\n",
   "wissen/stand.json": JSON.stringify({ dateien: { x1: { name: "Spinner (2007).pdf", datei: "spinner.txt", ocr: true }, x2: { name: "Bild.docx", datei: "" }, x3: { name: "Folien.pdf", datei: "f.txt" } } }) };
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
@@ -104,7 +104,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 18 && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 20 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -114,6 +114,8 @@ const m = await ruf("ki_modelle", {});
 ok(/gemini-lite/.test(m.content[0].text) && /Groq/.test(m.content[0].text), "ki_modelle");
 const u = await ruf("unterlagen_suchen", { suche: "Graphem Minimalpaar", fach: "fw1-spr", anzahl: 3 });
 ok(/Sprachwissenschaft · Vorlesung \d+/.test(u.content[0].text), "unterlagen_suchen: Stellen mit Quelle");
+const ug = await ruf("unterlagen_suchen", { suche: "Stellenwerttafel Bündeln", fach: "g1-ari", anzahl: 2 });
+ok(!ug.isError && /Arithmetik · /.test(ug.content[0].text), "unterlagen_suchen: auch Arithmetik (ab 5.53)");
 const p = await ruf("projekt_suchen", { suche: "Lernpfad-Automatik", anzahl: 2 });
 ok(/Bauplan|Datei/.test(p.content[0].text), "projekt_suchen: Bauplan");
 const g0 = await ruf("gedaechtnis_suchen", {});
@@ -128,6 +130,8 @@ const gwx = await ruf("gedaechtnis_weg", { pfad: ["Fabian", "Unbekannt"] });
 ok(/Nicht im Gedächtnis: Unbekannt/.test(gwx.content[0].text), "gedaechtnis_weg: Unbekanntes wird genannt, nichts erfunden");
 const gs2 = await ruf("gedaechtnis_suchen", { suche: "Klausur" });
 ok(/Sprachwissenschaft \(Stärke 2\)/.test(gs2.content[0].text), "gedaechtnis_suchen zeigt die Stärke der Verbindung");
+const kx = await ruf("kontext", { fach: "fw1-spr", frage: "Graphem Minimalpaar" });
+ok(!kx.isError && /## Gedächtnis[\s\S]*Sprachwissenschaft \(fach/.test(kx.content[0].text) && /## Unterlagen\n1\. Sprachwissenschaft · /.test(kx.content[0].text), "kontext: Gedächtnis zum Fach und Stellen aus den Unterlagen in einem Aufruf (ab 5.53)");
 // Aufräumen (ab 5.26): lose Knoten melden, Liste, umbenennen mit Zusammenführen, löschen, Kanten weg
 const gl1 = await ruf("gedaechtnis_merken", { knoten: [{ n: "Vokaltrapez", typ: "konzept" }, { n: "Zungenhöhe", typ: "konzept" }, { n: "Folie43", typ: "termin" }, { n: "Phonetik", typ: "vorlesung" }, { n: "Lautlehre", typ: "konzept", f: ["andere Bezeichnung"] }],
   kanten: [{ von: "Vokaltrapez", zu: "Zungenhöhe", rel: "zeigt" }, { von: "Folie43", zu: "Vokaltrapez", rel: "zeigt" }, { von: "Lautlehre", zu: "Vokaltrapez", rel: "erklärt" }] });
@@ -161,6 +165,15 @@ const rsu = await ruf("repo_suchen", { suche: "CONST B", unter: "src" });
 ok(!rsu.isError && /^src\/app\/10-kern\.js:2│const b = 2;/m.test(rsu.content[0].text) && /1 von 1 Dateien unter src/.test(rsu.content[0].text), "repo_suchen: Fundstelle mit Pfad und Zeile im Ordner");
 const rsg = await ruf("repo_suchen", { suche: "const b" });
 ok(!rsg.isError && /10-kern\.js \(Ausschnitt\):2│const b = 2;/.test(rsg.content[0].text), "repo_suchen: ohne Ordner über die Code-Suche von GitHub");
+const rsw = await ruf("repo_suchen", { suche: "klausurtrainer" });
+ok(!rsw.isError && /^README\.md:1│# Klausurtrainer/m.test(rsw.content[0].text) && !/wissen\//.test(rsw.content[0].text), "repo_suchen: findet die Code-Suche nichts, durchsucht die Zentrale das Repository selbst (ab 5.53)");
+const rsd = await ruf("repo_suchen", { suche: "const c", unter: "src/app/10-kern.js" });
+ok(!rsd.isError && /10-kern\.js:3│const c = 3;/.test(rsd.content[0].text), "repo_suchen: unter darf auch eine Datei sein");
+const ul = await ruf("unterlagen_lesen", { name: "Aufgabe 4" });
+ok(!ul.isError && /Aufgabe 4\.pdf \(BW-A Sb2\/Aufgaben\) · 2 Abschnitte/.test(ul.content[0].text) && /Erste Seite[\s\S]*Zweite Seite/.test(ul.content[0].text), "unterlagen_lesen: Datei über den Namen");
+const ul2 = await ruf("unterlagen_lesen", { kennung: "abcdefghijklmnop", seiten: "2" });
+ok(!ul2.isError && /Zweite Seite/.test(ul2.content[0].text) && !/Erste Seite/.test(ul2.content[0].text), "unterlagen_lesen: nur gewählte Seiten über die Kennung");
+ok(/Keine Datei/.test((await ruf("unterlagen_lesen", { name: "gibt es nicht" })).content[0].text), "unterlagen_lesen: nichts erfunden");
 ok((await ruf("repo_suchen", { suche: "x", unter: "src" })).isError && (await ruf("repo_suchen", { suche: "abc", unter: "../x" })).isError, "repo_suchen: zu kurze Suche und Pfad nach oben abgelehnt");
 const lb = await ruf("lagebericht", {});
 ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");

@@ -12,7 +12,8 @@ const te = new TextEncoder(), td = new TextDecoder();
 const b64u = { an: (u8) => Buffer.from(u8).toString("base64url"), aus: (s) => new Uint8Array(Buffer.from(String(s), "base64url")) };
 const VERSIONEN = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const TAG = 86400;
-const MODULE = ["fd1-lit", "bwa-sb1", "bwa-sb2", "fw1-spr"];
+const MODULE = ["fd1-lit", "bwa-sb1", "bwa-sb2", "fw1-spr", "g1-ari", "drive"]; // ab 5.53 auch Arithmetik und übriges Drive-Wissen (z. B. Ästhetische Bildung, Organisation)
+const FACH = { type: "string", enum: MODULE, description: "Optional: fd1-lit (Literaturdidaktik), bwa-sb1 und bwa-sb2 (Bildungswissenschaften), fw1-spr (Sprachwissenschaft), g1-ari (Arithmetik), drive (übriges Drive-Wissen, z. B. Ästhetische Bildung, Organisation)." };
 const GD_MAX = { knoten: 600, kanten: 1500 };
 const GD_RANG = { AMBIGUOUS: 0, INFERRED: 1, EXTRACTED: 2 };
 const slug = (x) => String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
@@ -42,10 +43,10 @@ const WERKZEUGE = [
   { name: "ki_modelle", title: "Verfügbare Modelle",
     description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
   { name: "unterlagen_suchen", title: "Unterlagen durchsuchen",
-    description: "Sucht in Fabians Vorlesungsfolien, Zusammenfassungen, Tutorien und Prüfungsangaben (Volltextsuche, BM25) und gibt die besten Stellen mit Quelle (Fach, Vorlesung, Folie) und Wortlaut zurück. Spart das Lesen ganzer PDFs.",
+    description: "Sucht in Fabians Vorlesungsfolien, Zusammenfassungen, Tutorien und Prüfungsangaben (Volltextsuche, BM25) und gibt die besten Stellen mit Quelle (Fach, Vorlesung, Folie) und Wortlaut zurück, auch aus Fabians Drive-Dateien (Aufgabenblätter, Hinweise, Literatur). Ganze Datei danach mit unterlagen_lesen.",
     inputSchema: { type: "object", properties: {
       suche: { type: "string", description: "Suchbegriffe oder eine Frage." },
-      fach: { type: "string", enum: MODULE, description: "Optional: fd1-lit (Literaturdidaktik), bwa-sb1 und bwa-sb2 (Bildungswissenschaften), fw1-spr (Sprachwissenschaft)." },
+      fach: FACH,
       anzahl: { type: "integer", minimum: 1, maximum: 15 } }, required: ["suche"] } },
   { name: "projekt_suchen", title: "Bauplan und Code durchsuchen",
     description: "Sucht im Bauplan der Klausurtrainer-App und in den Kopfkommentaren der Quelldateien. Für Fragen zur Website, zur KI-Zentrale und zu den Abläufen.",
@@ -113,7 +114,19 @@ WERKZEUGE.push(
   { name: "lagebericht", title: "Lagebericht in einem Aufruf",
     description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden mit den wichtigen Protokollzeilen, neue Vorlesungen und Drive-Wissen aus den letzten Commits, Stand der Texterkennung und offene Meldungen aus der App.",
     inputSchema: { type: "object", properties: {} } });
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht"]);
+// Ab 5.53 (weniger Aufrufe, Fabians Wunsch: Aufwand passend zur Anfrage): Einstieg in einem Aufruf und ganze Drive-Dateien lesen
+WERKZEUGE.push(
+  { name: "kontext", title: "Einstieg für Studienaufgaben",
+    description: "Ein Aufruf statt drei: die Wege aus dem Gedächtnis zum Fach (Ordner, Abgabe-Hinweise, Regeln) und die besten Stellen aus Folien und Drive-Dateien zur Frage. Für kurze Fragen reicht das allein. Ganze Datei danach mit unterlagen_lesen.",
+    inputSchema: { type: "object", properties: { frage: { type: "string", description: "Worum es geht, z. B. „Lernziel zur Ribbeck-Ballade“." }, fach: FACH,
+      anzahl: { type: "integer", minimum: 1, maximum: 8, description: "Stellen aus den Unterlagen (Standard 4)." } }, required: ["frage"] } },
+  { name: "unterlagen_lesen", title: "Drive-Datei ganz lesen",
+    description: "Liest eine Datei aus Fabians Drive-Wissen (Text aller Dateien aus Drive › Studium: Aufgabenblätter, Abgabe-Hinweise, Literatur, eigene Abgaben) ganz oder nur bestimmte Seiten. kennung steht bei Treffern von unterlagen_suchen und kontext, sonst name (Teil des Dateinamens, z. B. „Aufgabe 4“ oder „APA“). Passen mehrere Dateien, kommt eine Liste. Spart das Öffnen der PDFs auf dem PC.",
+    inputSchema: { type: "object", properties: { kennung: { type: "string" }, name: { type: "string" }, seiten: { type: "string", description: "Optional: z. B. 3 oder 2-5" } } } });
+// Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
+export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
+const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -447,7 +460,7 @@ authM.onAuthStateChanged(auth, zeige);
       const idx = name === "projekt_suchen" ? I.projektIndex : I.index, mat = name === "projekt_suchen" ? projekt : material;
       if (!idx) return "Nicht verfügbar.";
       const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), mitDrive: true }); // Claude-Anschluss: nur Fabian, mit Drive-Wissen
-      return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
+      return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + kennungText(s) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
     if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
@@ -482,6 +495,17 @@ authM.onAuthStateChanged(auth, zeige);
       await netzSchreiben(a, tok, netz);
       return "Weg gestärkt:\n" + w.aus.join("\n");
     }
+    if (name === "kontext") { // ab 5.53: Gedächtnis zum Fach und Stellen aus den Unterlagen in einem Aufruf
+      const fach = MODULE.includes(arg.fach) ? arg.fach : undefined, frage = text(arg.frage, 500), aus = [];
+      if (!frage) throw new Error("frage fehlt");
+      const mod = fach && material && material.module ? material.module[fach] : null;
+      try { const { netz } = await netzLesen(a); aus.push("## Gedächtnis\n" + netzText(netz, (mod ? mod.name + " " : "") + frage, 6).slice(0, 3500)); }
+      catch (e) { aus.push("## Gedächtnis\nnicht lesbar (" + meldung(e) + ")"); }
+      const treffer = I.index ? suche(I.index, { frage, fach, anzahl: Math.min(Math.max(Number(arg.anzahl) || 4, 1), 8), mitDrive: true }) : [];
+      aus.push("## Unterlagen\n" + (treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, material) + kennungText(s) + "\n" + s.t.slice(0, 700)).join("\n\n") : "Nichts gefunden."));
+      return aus.join("\n\n");
+    }
+    if (name === "unterlagen_lesen") return unterlagenLesen(arg, jetzt() + 24000);
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
     if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
     if (name === "lagebericht") return lagebericht(a, ende);
@@ -574,6 +598,30 @@ authM.onAuthStateChanged(auth, zeige);
   // Text in einer Datei finden (Groß- und Kleinschreibung egal), Ausgabe „Pfad:Zeile│Text“
   const fundstellen = (pfad, inhalt, such, max) => { const aus = [], s = such.toLowerCase(); String(inhalt).split("\n").forEach((z, i) => { if (aus.length < max && z.toLowerCase().includes(s)) aus.push(pfad + ":" + (i + 1) + "│" + z.trim().slice(0, 200)); }); return aus; };
   const TEXT_DATEI = /\.(m?js|py|json|md|txt|css|html|yml|yaml|gs|toml|rules|sh|webmanifest)$/i;
+  // Ohne Ordner nicht durchsucht (ab 5.53): Unterlagen, Lerninhalte und Bibliotheken; dafür gibt es unterlagen_suchen oder unter
+  const GROSS_ORDNER = /^(material|wissen|selbsttests|vorlesungen|src\/inhalt|src\/firebase|src\/fonts|src\/icons|gym\/studien)(\/|$)/;
+  // Ab 5.53: eine Datei aus dem Drive-Wissen (wissen/*.txt) ganz oder seitenweise
+  const ohneZeichen = (x) => String(x || "").toLowerCase().replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "");
+  async function unterlagenLesen(arg, ende) {
+    const kennung = text(arg.kennung, 40).replace(/\.txt$/, ""), name = text(arg.name, 120);
+    if (!kennung && !name) throw new Error("kennung oder name angeben.");
+    const baum = await gh("/git/trees/main?recursive=1", ende, INHALT);
+    const alle = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && /^wissen\/[^/]+\.txt$/.test(x.path));
+    const teile = ohneZeichen(name).match(/[a-z0-9]+/g) || [];
+    const passt = kennung ? alle.filter((x) => x.path.endsWith(kennung + ".txt"))
+      : alle.filter((x) => { const tok = ohneZeichen(x.path.slice(7, -4)).split(/[^a-z0-9]+/); return teile.length && teile.every((t) => tok.includes(t) || (t.length >= 4 && tok.some((w) => w.includes(t)))); });
+    if (!passt.length) return "Keine Datei gefunden." + (name ? " Tipp: weniger Wörter oder unterlagen_suchen." : "");
+    if (passt.length > 1) return passt.length + " Dateien passen, bitte mit kennung wählen:\n" + passt.slice(0, 20).map((x) => "- " + x.path.slice(7) + " · kennung " + x.path.slice(7, -4).slice(-16)).join("\n");
+    const t = String(await lies(passt[0].path, "main", ende)), kopf = /^# (.*)\nPfad: (.*)\nId: ([\w-]+)\n/.exec(t);
+    const abschnitte = (kopf ? t.slice(kopf[0].length) : t).split(/^(?=## [SFA]\d+[ \t]*$)/m), nr = (x) => { const k = /^## [SFA](\d+)/.exec(x); return k ? Number(k[1]) : 0; };
+    const m = /^\s*(\d{1,4})\s*(?:[-–]\s*(\d{1,4}))?\s*$/.exec(String(arg.seiten || "")), von = m ? Number(m[1]) : 1, bis = m ? Number(m[2] || m[1]) : Infinity;
+    const gewaehlt = abschnitte.filter((x) => { const n = nr(x); return n === 0 ? von === 1 && x.trim() : n >= von && n <= bis; });
+    const gesamt = Math.max(0, ...abschnitte.map(nr));
+    let aus = "", letzte = 0, gekuerzt = false;
+    for (const x of gewaehlt) { if (aus.length + x.length > 40000) { gekuerzt = true; if (!aus) { aus = x.slice(0, 40000); letzte = nr(x); } break; } aus += x; letzte = nr(x) || letzte; }
+    return (kopf ? kopf[1] + " (" + kopf[2] + ")" : passt[0].path) + " · " + (gesamt ? gesamt + " Abschnitte" : "ohne Abschnitte") + (m ? ", gezeigt " + von + (bis !== von ? "–" + Math.min(bis, gesamt || bis) : "") : "")
+      + "\n\n" + (aus.trim() || "Diese Seiten gibt es nicht.") + (gekuerzt && letzte < gesamt ? "\n\n(gekürzt, weiter mit seiten: " + (letzte + 1) + "-" + gesamt + ")" : gekuerzt ? "\n\n(gekürzt)" : "");
+  }
   async function repoWerkzeug(name, arg, ende) {
     if (name === "repo_suchen") {
       const such = text(arg.suche, 200), max = Math.min(Math.max(Number(arg.anzahl) || 30, 1), 80), unter = text(arg.unter, 200).replace(/\/+$/, "");
@@ -586,19 +634,18 @@ authM.onAuthStateChanged(auth, zeige);
           const aus = [];
           for (const it of (j && j.items) || []) for (const m of it.text_matches || []) aus.push(...fundstellen(it.path + " (Ausschnitt)", m.fragment, such, max - aus.length));
           if (aus.length) return aus.slice(0, max).join("\n") + "\n(GitHub-Code-Suche; genaue Zeilen mit unter: Ordner)";
-          if (j) return "Nichts gefunden (GitHub-Code-Suche). Für frische Änderungen mit unter: Ordner suchen.";
-        } catch (e) { /* Code-Suche nicht erlaubt oder nicht erreichbar: Hinweis unten */ }
-        return "Die Code-Suche von GitHub ist gerade nicht nutzbar. Bitte mit unter eingrenzen, zum Beispiel src/app, gym/src oder werkzeug.";
-      }
+        } catch (e) { /* Code-Suche nicht erlaubt oder nicht erreichbar: unten selbst durchsuchen */ }
+      } // ab 5.53: Findet die Code-Suche nichts (sie kennt private Repositorys oft nicht oder hinkt hinterher), durchsucht die Zentrale selbst
       const baum = await gh("/git/trees/main?recursive=1", ende, INHALT);
-      const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && x.path.startsWith(unter + "/") && TEXT_DATEI.test(x.path) && x.size <= 400000).slice(0, 120);
-      if (!dateien.length) return "Keine Textdateien unter " + unter + ".";
+      const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && TEXT_DATEI.test(x.path) && x.size <= 400000
+        && (unter ? x.path === unter || x.path.startsWith(unter + "/") : !GROSS_ORDNER.test(x.path))).slice(0, unter ? 120 : 160);
+      if (!dateien.length) return "Keine Textdateien " + (unter ? "unter " + unter : "im Repository") + ".";
       const aus = []; let gelesen = 0;
       for (let i = 0; i < dateien.length && aus.length < max && Date.now() < ende - 2500; i += 12) {
         const teile = await Promise.all(dateien.slice(i, i + 12).map((d) => lies(d.path, "main", ende).then((t) => [d.path, t], () => [d.path, ""])));
         for (const [p, t] of teile) { gelesen++; aus.push(...fundstellen(p, t, such, max - aus.length)); }
       }
-      return (aus.length ? aus.join("\n") : "Nichts gefunden.") + "\n(" + gelesen + " von " + dateien.length + " Dateien unter " + unter + " durchsucht)";
+      return (aus.length ? aus.join("\n") : "Nichts gefunden.") + "\n(" + gelesen + " von " + dateien.length + " Dateien " + (unter ? "unter " + unter : "im Repository ohne material, wissen, src/inhalt und Bibliotheken") + " durchsucht)";
     }
     if (name === "repo_stand") {
       const anzahl = Math.min(Math.max(Number(arg.anzahl) || 5, 1), 15);
@@ -669,7 +716,7 @@ authM.onAuthStateChanged(auth, zeige);
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Klausurtrainer)", version: "1.0.0" },
-        instructions: "Werkzeuge der KI-Zentrale von Fabians Klausurtrainer. ki_frage und ki_rat geben Aufgaben an kostenlose Modelle ab (Antworten ungeprüft, gegenlesen). unterlagen_suchen findet Stellen in den Vorlesungsfolien mit Quelle. gedaechtnis_* ist Fabians Wissensnetz (auch die Ordnerstruktur von Studium): nur Gesagtes speichern. Bei Abgaben und Studienaufgaben zuerst gedaechtnis_suchen mit dem Fach, den starken Wegen folgen (Aufgabenblatt, Abgabe-Hinweise, APA-Regeln, Literatur, Abgaben-Ordner) und danach den gegangenen Weg mit gedaechtnis_weg stärken." });
+        instructions: "KI-Zentrale für Fabians Lehramtsstudium und seine Projekte Klausurtrainer und Kraftbuch. Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Klausurtrainer und Kraftbuch: zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter oder einmaligen Chatfragen." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
