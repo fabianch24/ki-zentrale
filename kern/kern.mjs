@@ -81,7 +81,7 @@ const ROLLEN = {
 };
 const NICHT = /whisper|tts|speech|audio|guard|embed|rerank|moderation|image|vision|ocr|transcri|live|realtime|robotics|computer-use|imagen|veo|aqa|learnlm|compound|orpheus|search|research|pixtral|codestral/i;
 const JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
+const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten", "trainingsplan"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
 
 export class Fehler extends Error {
   constructor(status, code, mehr) { super(code); this.status = status; this.code = code; Object.assign(this, mehr || {}); }
@@ -92,6 +92,7 @@ const MELDUNG = {
   menge: "Für heute hast du viele Fragen gestellt. Später geht es weiter.",
   github: "GitHub ist noch nicht eingerichtet oder antwortet nicht.", tests: "Die Tests dieser Änderung sind nicht grün. So wird sie nicht übernommen.", "github-zugang": "GitHub lehnt den Zugang ab. Ist der Schlüssel noch gültig?",
   "github-fehlt": "GitHub findet das Repository nicht. Der Schlüssel braucht Zugriff darauf (Repository access).",
+  studien: "Die Studien des Kraftbuchs sind gerade nicht erreichbar. Versuch es gleich noch einmal.",
   zeit: "Die Modelle haben zu lange gebraucht.", ausfall: "Gerade antwortet kein Modell.", schluessel: "Ein API-Schlüssel wird nicht angenommen.", intern: "Etwas ist schiefgegangen.",
 };
 
@@ -295,6 +296,16 @@ Regeln:
 5. "urteil": "voll" (alles Wesentliche, nichts Falsches), "teilweise" (Kern getroffen, aber Lücken oder kleine Fehler) oder "falsch" (Kern fehlt oder ist falsch).
 6. "tipp": ein Satz, wie man sich das Fehlende merkt oder die Antwort besser aufbaut. Leer, wenn alles stimmt.
 Gib NUR ein JSON-Objekt zurück: {"urteil": "voll" | "teilweise" | "falsch", "richtig": ["…"], "fehlt": ["…"], "falsch": ["…"], "tipp": "…"}`;
+// Rückmeldung zum Trainingsplan (ab 5.55, für das Kraftbuch, Fabians Wunsch „KI-Feedback für den Plan, wissenschaftlich fundiert“).
+// Grundlage sind nur die Studien des Kraftbuchs (studien.json der Kraftbuch-Website, eine Stunde zwischengespeichert).
+const TRAININGSPLAN = `Du gibst eine Rückmeldung zu einem Krafttrainingsplan. Grundlage sind nur die STUDIEN unten, jede mit Nummer [S1], [S2] und so weiter.
+Regeln:
+1. Prüfe Sätze pro Muskel und Woche, wie oft jeder Muskel pro Woche drankommt, Wiederholungsbereiche, Übungsauswahl, Reihenfolge, Pausen, Supersätze und die Dauer.
+2. Jede Aussage, die eine Empfehlung begründet, nennt die passende Studie mit [S…]. Was die Studien nicht abdecken, lässt du weg oder sagst ausdrücklich, dass es dazu hier keine Studie gibt.
+3. Konkret: welche Übung, an welchem Tag, wie viele Sätze. Nichts erfinden, keine Zahlen, die nicht im Plan oder in den Studien stehen. Studien vorsichtig wiedergeben (Durchschnittswerte, nicht für jeden gleich).
+4. Keine medizinischen Ratschläge. Bei Schmerzen: ärztlich abklären lassen.
+5. Deutsch, kurz, freundlich, du-Form, keine Abkürzungen außer kg.
+Gib NUR JSON zurück: {"urteil": "Gesamturteil in 2 bis 3 Sätzen", "gut": ["höchstens 3 Punkte"], "aendern": ["höchstens 4 konkrete Vorschläge"], "studien": ["S1"]}`;
 const VORSITZ = `\n\nDu leitest einen Rat aus mehreren KI-Modellen. Jedes hat die Frage mit denselben AUSZÜGEN beantwortet. Schreibe die beste gemeinsame Antwort: Übernimm, was die Auszüge belegen, und behalte die Nummern [n]. Wo sich die Modelle widersprechen, entscheide nach den Auszügen und durch eigenes Nachdenken (nachzählen, Definition anwenden); übernimm keinen Fehler, nur weil mehrere Modelle ihn machen. Nenne den Widerspruch am Ende in einem Satz („Uneinig waren sich die Modelle bei …“). Erwähne die Modelle sonst nicht.`;
 
 const ALLGEMEIN = `Du bist Fabians persönlicher KI-Assistent in seiner eigenen App „Klausurtrainer“. Du hilfst bei allem: Studium, Planung, Schreiben, Programmieren, Recherche, Alltag.
@@ -438,6 +449,36 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     f.liste.push(jetzt()); gezaehlt.set(uid, f.liste); alleHeute.n++;
     if (gezaehlt.size > 5000) gezaehlt.delete(gezaehlt.keys().next().value);
     return restHeute(uid);
+  }
+
+  /* --- Studien des Kraftbuchs (ab 5.55) --- */
+  const STUDIEN_URL = env("KRAFTBUCH_STUDIEN") || "https://fabians-kraftbuch.netlify.app/studien.json";
+  let studienStand = { t: 0, liste: null };
+  async function studienLaden() {
+    if (studienStand.liste && jetzt() - studienStand.t < 3600000) return studienStand.liste;
+    let j = null;
+    try { const r = await holen(STUDIEN_URL, { signal: AbortSignal.timeout(4000) }); if (r.ok) j = await r.json(); } catch (e) {}
+    const liste = j && Array.isArray(j.eintraege) ? j.eintraege.filter((e) => e && typeof e.titel === "string" && typeof e.kurz === "string").slice(0, 40) : [];
+    if (!liste.length) { if (studienStand.liste) return studienStand.liste; throw new Fehler(503, "studien"); }
+    studienStand = { t: jetzt(), liste };
+    return liste;
+  }
+  function planText(d) { // Plan aus der App als Text, jede Angabe begrenzt
+    const p = d.plan, o = d.optionen && typeof d.optionen === "object" ? d.optionen : {};
+    const zahl = (x, a, b) => { const n = Math.round(Number(x)); return Number.isFinite(n) && n >= a && n <= b ? n : null; };
+    const z = ["Plan „" + (kuerze(p.name, 80) || "ohne Namen") + "“" + (zahl(o.tage, 1, 7) ? ", " + zahl(o.tage, 1, 7) + " Tage pro Woche" : "") + (zahl(o.dauer, 15, 240) ? ", etwa " + zahl(o.dauer, 15, 240) + " Minuten je Training" : "") + "."];
+    p.tage.slice(0, 7).forEach((t, i) => {
+      z.push("", "Tag " + (i + 1) + ": " + (kuerze(t && t.name, 60) || "ohne Namen"));
+      for (const x of (t && Array.isArray(t.uebungen) ? t.uebungen : []).slice(0, 15)) {
+        if (!x || !kuerze(x.name, 80)) continue;
+        const s = zahl(x.saetze, 1, 12) || 3, a = zahl(x.ziel, 1, 100), b = zahl(x.bis, 1, 100), pause = zahl(x.pause, 10, 600);
+        z.push("- " + kuerze(x.name, 80) + (kuerze(x.gruppe, 30) ? " (" + kuerze(x.gruppe, 30) + ")" : "") + ": " + s + " Sätze" + (a ? ", " + a + (b && b > a ? " bis " + b : "") + " Wiederholungen" : "")
+          + (pause ? ", Pause " + pause + " Sekunden" : "") + (x.ss === true ? ", Supersatz mit der nächsten Übung" : ""));
+      }
+    });
+    const w = d.wochensaetze && typeof d.wochensaetze === "object" ? Object.entries(d.wochensaetze).slice(0, 25).filter(([k, v]) => kuerze(k, 30) && zahl(v, 0, 200) != null) : [];
+    if (w.length) z.push("", "Sätze pro Muskel und Woche (Hilfsmuskeln halb gezählt): " + w.map(([k, v]) => kuerze(k, 30) + " " + zahl(v, 0, 200)).join(", "));
+    return z.join("\n");
   }
 
   /* --- Ein Modell fragen --- */
@@ -927,6 +968,21 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const urteil = ["voll", "teilweise", "falsch"].includes(j.urteil) ? j.urteil : "unklar";
       return { urteil, richtig: liste(j.richtig), fehlt: liste(j.fehlt), falsch: liste(j.falsch), tipp: typeof j.tipp === "string" ? satzKurz(j.tipp, 300) : "",
         von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, stellen: stellenZeigen(stellen, ctx), ...(rest != null ? { rest } : {}) };
+    },
+    async trainingsplan(d, ende, ctx) {
+      if (!d.plan || typeof d.plan !== "object" || !Array.isArray(d.plan.tage) || !d.plan.tage.length) throw new Fehler(400, "eingabe");
+      const rest = ctx.wer === "besitzer" ? null : zaehle(ctx.uid), studien = await studienLaden();
+      const block = studien.map((e, i) => "[S" + (i + 1) + "] " + e.titel + " (" + [e.autoren, e.jahr, e.art].filter(Boolean).join(", ") + "). Kurz: " + e.kurz
+        + (typeof e.ergebnis === "string" ? " Ergebnis: " + e.ergebnis.slice(0, 450) : "")).join("\n");
+      const r = await rolle(ROLLEN.schwer, { system: TRAININGSPLAN, max: 1200, temperatur: 0.3, nachrichten: [{ rolle: "user", text: "STUDIEN:\n" + block + "\n\nPLAN:\n" + planText(d) }] },
+        { ende, wer: ctx.wer, ohne: ohneListe(d) });
+      const j = jsonAus(r.text), liste = (x, n) => (Array.isArray(x) ? x : []).filter((y) => typeof y === "string" && y.trim()).slice(0, n).map((y) => satzKurz(y, 400));
+      const urteil = j && typeof j.urteil === "string" ? satzKurz(j.urteil, 700) : satzKurz(String(r.text || "").replace(/[{}"\[\]]/g, " "), 900);
+      const gut = j ? liste(j.gut, 3) : [], aendern = j ? liste(j.aendern, 4) : [];
+      const nrn = new Set([...[urteil, ...gut, ...aendern].join(" ").matchAll(/\bS(\d{1,2})\b/g)].map((m) => +m[1]).concat((j && Array.isArray(j.studien) ? j.studien : []).map((x) => +String(x).replace(/\D/g, ""))));
+      const belegt = [...nrn].filter((n) => n >= 1 && n <= studien.length).sort((a, b) => a - b).map((n) => { const e = studien[n - 1];
+        return { nr: n, titel: e.titel, autoren: e.autoren || "", jahr: e.jahr || "", art: e.art || "", thema: e.thema || "", ...(e.doi ? { doi: String(e.doi) } : {}), ...(e.pmid ? { pmid: String(e.pmid) } : {}) }; });
+      return { urteil, gut, aendern, studien: belegt, von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, ...(rest != null ? { rest } : {}) };
     },
     async test(d, ende) {
       const anfrage = { system: "Antworte nur mit dem Wort ok.", max: 40, temperatur: 0, nachrichten: [{ rolle: "user", text: "Sag ok." }] };
