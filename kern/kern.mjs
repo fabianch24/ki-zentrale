@@ -7,6 +7,9 @@
 //   pruefung   Prüfer (Modell einer anderen Familie) kontrolliert die Antwort gegen die Stellen.
 //   korrektur  Fachmodell überarbeitet nach den Hinweisen des Prüfers.
 //   urteil     Rat: Mehrere Modelle haben geantwortet, der Vorsitz führt die Antworten zusammen.
+//   lernen     (ab 5.59) Fehler melden: Prüfer fand einen Fehler, jemand tippte „Fehler melden“ oder meldete eine Aufgabe. Wird ein
+//              GitHub-Issue (Label ki-lernen, ohne Namen und Konto). werkzeug/lernen/lernen.mjs prüft es an den Folien und macht daraus
+//              eine Erfahrung (material/ki-lernen.json). Passende Erfahrungen gehen bei jeder Frage mit (ERFAHRUNGEN), für alle Nutzer.
 // Dazu: status (darf diese Person? welche Modelle?), test (Verbindung zu jedem Modell), modelle (Listen der Anbieter), warte (Zeitmessung).
 // Nur Besitzer: bereich "allgemein" (persönlicher Assistent ohne Vorlesungsbezug, optional mit Websuche), merken (schlägt Knoten und
 // Kanten für das Gedächtnis-Netz vor; die App speichert es in Firestore), repo (lädt Dateien als Commit nach GitHub), auftrag (GitHub-Issue
@@ -81,7 +84,7 @@ const ROLLEN = {
 };
 const NICHT = /whisper|tts|speech|audio|guard|embed|rerank|moderation|image|vision|ocr|transcri|live|realtime|robotics|computer-use|imagen|veo|aqa|learnlm|compound|orpheus|search|research|pixtral|codestral/i;
 const JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten", "trainingsplan"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
+const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten", "trainingsplan", "lernen"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
 
 export class Fehler extends Error {
   constructor(status, code, mehr) { super(code); this.status = status; this.code = code; Object.assign(this, mehr || {}); }
@@ -89,7 +92,7 @@ export class Fehler extends Error {
 const MELDUNG = {
   anmeldung: "Bitte melde dich neu an.", gesperrt: "Der KI-Chat ist für dieses Konto nicht freigeschaltet.", eingabe: "Die Anfrage war unvollständig.",
   keinmodell: "Es ist kein KI-Modell eingerichtet.", limit: "Die kostenlosen Modelle sind gerade ausgelastet. Versuch es in einer Minute noch einmal.",
-  menge: "Für heute hast du viele Fragen gestellt. Später geht es weiter.",
+  menge: "Für heute hast du viele Fragen gestellt. Später geht es weiter.", "menge-lernen": "Für heute hast du schon viel gemeldet. Danke! Morgen geht es weiter.",
   github: "GitHub ist noch nicht eingerichtet oder antwortet nicht.", tests: "Die Tests dieser Änderung sind nicht grün. So wird sie nicht übernommen.", "github-zugang": "GitHub lehnt den Zugang ab. Ist der Schlüssel noch gültig?",
   "github-fehlt": "GitHub findet das Repository nicht. Der Schlüssel braucht Zugriff darauf (Repository access).",
   studien: "Die Studien des Kraftbuchs sind gerade nicht erreichbar. Versuch es gleich noch einmal.",
@@ -191,6 +194,24 @@ export function suche(index, { frage, begriffe, davor, fach, vorlesung, folie, t
   return aus;
 }
 // Prüfer-Hinweis höchstens max Zeichen, gekürzt am Satzende (sonst am Wortende mit „…“), nie mitten im Wort
+// Gemeinsam lernen (ab 5.59, Fabians Wunsch: „Die KI soll aus Fehlern lernen, durch alle Nutzer dazulernen“). Erfahrungen stammen aus
+// Fehlern, die Prüfer oder Nutzer gemeldet haben, und sind an den Folien geprüft (werkzeug/lernen/lernen.mjs). Passend ist eine Erfahrung,
+// wenn mindestens zwei ihrer Wörter in der Frage vorkommen (und das Fach stimmt, falls bekannt). Häufig gemeldete zählen etwas mehr.
+export function erfahrungenFuer(liste, text, { fach = null, anzahl = 3 } = {}) {
+  if (!Array.isArray(liste) || !liste.length) return [];
+  const q = new Set(woerter(text)), aus = [];
+  if (q.size < 2) return [];
+  for (const e of liste) {
+    if (!e || typeof e.regel !== "string" || (fach && fach.length && e.m && !fach.includes(e.m))) continue;
+    const thema = new Set(woerter(e.thema || "")), w = new Set([...thema, ...woerter(e.regel + " " + (e.falsch || ""))]);
+    let p = 0, n = 0;
+    for (const x of w) if (q.has(x)) { n++; p += thema.has(x) ? 2 : 1; }
+    if (n >= 2) aus.push({ e, p: p + Math.min(3, (e.n || 1) - 1) * 0.5 });
+  }
+  return aus.sort((a, b) => b.p - a.p).slice(0, anzahl).map((x) => x.e);
+}
+export const erfahrungenText = (liste) => (liste.length ? "\n\nERFAHRUNGEN aus früheren Fehlern (gemeldet und an den Folien geprüft). Mach diese Fehler nicht. Erwähne die Liste nicht:\n"
+  + liste.map((e) => "- " + e.regel + (e.falsch ? " Falsch wäre: " + e.falsch : "")).join("\n") : "");
 export const satzKurz = (x, max = 300) => {
   const s = String(x).trim(); if (s.length <= max) return s;
   const teil = s.slice(0, max), ende = Math.max(teil.lastIndexOf(". "), teil.lastIndexOf("! "), teil.lastIndexOf("? "));
@@ -367,6 +388,8 @@ const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")
 
 /* ---------- Die Zentrale ---------- */
 export function erstelle({ env, fetch: holen, material, projekt = null, plugins = [], jetzt = () => Date.now(), warte = (ms) => new Promise((r) => setTimeout(r, ms)), pruefeToken: tokenTest = null }) {
+  const ERF = Array.isArray(material.erfahrungen) ? material.erfahrungen : []; // ab 5.59, aus material/ki-lernen.json
+  const erfahrung = (text, fach) => erfahrungenText(erfahrungenFuer(ERF, text, { fach: fach && fach.length ? fach : null }));
   const index = baueIndex(material), projektIndex = projekt ? baueIndex(projekt) : null, projektName = env("FIREBASE_PROJEKT") || "prufungstrainer";
   // Netlify bricht einen Aufruf nach 30 Sekunden ab (gemessen am 15.11.2026). Ein Aufruf darf deshalb höchstens FRIST dauern,
   // ein einzelner Versuch bei einem Modell höchstens VERSUCH, damit bei einem Hänger noch ein zweites Modell drankommt.
@@ -449,6 +472,17 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     f.liste.push(jetzt()); gezaehlt.set(uid, f.liste); alleHeute.n++;
     if (gezaehlt.size > 5000) gezaehlt.delete(gezaehlt.keys().next().value);
     return restHeute(uid);
+  }
+
+  // Fehler melden (ab 5.59): höchstens 15 pro Person und Tag (Besitzer 60), 200 für alle zusammen (pro Instanz, also eine Bremse)
+  const gemeldet = new Map();
+  let meldungenHeute = { tag: "", n: 0 }, labelDa = false;
+  function zaehleMeldung(uid, wer) {
+    const t = jetzt(), tag = berlinTag(), liste = (gemeldet.get(uid) || []).filter((x) => t - x < 86400000);
+    if (meldungenHeute.tag !== tag) meldungenHeute = { tag, n: 0 };
+    if (liste.length >= (wer === "besitzer" ? 60 : 15) || meldungenHeute.n >= 200) throw new Fehler(429, "menge-lernen");
+    liste.push(t); gemeldet.set(uid, liste); meldungenHeute.n++;
+    if (gemeldet.size > 5000) gemeldet.delete(gemeldet.keys().next().value);
   }
 
   /* --- Studien des Kraftbuchs (ab 5.55) --- */
@@ -696,7 +730,8 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   const system = (aufgabe, ctx, name) => (ctx.bereich === "website" ? WERKSTATT + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig, Pfad: Zweck):\n" + dateikarte : "") + "\n\nHeute ist " + heute() + "."
     : ICH[ctx.wer] + REGELN + (ZUSATZ[aufgabe] || "") + (aufgabe === "lernplan" ? "\n\nHeute ist " + heute() + "." : "") + (vorname(name) ? "\n\nDie Person heißt " + vorname(name) + "." : ""));
   const block = (stellen, frage, lernstand, ctx, schwaechen) => auszuege(stellen, quelle(ctx).mat, ctx.bereich === "website") + (lernstand && ctx.bereich !== "website" ? "\n\nLERNSTAND aus der App:\n" + lernstand : "")
-    + (schwaechen ? "\n\nSCHWACHSTELLEN aus der App (zuletzt falsch oder geraten, dann fällig, dann neu; Kennung in eckigen Klammern):\n" + schwaechen : "") + "\n\nFRAGE: " + frage;
+    + (schwaechen ? "\n\nSCHWACHSTELLEN aus der App (zuletzt falsch oder geraten, dann fällig, dann neu; Kennung in eckigen Klammern):\n" + schwaechen : "")
+    + (ctx.bereich === "website" ? "" : erfahrung(frage, [...new Set(stellen.map((s) => s.m).filter((m) => m && m !== "drive"))])) + "\n\nFRAGE: " + frage;
   // Abfrage mit der App (ab 5.29): Die App schickt Fabians schwache Stellen mit, nur beim Abfragen gehen sie an das Modell
   const schwaechenFuer = (d, plan) => (plan.aufgabe === "abfragen" && typeof d.schwaechen === "string" ? kuerze(d.schwaechen, 3000) : "");
   const laenge = (plan, ctx) => (plan.aufgabe === "zusammenfassen" || ctx.bereich === "website" ? 1800 : 900);
@@ -929,7 +964,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       if (!frage || !antwort) throw new Fehler(400, "eingabe");
       const von = typeof d.von === "string" && Object.prototype.hasOwnProperty.call(MODELLE, d.von) ? MODELLE[d.von] : null, plan = planVomKunden(d.plan);
       const web = ctx.bereich === "website", davor = gespraech(d.verlauf).slice(-4).map((n) => (n.rolle === "user" ? "Fabian: " : "Assistent: ") + n.text.slice(0, 500)).join("\n"); // auch beim Lernen (ab 5.23): Folgefragen wie „und dort?“
-      const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig):\n" + dateikarte : "") : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
+      const r = await rolle(ROLLEN.pruefer, { system: web ? PRUEFER_WEBSITE + (dateikarte ? "\n\nDATEIEN des Projekts (vollständig):\n" + dateikarte : "") : PRUEFER, max: 600, temperatur: 0.1, denken: plan.schwer ? "mittel" : null, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, web) + (davor ? "\n\nGESPRÄCH davor:\n" + davor : "") + (web ? "" : erfahrung(frage + " " + antwort.slice(0, 1500), [...new Set(stellen.map((s) => s.m))])) + "\n\n" + (web ? "NACHRICHT von Fabian: " : "FRAGE: ") + frage + "\n\nANTWORT des anderen Modells:\n" + antwort }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d), nichtFamilie: von ? von.familie : null });
       const j = jsonAus(r.text), urteil = j && ["ok", "kleinigkeit", "fehler"].includes(j.urteil) ? j.urteil : "unklar";
       const hinweise = (j && Array.isArray(j.hinweise) ? j.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => satzKurz(x, 300));
@@ -962,12 +997,33 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const modul = typeof d.modul === "string" && material.module && Object.prototype.hasOwnProperty.call(material.module, d.modul) ? [d.modul] : null;
       const vl = Number.isInteger(d.vl) ? d.vl : null, folie = Number.isInteger(d.folie) ? d.folie : null;
       const stellen = stellenAus(d.stellen, ctx) || suche(index, { frage: frage + " " + muster, begriffe: [], fach: modul, vorlesung: vl, folie, anzahl: 5 });
-      const r = await rolle(ROLLEN.pruefer, { system: BEWERTEN, max: 700, temperatur: 0.1, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, false)
+      const r = await rolle(ROLLEN.pruefer, { system: BEWERTEN, max: 700, temperatur: 0.1, nachrichten: [{ rolle: "user", text: auszuege(stellen, quelle(ctx).mat, false) + erfahrung(frage + " " + muster, modul)
         + "\n\nFRAGE: " + frage + (muster ? "\n\nMUSTERLÖSUNG: " + muster : "") + "\n\nANTWORT (zu bewerten):\n" + antwort }] }, { ende, wer: ctx.wer, ohne: ohneListe(d) });
       const j = jsonAus(r.text) || {}, liste = (x) => (Array.isArray(x) ? x : []).filter((y) => typeof y === "string" && y.trim()).slice(0, 4).map((y) => satzKurz(y, 300));
       const urteil = ["voll", "teilweise", "falsch"].includes(j.urteil) ? j.urteil : "unklar";
       return { urteil, richtig: liste(j.richtig), fehlt: liste(j.fehlt), falsch: liste(j.falsch), tipp: typeof j.tipp === "string" ? satzKurz(j.tipp, 300) : "",
         von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, stellen: stellenZeigen(stellen, ctx), ...(rest != null ? { rest } : {}) };
+    },
+    // Fehler melden (ab 5.59). Nur Stoff (nicht Werkstatt, nicht Allgemein). Ins Issue kommen nur Frage, Antwort, Hinweise, Notiz und
+    // Fundstelle, nie Name, E-Mail oder Konto. Was daraus gelernt wird, entscheidet erst die Prüfung an den Folien (werkzeug/lernen).
+    async lernen(d, ende, ctx) {
+      if (ctx.bereich !== "lernen") throw new Fehler(400, "eingabe");
+      const art = d.art === "aufgabe" ? "aufgabe" : "antwort", von = d.quelle === "pruefer" ? "pruefer" : "nutzer";
+      const frage = kuerze(d.frage, 800), antwort = kuerze(d.antwort, 2500), notiz = kuerze(d.notiz, 400);
+      const hinweise = (Array.isArray(d.hinweise) ? d.hinweise : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 4).map((x) => satzKurz(x, 300));
+      const id = art === "aufgabe" && typeof d.id === "string" && /^[a-z0-9]{2,8}-v\d{1,2}-[a-z]{1,3}\d{1,3}$/.test(d.id) ? d.id : "";
+      const grund = art === "aufgabe" && ["falsch", "unklar", "stoff"].includes(d.grund) ? d.grund : "";
+      if (!frage || (art === "antwort" && !antwort) || (art === "aufgabe" && (!id || !grund)) || (von === "pruefer" && !hinweise.length)) throw new Fehler(400, "eingabe");
+      const modul = typeof d.modul === "string" && Object.prototype.hasOwnProperty.call(material.module || {}, d.modul) ? d.modul : "";
+      const vl = Number.isInteger(d.vl) && d.vl > 0 && d.vl < 60 ? d.vl : null, folie = Number.isInteger(d.folie) && d.folie > 0 && d.folie < 400 ? d.folie : null;
+      zaehleMeldung(ctx.uid, ctx.wer);
+      const daten = { art, quelle: von, ...(id ? { id, grund } : {}), ...(modul ? { modul } : {}), ...(vl ? { vl } : {}), ...(folie ? { folie } : {}),
+        frage, ...(antwort ? { antwort } : {}), ...(hinweise.length ? { hinweise } : {}), ...(notiz ? { notiz } : {}) };
+      if (!labelDa) { await github("/labels", { method: "POST", body: { name: "ki-lernen", color: "0e8a16", description: "Gemeldeter Fehler, die KI prüft ihn an den Folien und lernt daraus" }, ok: [422] }, ende); labelDa = true; }
+      const titel = "KI lernt: " + (art === "aufgabe" ? "Aufgabe " + id + " (" + grund + ")" : (von === "pruefer" ? "Prüfer: " : "Nutzer: ") + frage.replace(/\s+/g, " ").slice(0, 60));
+      const r = await github("/issues", { method: "POST", body: { title: titel, labels: ["ki-lernen"],
+        body: "Automatisch gemeldet aus der App. Wird beim nächsten Lauf von „Neue Vorlesungen“ an den Folien geprüft und dann geschlossen.\n\n```json\n" + JSON.stringify(daten, null, 1).replace(/`/g, "'") + "\n```" } }, ende);
+      return { gemeldet: true, nr: r.j && r.j.number };
     },
     async trainingsplan(d, ende, ctx) {
       if (!d.plan || typeof d.plan !== "object" || !Array.isArray(d.plan.tage) || !d.plan.tage.length) throw new Fehler(400, "eingabe");
