@@ -974,7 +974,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const rest = ctx.wer === "besitzer" ? null : zaehle(ctx.uid), studien = await studienLaden();
       const block = studien.map((e, i) => "[S" + (i + 1) + "] " + e.titel + " (" + [e.autoren, e.jahr, e.art].filter(Boolean).join(", ") + "). Kurz: " + e.kurz
         + (typeof e.ergebnis === "string" ? " Ergebnis: " + e.ergebnis.slice(0, 450) : "")).join("\n");
-      const r = await rolle(ROLLEN.schwer, { system: TRAININGSPLAN + (d.sprache === "en" ? "\nAntworte auf Englisch, die Regeln gelten sinngemäß." : ""), max: 1200, temperatur: 0.3, nachrichten: [{ rolle: "user", text: "STUDIEN:\n" + block + "\n\nPLAN:\n" + planText(d) }] },
+      const r = await rolle(ROLLEN.schwer, { system: d.sprache === "en" ? TRAININGSPLAN.replace("5. Deutsch, kurz, freundlich, du-Form, keine Abkürzungen außer kg.", "5. Antworte auf ENGLISCH (die Studien sind deutsch zusammengefasst, übersetze, was du verwendest), kurz, freundlich, keine Abkürzungen außer kg.") : TRAININGSPLAN, max: 1200, temperatur: 0.3, nachrichten: [{ rolle: "user", text: "STUDIEN:\n" + block + "\n\nPLAN:\n" + planText(d) }] },
         { ende, wer: ctx.wer, ohne: ohneListe(d) });
       const j = jsonAus(r.text), liste = (x, n) => (Array.isArray(x) ? x : []).filter((y) => typeof y === "string" && y.trim()).slice(0, n).map((y) => satzKurz(y, 400));
       const urteil = j && typeof j.urteil === "string" ? satzKurz(j.urteil, 700) : satzKurz(String(r.text || "").replace(/[{}"\[\]]/g, " "), 900);
