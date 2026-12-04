@@ -84,7 +84,7 @@ const ROLLEN = {
 };
 const NICHT = /whisper|tts|speech|audio|guard|embed|rerank|moderation|image|vision|ocr|transcri|live|realtime|robotics|computer-use|imagen|veo|aqa|learnlm|compound|orpheus|search|research|pixtral|codestral/i;
 const JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten", "trainingsplan", "lernen"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
+const OFFEN_SCHRITTE = new Set(["plan", "antwort", "pruefung", "korrektur", "bewerten", "trainingsplan", "studienfrage", "lernen"]); // mehr dürfen Angemeldete ohne vollen Zugang nicht
 
 export class Fehler extends Error {
   constructor(status, code, mehr) { super(code); this.status = status; this.code = code; Object.assign(this, mehr || {}); }
@@ -327,6 +327,15 @@ Regeln:
 4. Keine medizinischen Ratschläge. Bei Schmerzen: ärztlich abklären lassen.
 5. Deutsch, kurz, freundlich, du-Form, keine Abkürzungen außer kg.
 Gib NUR JSON zurück: {"urteil": "Gesamturteil in 2 bis 3 Sätzen", "gut": ["höchstens 3 Punkte"], "aendern": ["höchstens 4 konkrete Vorschläge"], "studien": ["S1"]}`;
+// Fragen an die Studien (ab 5.62, Kraftbuch, Fabians Wunsch „eine KI bei Studien, die man Sachen für sein Workout fragen kann, zum Beispiel was ist optimaler“).
+const STUDIENFRAGE = `Du beantwortest eine Frage zum Krafttraining. Grundlage sind nur die STUDIEN unten, jede mit Nummer [S1], [S2] und so weiter.
+Regeln:
+1. Antworte direkt auf die Frage, praktisch und konkret (Sätze, Wiederholungen, Pausen, Häufigkeit), soweit die Studien das hergeben.
+2. Jede Aussage aus einer Studie bekommt die Nummer [S…]. Was die Studien nicht abdecken, sagst du ausdrücklich („Dazu gibt es im Kraftbuch keine Studie.“) und erfindest nichts.
+3. Studien vorsichtig wiedergeben: Durchschnittswerte, nicht für jeden gleich. Keine Zahlen, die nicht in den Studien stehen.
+4. Keine medizinischen Ratschläge. Bei Schmerzen oder Verletzungen: ärztlich abklären lassen.
+5. Deutsch, du-Form, freundlich, höchstens 6 Sätze oder 5 kurze Punkte, keine Abkürzungen außer kg.
+Gib NUR JSON zurück: {"antwort": "die Antwort", "studien": ["S1"]}`;
 const VORSITZ = `\n\nDu leitest einen Rat aus mehreren KI-Modellen. Jedes hat die Frage mit denselben AUSZÜGEN beantwortet. Schreibe die beste gemeinsame Antwort: Übernimm, was die Auszüge belegen, und behalte die Nummern [n]. Wo sich die Modelle widersprechen, entscheide nach den Auszügen und durch eigenes Nachdenken (nachzählen, Definition anwenden); übernimm keinen Fehler, nur weil mehrere Modelle ihn machen. Nenne den Widerspruch am Ende in einem Satz („Uneinig waren sich die Modelle bei …“). Erwähne die Modelle sonst nicht.`;
 
 const ALLGEMEIN = `Du bist Fabians persönlicher KI-Assistent in seiner eigenen App „Klausurtrainer“. Du hilfst bei allem: Studium, Planung, Schreiben, Programmieren, Recherche, Alltag.
@@ -1039,6 +1048,23 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const belegt = [...nrn].filter((n) => n >= 1 && n <= studien.length).sort((a, b) => a - b).map((n) => { const e = studien[n - 1];
         return { nr: n, titel: e.titel, autoren: e.autoren || "", jahr: e.jahr || "", art: e.art || "", thema: e.thema || "", ...(e.doi ? { doi: String(e.doi) } : {}), ...(e.pmid ? { pmid: String(e.pmid) } : {}) }; });
       return { urteil, gut, aendern, studien: belegt, von: zeige(r.id, r.modell), ms: r.ms, versucht: r.versucht, ...(rest != null ? { rest } : {}) };
+    },
+    async studienfrage(d, ende, ctx) {
+      const frage = typeof d.frage === "string" ? d.frage.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+      if (frage.length < 3) throw new Fehler(400, "eingabe");
+      const rest = ctx.wer === "besitzer" ? null : zaehle(ctx.uid), studien = await studienLaden();
+      const block = studien.map((e, i) => "[S" + (i + 1) + "] " + e.titel + " (" + [e.autoren, e.jahr, e.art].filter(Boolean).join(", ") + "). Kurz: " + e.kurz
+        + (typeof e.ergebnis === "string" ? " Ergebnis: " + e.ergebnis.slice(0, 450) : "") + (typeof e.praxis === "string" ? " Praxis: " + e.praxis.slice(0, 250) : "")).join("\n");
+      const vorher = (Array.isArray(d.verlauf) ? d.verlauf : []).filter((x) => x && typeof x.frage === "string" && typeof x.antwort === "string").slice(-3)
+        .map((x) => "Frühere Frage: " + x.frage.slice(0, 300) + "\nFrühere Antwort: " + x.antwort.slice(0, 600)).join("\n");
+      const system = d.sprache === "en" ? STUDIENFRAGE.replace("5. Deutsch, du-Form,", "5. Antworte auf ENGLISCH (die Studien sind deutsch zusammengefasst, übersetze, was du verwendest),") : STUDIENFRAGE;
+      const r = await rolle(ROLLEN.schwer, { system, max: 900, temperatur: 0.3, nachrichten: [{ rolle: "user", text: "STUDIEN:\n" + block + (vorher ? "\n\nGESPRÄCH BISHER:\n" + vorher : "") + "\n\nFRAGE:\n" + frage }] },
+        { ende, wer: ctx.wer, ohne: ohneListe(d) });
+      const j = jsonAus(r.text), antwort = j && typeof j.antwort === "string" ? satzKurz(j.antwort, 1500) : satzKurz(String(r.text || "").replace(/[{}"\[\]]/g, " "), 1500);
+      const nrn = new Set([...antwort.matchAll(/\bS(\d{1,2})\b/g)].map((m) => +m[1]).concat((j && Array.isArray(j.studien) ? j.studien : []).map((x) => +String(x).replace(/\D/g, ""))));
+      const belegt = [...nrn].filter((n) => n >= 1 && n <= studien.length).sort((a, b) => a - b).map((n) => { const e = studien[n - 1];
+        return { nr: n, titel: e.titel, autoren: e.autoren || "", jahr: e.jahr || "", art: e.art || "", thema: e.thema || "", ...(e.doi ? { doi: String(e.doi) } : {}), ...(e.pmid ? { pmid: String(e.pmid) } : {}) }; });
+      return { antwort, studien: belegt, von: zeige(r.id, r.modell), ms: r.ms, ...(rest != null ? { rest } : {}) };
     },
     async test(d, ende) {
       const anfrage = { system: "Antworte nur mit dem Wort ok.", max: 40, temperatur: 0, nachrichten: [{ rolle: "user", text: "Sag ok." }] };
