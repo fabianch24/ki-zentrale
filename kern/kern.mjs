@@ -12,9 +12,9 @@
 //              eine Erfahrung (material/ki-lernen.json). Passende Erfahrungen gehen bei jeder Frage mit (ERFAHRUNGEN), für alle Nutzer.
 // Dazu: status (darf diese Person? welche Modelle?), test (Verbindung zu jedem Modell), modelle (Listen der Anbieter), warte (Zeitmessung).
 // Nur Besitzer: bereich "allgemein" (persönlicher Assistent ohne Vorlesungsbezug, optional mit Websuche), merken (schlägt Knoten und
-// Kanten für das Gedächtnis-Netz vor; die App speichert es in Firestore), repo (lädt Dateien als Commit nach GitHub), auftrag (GitHub-Issue
-// für den Programmier-Agenten), aenderungen / uebernehmen / verwerfen / kommentar (Pull Requests des Agenten steuern).
-// Erweiterungen (plugins/): Werkzeuge, die Modelle mit Function Calling aufrufen (Rechner, Uhr, Unterlagen, Webseite, Code lesen).
+// Kanten für das Gedächtnis-Netz vor; die App speichert es in Firestore), repo (lädt Dateien als Commit nach GitHub). Aufträge an einen
+// Programmier-Agenten und „Code lesen“ gibt es seit 5.69 nicht mehr (Fabian wollte nicht, dass die KI Code liest und Aufträge an GitHub sendet).
+// Erweiterungen (plugins/): Werkzeuge, die Modelle mit Function Calling aufrufen (Rechner, Uhr, Unterlagen, Webseite).
 // Neue Erweiterungen kann der Programmier-Agent selbst anlegen (siehe plugins/index.mjs). So entwickelt sich die KI weiter.
 //
 // Zugang (Stufen, so meldet sie auch „status“):
@@ -872,52 +872,6 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       const commit = await github("/git/commits", { method: "POST", body: { message: nachricht, tree: baum.j.sha, parents: [basis] } }, ende);
       await github("/git/refs/heads/main", { method: "PATCH", body: { sha: commit.j.sha } }, ende);
       return { commit: commit.j.sha, dateien: eintraege.length - loeschen.length, geloescht: loeschen.length, url: commit.j.html_url || null };
-    },
-    // Auftrag aus der Werkstatt als GitHub-Issue (Eingang für den Programmier-Agenten, Workflow ki-agent.yml)
-    async auftrag(d, ende) {
-      const titel = kuerze(d.titel, 120), text = kuerze(d.text, 20000);
-      if (!titel || !text) throw new Fehler(400, "eingabe");
-      await github("/labels", { method: "POST", body: { name: "ki-auftrag", color: "2f55d4", description: "Auftrag für den Programmier-Agenten" }, ok: [422] }, ende);
-      const r = await github("/issues", { method: "POST", body: { title: titel, body: text + "\n\n_Aus der Werkstatt der KI-Zentrale._", labels: ["ki-auftrag"] } }, ende);
-      return { nummer: r.j.number, url: r.j.html_url };
-    },
-    // Offene Änderungen des Agenten (Pull Requests aus Zweigen ki/…) und Aufträge, an denen er noch arbeitet
-    async aenderungen(d, ende) {
-      const [pr, is] = await Promise.all([github("/pulls?state=open&per_page=20", {}, ende), github("/issues?state=open&labels=ki-auftrag&per_page=20", {}, ende)]);
-      const prs = (Array.isArray(pr.j) ? pr.j : []).filter((p) => p.head && /^ki\//.test(p.head.ref)).slice(0, 10).map((p) => {
-        const labels = (p.labels || []).map((l) => l.name), auftrag = Number((/^ki\/auftrag-(\d+)/.exec(p.head.ref) || [])[1]) || null;
-        return { nr: p.number, titel: p.title, url: p.html_url, zweig: p.head.ref, auftrag, entwurf: !!p.draft, t: p.created_at,
-          pruefung: labels.includes("tests-gruen") ? "gruen" : labels.includes("tests-rot") ? "rot" : "offen", vorschau: auftrag ? "https://ki-" + auftrag + "--prufungstrainer.netlify.app" : null };
-      });
-      const mitPr = new Set(prs.map((p) => p.auftrag));
-      const auftraege = (Array.isArray(is.j) ? is.j : []).filter((x) => !x.pull_request && !mitPr.has(x.number)).slice(0, 10).map((x) => ({ nr: x.number, titel: x.title, url: x.html_url, t: x.created_at }));
-      return { aenderungen: prs, auftraege };
-    },
-    // Übernehmen: nur Zweige des Agenten und nur mit grünen Tests. Danach baut und veröffentlicht GitHub Actions die Website.
-    async uebernehmen(d, ende) {
-      const nr = Number(d.nr); if (!Number.isInteger(nr) || nr < 1) throw new Fehler(400, "eingabe");
-      const p = (await github("/pulls/" + nr, {}, ende)).j;
-      if (!p || !p.head || !/^ki\//.test(p.head.ref) || p.state !== "open") throw new Fehler(403, "gesperrt");
-      if (!(p.labels || []).some((l) => l.name === "tests-gruen")) throw new Fehler(409, "tests");
-      const m = await github("/pulls/" + nr + "/merge", { method: "PUT", body: { merge_method: "squash", commit_title: String(p.title).slice(0, 200) + " (#" + nr + ")" } }, ende);
-      await github("/git/refs/heads/" + p.head.ref.split("/").map(encodeURIComponent).join("/"), { method: "DELETE", ok: [404, 422] }, ende);
-      const auftrag = Number((/^ki\/auftrag-(\d+)/.exec(p.head.ref) || [])[1]);
-      if (auftrag) await github("/issues/" + auftrag, { method: "PATCH", body: { state: "closed" }, ok: [404, 410] }, ende);
-      return { uebernommen: true, sha: m.j && m.j.sha };
-    },
-    async verwerfen(d, ende) {
-      const nr = Number(d.nr); if (!Number.isInteger(nr) || nr < 1) throw new Fehler(400, "eingabe");
-      const p = (await github("/pulls/" + nr, {}, ende)).j;
-      if (!p || !p.head || !/^ki\//.test(p.head.ref)) throw new Fehler(403, "gesperrt");
-      await github("/pulls/" + nr, { method: "PATCH", body: { state: "closed" } }, ende);
-      await github("/git/refs/heads/" + p.head.ref.split("/").map(encodeURIComponent).join("/"), { method: "DELETE", ok: [404, 422] }, ende);
-      return { verworfen: true };
-    },
-    // Nachbessern: Kommentar „/ki …“ am Auftrag startet den Agenten erneut auf demselben Zweig
-    async kommentar(d, ende) {
-      const nr = Number(d.nr), text = kuerze(d.text, 4000); if (!Number.isInteger(nr) || nr < 1 || !text) throw new Fehler(400, "eingabe");
-      const r = await github("/issues/" + nr + "/comments", { method: "POST", body: { body: "/ki " + text } }, ende);
-      return { url: r.j && r.j.html_url };
     },
     async plan(d, ende, ctx) {
       const frage = kuerze(d.frage, ctx.max); if (!frage) throw new Fehler(400, "eingabe");

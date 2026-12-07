@@ -7,6 +7,5 @@ import rechner from "./rechner.mjs";
 import uhrzeit from "./uhrzeit.mjs";
 import unterlagen from "./unterlagen.mjs";
 import webseite from "./webseite.mjs";
-import code from "./code.mjs";
 
-export default [rechner, uhrzeit, unterlagen, webseite, code];
+export default [rechner, uhrzeit, unterlagen, webseite];
