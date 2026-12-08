@@ -123,10 +123,25 @@ WERKZEUGE.push(
   { name: "unterlagen_lesen", title: "Drive-Datei ganz lesen",
     description: "Liest eine Datei aus Fabians Drive-Wissen (Text aller Dateien aus Drive › Studium: Aufgabenblätter, Abgabe-Hinweise, Literatur, eigene Abgaben) ganz oder nur bestimmte Seiten. kennung steht bei Treffern von unterlagen_suchen und kontext, sonst name (Teil des Dateinamens, z. B. „Aufgabe 4“ oder „APA“). Passen mehrere Dateien, kommt eine Liste. Spart das Öffnen der PDFs auf dem PC.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, name: { type: "string" }, seiten: { type: "string", description: "Optional: z. B. 3 oder 2-5" } } } });
+// Ab 08.12.2026 (Fabian: „können wir es nicht so ändern, dass es in Zukunft geht“): Dateien in Dokumente\Claude lesen und ändern, auch wenn der PC aus ist.
+// Weg: Google-Skript „Studium-Abruf“ (werkzeug/abruf/Code.gs, claude_) mit Fabians Firebase-Ausweis; Drive für Desktop bringt die Änderung auf den PC.
+WERKZEUGE.push(
+  { name: "ablage_liste", title: "Dokumente\\Claude: Ordner ansehen",
+    description: "Zeigt Ordner und Dateien in Fabians Ordner Dokumente\\Claude (Drive › Mein Computer › Claude), auch wenn der PC aus ist. pfad leer = oberste Ebene, sonst z. B. „Gedächtnis/Projektgedächtnis“.",
+    inputSchema: { type: "object", properties: { pfad: { type: "string", description: "Ordner unter Dokumente\\Claude, mit / oder \\" } } } },
+  { name: "ablage_lesen", title: "Dokumente\\Claude: Datei lesen",
+    description: "Liest eine Datei aus Dokumente\\Claude, z. B. „Leitfaden.md“, „Regeln für Claude.md“ oder „Guide.docx“. Textdateien kommen als Text (lange in Teilen über von/bis, Zeilen ab 1), Word-Dateien als nummerierte Absätze für ablage_aendern. Gibt den Stand (Zeit der letzten Änderung) mit, den ablage_aendern als stand nimmt.",
+    inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 } }, required: ["pfad"] } },
+  { name: "ablage_aendern", title: "Dokumente\\Claude: Datei ändern",
+    description: "Ändert eine Datei in Dokumente\\Claude, auch wenn der PC aus ist; Drive für Desktop bringt die Änderung auf den PC, sobald er online ist, und Drive hebt die alte Fassung auf. Textdateien: ersetzen (jedes alt genau einmal, sonst wird nichts geändert) oder inhalt (ganze Datei; mit neu: true auch eine neue Datei in einem vorhandenen Ordner). Word (.docx): absaetze mit Schritten {op: \"text\", nr, text}, {op: \"weg\", nr}, {op: \"verschieben\", nr, nach} (nach 0 = Anfang), {op: \"neu\", nach, text, wie} (Format wie Absatz wie, sonst wie nach); Nummern wie bei ablage_lesen, jeweils nach den vorigen Schritten gezählt. stand aus ablage_lesen mitgeben: Hat sich die Datei seitdem geändert, wird nichts geschrieben.",
+    inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
+      ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } },
+      absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } });
+const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2hhEBnpM047w_ORZHtj9-3R-qmagGQlj9CbOYD6IGIU1biz3Vfeib/exec"; // wie src/app/87-tag.js
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -508,8 +523,44 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "unterlagen_lesen") return unterlagenLesen(arg, jetzt() + 24000);
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
     if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
+    if (name.startsWith("ablage_")) return ablageWerkzeug(name, arg, a);
     if (name === "lagebericht") return lagebericht(a, ende);
     throw new Error("Unbekanntes Werkzeug " + name);
+  }
+
+  /* --- Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis (dieselbe Prüfung wie „Mein Tag“) --- */
+  async function ablage(a, daten) {
+    const tok = await firebaseIdToken(a && a.rt);
+    const r = await holen(env("STUDIUM_URL") || STUDIUM_SKRIPT, { method: "POST", body: JSON.stringify({ ...daten, token: tok }), redirect: "follow", signal: AbortSignal.timeout(22000) });
+    const j = await r.json().catch(() => null);
+    if (!j) throw new Error("Das Google-Skript hat nicht geantwortet (" + r.status + ").");
+    if (!j.ok) throw new Error("Google-Skript: " + (j.fehler || "Fehler") + (j.grund ? " (" + j.grund + ")" : "") + (j.geaendert ? ". Die Datei wurde inzwischen geändert (stand " + j.geaendert + "), bitte neu lesen." : ""));
+    return j;
+  }
+  async function ablageWerkzeug(name, arg, a) {
+    const pfad = typeof arg.pfad === "string" ? arg.pfad.trim().slice(0, 300) : "", ort = (p) => "Dokumente\\Claude" + (p ? "\\" + String(p).replace(/\//g, "\\") : "");
+    if (name === "ablage_liste") {
+      const j = await ablage(a, { was: "claude-liste", pfad }), e = j.eintraege || [];
+      return ort(j.pfad) + " (" + e.length + " Einträge)\n" + e.map((x) => (x.ordner ? "[Ordner] " + x.name : "- " + x.name + " · " + Math.max(1, Math.round((x.groesse || 0) / 1024)) + " KB") + " · " + zeit(x.geaendert)).join("\n");
+    }
+    if (!pfad) throw new Error("pfad fehlt");
+    if (name === "ablage_lesen") {
+      const j = await ablage(a, { was: "claude-lesen", pfad }), kopf = ort(pfad) + " · stand " + j.geaendert;
+      if (Array.isArray(j.absaetze)) return kopf + " · Word, " + j.absaetze.length + " Absätze (Nummern für ablage_aendern)\n" + j.absaetze.map((t, i) => String(i + 1).padStart(3) + "│" + String(t).replace(/\n/g, "↵")).join("\n");
+      if (typeof j.text === "string") {
+        const z = j.text.split("\n"), von = Math.max(1, Number(arg.von) || 1), bis = Math.min(z.length, Number(arg.bis) || z.length), teil = z.slice(von - 1, bis).join("\n");
+        return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 60000 ? teil.slice(0, 60000) + "\n[gekürzt, weiter mit von/bis]" : teil);
+      }
+      return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
+    }
+    const d = { was: "claude-schreiben", pfad };
+    if (typeof arg.inhalt === "string") d.text = arg.inhalt; else if (Array.isArray(arg.ersetzen) && arg.ersetzen.length) d.ersetzen = arg.ersetzen; else if (Array.isArray(arg.absaetze) && arg.absaetze.length) d.absaetze = arg.absaetze;
+    else throw new Error("inhalt, ersetzen oder absaetze fehlt");
+    if (siehtGeheimAus(JSON.stringify(d))) throw new Error("Das sieht nach einem geheimen Schlüssel aus und wird nicht gespeichert.");
+    if (arg.stand) d.stand = String(arg.stand);
+    if (arg.neu === true) d.neu = true;
+    const j = await ablage(a, d);
+    return (j.neu ? "Angelegt: " : "Gespeichert: ") + ort(pfad) + " · stand " + j.geaendert + ". Drive für Desktop bringt es auf den PC, sobald er online ist; die alte Fassung bleibt im Versionsverlauf von Drive.";
   }
 
   /* --- Lagebericht (ab 5.50): Abläufe, Fehler, neue Vorlesungen, Texterkennung, Meldungen in einem Aufruf --- */

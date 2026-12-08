@@ -16,7 +16,7 @@ const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n
   "wissen/stand.json": JSON.stringify({ dateien: { x1: { name: "Spinner (2007).pdf", datei: "spinner.txt", ocr: true }, x2: { name: "Bild.docx", datei: "" }, x3: { name: "Folien.pdf", datei: "f.txt" } } }) };
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
-let firestore = null, modellAufrufe = 0;
+let firestore = null, modellAufrufe = 0, ablageRuf = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
@@ -53,6 +53,13 @@ const holen = async (url, opt = {}) => {
     if (p === "/git/commits" && opt.method === "POST") { GIT.commit = JSON.parse(opt.body); return antwortJson({ sha: "neu1234567" }, 201); }
     if (p === "/git/refs/heads/main" && opt.method === "PATCH") { if (GIT.konflikt) { GIT.konflikt = false; GIT.kopf = "kopf2"; return antwortJson({ message: "Update is not a fast forward" }, 422); } GIT.ref = JSON.parse(opt.body); return antwortJson({ object: { sha: GIT.ref.sha } }); }
     return antwortJson({ message: "Not Found" }, 404);
+  }
+  if (url.startsWith("https://script.google.com/macros/s/")) { // Claude-Ablage über das Google-Skript (ab 08.12.2026)
+    const d = JSON.parse(opt.body); ablageRuf = d;
+    if (d.token !== "fb-id") return antwortJson({ ok: false, fehler: "anmeldung" });
+    if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
+    if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
+    if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
   return antwortJson({}, 404);
 };
@@ -104,7 +111,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 20 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 23 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -188,6 +195,18 @@ ok(rf.isError && /kommt nicht vor/.test(rf.content[0].text) && GIT.blobs.length 
 const rg = await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: "src/x.js", inhalt: "const k = 'AIza" + "x".repeat(35) + "';" }] });
 ok(rg.isError && /geheimen Schlüssel/.test(rg.content[0].text), "repo_aendern: Schlüssel werden abgewiesen");
 ok((await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: ".git/config", inhalt: "x" }] })).isError, "repo_aendern: nichts unter .git");
+// Claude-Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis
+const al = await ruf("ablage_liste", {});
+ok(!al.isError && /Leitfaden\.md/.test(al.content[0].text) && /\[Ordner\] Gedächtnis/.test(al.content[0].text) && ablageRuf.token === "fb-id" && ablageRuf.was === "claude-liste", "ablage_liste: über das Google-Skript mit Fabians Ausweis");
+const ae = await ruf("ablage_lesen", { pfad: "Leitfaden.md", von: 2, bis: 2 });
+ok(!ae.isError && /Zeile 2/.test(ae.content[0].text) && !/Zeile 3/.test(ae.content[0].text) && /stand 2026-12-08T08:00:00Z/.test(ae.content[0].text), "ablage_lesen: Text mit Stand, Zeilen von/bis");
+const aw = await ruf("ablage_lesen", { pfad: "Guide.docx" });
+ok(!aw.isError && /  2│Machen/.test(aw.content[0].text), "ablage_lesen: Word-Absätze mit Nummer");
+const as = await ruf("ablage_aendern", { pfad: "Leitfaden.md", ersetzen: [{ alt: "Zeile 2", neu: "Zeile zwei" }], stand: "2026-12-08T08:00:00Z" });
+ok(!as.isError && /Gespeichert/.test(as.content[0].text) && ablageRuf.was === "claude-schreiben" && ablageRuf.ersetzen[0].neu === "Zeile zwei" && ablageRuf.stand, "ablage_aendern: Ersetzungen an das Google-Skript");
+const ak = await ruf("ablage_aendern", { pfad: "Leitfaden.md", inhalt: "x", stand: "alt" });
+ok(ak.isError && /inzwischen geändert/.test(ak.content[0].text), "ablage_aendern: geänderte Datei wird nicht überschrieben");
+ok((await ruf("ablage_aendern", { pfad: "x.md", inhalt: "k=AIza" + "x".repeat(35) })).isError && (await ruf("ablage_aendern", { pfad: "x.md" })).isError, "ablage_aendern: keine Schlüssel, ohne Inhalt nichts");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");
