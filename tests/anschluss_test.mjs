@@ -16,6 +16,7 @@ const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n
   "wissen/stand.json": JSON.stringify({ dateien: { x1: { name: "Spinner (2007).pdf", datei: "spinner.txt", ocr: true }, x2: { name: "Bild.docx", datei: "" }, x3: { name: "Folien.pdf", datei: "f.txt" } } }) };
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
+const protokollZeilen = [];
 let firestore = null, modellAufrufe = 0, ablageRuf = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
@@ -25,6 +26,7 @@ const holen = async (url, opt = {}) => {
   if (url.includes("securetoken.googleapis.com")) return /refresh_token=rt-fabian/.test(opt.body) ? antwortJson({ id_token: "fb-id" }) : antwortJson({ error: "x" }, 400);
   if (url.includes("firestore.googleapis.com")) {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
+    if (opt.method === "PATCH" && url.includes("/daten/protokoll")) { protokollZeilen.push({ url, ...JSON.parse(opt.body) }); return antwortJson({}); } // Ereignisprotokoll (nicht das Gedächtnis)
     if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
     return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
   }
@@ -235,6 +237,7 @@ ok(abgelaufen.status === 401, "Abgelaufener Ausweis: 401");
 ENV.KI_NUTZER = "jemand@anders.de";
 ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 401, "Fabian aus KI_NUTZER entfernt: Ausweis gilt nicht mehr");
 ENV.KI_NUTZER = "fabian@test.de";
+ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);

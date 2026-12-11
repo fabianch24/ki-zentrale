@@ -53,7 +53,7 @@ const WERKZEUGE = [
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
     description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten, auch die Ordnerstruktur von Studium). Mit Suchbegriff: passende Knoten, ihre Nachbarn nach Stärke der Verbindung und gut eingeübte Wege einen Schritt weiter. Ohne: die wichtigsten Knoten. Bei Abgaben zuerst nach dem Fach suchen.",
-    inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 } } } },
+    inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 }, voll: { type: "boolean", description: "alle Fakten auch der Nachbarn; sonst nur Treffer ausführlich (spart Tokens)" } } } },
   { name: "meldungen_lesen", title: "Gemeldete Aufgaben lesen",
     description: "Aufgaben, die Fabian in der App als falsch oder unklar gemeldet hat (Kennung, Grund, Datum, Anfang der Aufgabe). Sie kommen in der App nicht mehr dran, bis sie korrigiert sind. Korrigieren: Aufgabe in src/inhalt/<fach>/vNN.json bzw. vNN.py ändern oder in src/daten.py unter OHNE aufnehmen. Danach nimmt Fabian die Meldung im Profil zurück.",
     inputSchema: { type: "object", properties: {} } },
@@ -350,10 +350,20 @@ authM.onAuthStateChanged(auth, zeige);
   }
   const findeIn = (N, name) => { const id = slug(name); if (!id) return null; if (N.knoten[id]) return id; for (const [k, x] of Object.entries(N.knoten)) if ((x.a || []).some((y) => slug(y) === id)) return k; return null; };
   // Wie gdMerge in der App (src/app/86-gedaechtnis.js): gleiche Namen und Aliase = ein Knoten, Fakten und Kanten ergänzen.
+  // Doppelte vermeiden (Konzept, nach Mnemograph): ein neuer Knoten, dessen Name einem vorhandenen fast gleicht (Wortteil oder ≥ 85 % gleich), wird gemeldet.
+  const abstand = (x, y) => { const d = Array.from({ length: y.length + 1 }, (_, j) => j); for (let i = 1; i <= x.length; i++) { let v = d[0]; d[0] = i; for (let j = 1; j <= y.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, v + (x[i - 1] === y[j - 1] ? 0 : 1)); v = t; } } return d[y.length]; };
+  function aehnlich(N, id) {
+    const a = id, aus = [];
+    if (a.length < 7) return aus;
+    for (const [b, x] of Object.entries(N.knoten)) { if (b === id || b.length < 7) continue;
+      const nah = 1 - abstand(a, b) / Math.max(a.length, b.length);
+      if (nah >= 0.85 || ((a.includes(b) || b.includes(a)) && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.7)) aus.push(N.knoten[id].n + " ≈ " + x.n); }
+    return aus.slice(0, 3);
+  }
   function merge(N, v) {
     const t = jetzt(), finde = (name) => findeIn(N, name);
-    const sicher = (name, typ) => { let id = finde(name); if (!id) { id = slug(name); if (!id) return null; N.knoten[id] = { n: String(name).slice(0, 60), typ: typ || "ding", a: [], f: [], z: 0, t }; } return id; };
-    let k = 0, e = 0;
+    const sicher = (name, typ) => { let id = finde(name); if (!id) { id = slug(name); if (!id) return null; N.knoten[id] = { n: String(name).slice(0, 60), typ: typ || "ding", a: [], f: [], z: 0, t, ...(v.wer ? { w: v.wer } : {}) }; ahnlich.push(...aehnlich(N, id)); } return id; };
+    let k = 0, e = 0; const ahnlich = [];
     for (const x of v.knoten) {
       const id = sicher(x.n, x.typ); if (!id) continue; const y = N.knoten[id]; k++;
       if (y.typ === "ding" && x.typ) y.typ = x.typ;
@@ -364,7 +374,7 @@ authM.onAuthStateChanged(auth, zeige);
       const von = sicher(x.von), zu = sicher(x.zu); if (!von || !zu || von === zu) continue; e++;
       const alt = N.kanten.find((y) => y.von === von && y.zu === zu && y.rel === x.rel);
       if (alt) { alt.t = t; alt.z = (alt.z || 1) + 1; if ((GD_RANG[x.k] || 0) > (GD_RANG[alt.k] || 0)) alt.k = x.k; }
-      else N.kanten.push({ von, zu, rel: x.rel, k: x.k, t, z: 1 });
+      else N.kanten.push({ von, zu, rel: x.rel, k: x.k, t, z: 1, ...(v.wer ? { w: v.wer } : {}) });
     }
     const ids = Object.keys(N.knoten);
     if (ids.length > GD_MAX.knoten) {
@@ -375,7 +385,7 @@ authM.onAuthStateChanged(auth, zeige);
     }
     if (N.kanten.length > GD_MAX.kanten) N.kanten = N.kanten.sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, GD_MAX.kanten);
     N.t = t;
-    return { k, e };
+    return { k, e, ahnlich };
   }
   // Weg entlanggehen (ab 5.23): jede benutzte Verbindung wird um 1 stärker, fehlende zwischen bekannten Knoten werden angelegt
   function weg(N, pfad, rel) {
@@ -448,7 +458,7 @@ authM.onAuthStateChanged(auth, zeige);
       + "\n\nOhne Verbindung: " + (lose.map(name).join(", ") || "keine") + "\nInseln ohne Weg zu Fabian: " + (inseln.map((t) => t.map(name).join(", ")).join(" | ") || "keine")
       + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten)";
   }
-  function netzText(N, frage, anzahl) {
+  function netzText(N, frage, anzahl, voll) {
     const ids = Object.keys(N.knoten), grad = {}, staerke = (x) => x.z || 1;
     for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
     const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
@@ -461,7 +471,11 @@ authM.onAuthStateChanged(auth, zeige);
       const erste = new Set(nachbarn);
       for (const x of N.kanten.filter((y) => staerke(y) >= 2).sort((a, b) => staerke(b) - staerke(a))) { if (erste.has(x.von)) nachbarn.add(x.zu); if (erste.has(x.zu)) nachbarn.add(x.von); }
     }
-    const zeilen = [...nachbarn].slice(0, anzahl * 2).map((id) => { const x = N.knoten[id]; return x ? "- " + x.n + " (" + x.typ + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (x.f && x.f.length ? ": " + x.f.join(" · ") : "") : ""; }).filter(Boolean);
+    // Warnungen zuerst („Achtung:“, „Falle:“); Treffer mit allen Fakten, Nachbarn nur mit den ersten (Abruf in Stufen, spart Tokens); voll = alles
+    const warn = (x) => (x.f || []).some((f) => /^(achtung|falle)\b/i.test(f)), sortF = (x) => [...(x.f || [])].sort((p, q) => /^(achtung|falle)\b/i.test(q) - /^(achtung|falle)\b/i.test(p));
+    const reihe = [...nachbarn].filter((id) => N.knoten[id]).sort((p, q) => warn(N.knoten[q]) - warn(N.knoten[p]));
+    const zeilen = reihe.slice(0, anzahl * 2).map((id) => { const x = N.knoten[id], treffer = voll || !woerter.length || auswahl.includes(id), f = sortF(x).map((t) => (treffer ? t : t.slice(0, 70))).slice(0, treffer ? 12 : 1);
+      return "- " + x.n + " (" + x.typ + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
     const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
     return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
   }
@@ -497,7 +511,7 @@ authM.onAuthStateChanged(auth, zeige);
       const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), mitDrive: true }); // Claude-Anschluss: nur Fabian, mit Drive-Wissen
       return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + kennungText(s) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
     }
-    if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40)); }
+    if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40), !!arg.voll); }
     if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
       const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "meldungen"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
       if (r.status === 404) return "Keine Meldungen.";
@@ -540,10 +554,11 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "gedaechtnis_merken") {
       const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
-      const { tok, netz } = await netzLesen(a), z = merge(netz, v);
+      const { tok, netz } = await netzLesen(a), z = merge(netz, { ...v, wer: a.wer || "ki" });
       await netzSchreiben(a, tok, netz);
       const lose = netzLose(netz).lose.filter((id) => v.knoten.some((x) => findeIn(netz, x.n) === id)).map((id) => netz.knoten[id].n);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten."
+        + (z.ahnlich.length ? " Möglicherweise doppelt: " + z.ahnlich.join("; ") + " (mit gedaechtnis_pflegen umbenennen/zusammenführen, falls gleich)." : "")
         + (lose.length ? " Ohne Verbindung: " + lose.join(", ") + ". Bitte mit einer Kante an Fach, Vorlesung oder Fabian anbinden." : "");
     }
     if (name === "gedaechtnis_pflegen") {
@@ -822,6 +837,20 @@ authM.onAuthStateChanged(auth, zeige);
   }
 
   /* --- MCP (JSON-RPC 2.0) --- */
+  // Ereignisprotokoll (ab 11.12.2026, Fabian: „ich will alles verfolgen können“): jeder Werkzeug-Aufruf schreibt eine Zeile nach
+  // nutzer/<uid>/daten/protokoll, Feld e.<kennung> {t, wer, w (Werkzeug), p (Projekt), ms, ok, n (Antwortgröße), q (kurze Anfrage)}. Nur Metadaten,
+  // keine Antworten. Die Konsole liest live und räumt auf über 300 Zeilen auf. Fehler hier stören nie den Aufruf.
+  const PROJEKT_VON = (name, arg) => (arg && ["klausurtrainer", "kraftbuch", "ki-zentrale"].includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
+  async function protokoll(a, name, arg, ms, ok, n) {
+    if (!a || !a.rt) return;
+    try {
+      const id = jetzt().toString(36) + Math.random().toString(36).slice(2, 5), q = text(arg && (arg.suche || arg.frage || arg.pfad || arg.name || arg.ziel || arg.x || ""), 80);
+      const w = { t: jetzt(), wer: a.wer || "?", w: name, ms, ok, n, ...(PROJEKT_VON(name, arg) ? { p: PROJEKT_VON(name, arg) } : {}), ...(q ? { q } : {}) };
+      const tok = await firebaseIdToken(a.rt);
+      await holen(netzUrl(a.uid, "protokoll") + "?updateMask.fieldPaths=e." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+        body: JSON.stringify({ fields: { e: { mapValue: { fields: { [id]: zuFirestore(w) } } } } }), signal: AbortSignal.timeout(3000) });
+    } catch (e) { /* Protokoll ist Zugabe */ }
+  }
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
     if (!m || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
@@ -837,8 +866,9 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "tools/call") {
       const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
       if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
-      try { return antwort({ content: [{ type: "text", text: await werkzeug(name, arg, a) }] }); }
-      catch (e) { return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
+      const t0 = Date.now();
+      try { const text = await werkzeug(name, arg, a); await protokoll(a, name, arg, Date.now() - t0, true, String(text).length); return antwort({ content: [{ type: "text", text }] }); }
+      catch (e) { await protokoll(a, name, arg, Date.now() - t0, false, 0); return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
     }
     return fehler(-32601, "Methode unbekannt");
   }
@@ -846,6 +876,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
     const tok = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
     const a = tok ? await entpacke(tok, "a") : null;
+    if (a) { const ua = (req.headers.get("user-agent") || "").toLowerCase(); a.wer = /codex|openai|chatgpt/.test(ua) ? "codex" : /gemini|google/.test(ua) ? "gemini" : /claude|anthropic/.test(ua) ? "claude" : "ki"; }
     const ohne = () => json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer resource_metadata="' + origin + '/.well-known/oauth-protected-resource", error="invalid_token"' });
     if (!a || I.zugang({ uid: a.uid, email: a.email || "" }) !== "besitzer") return ohne();
     let body; try { body = JSON.parse(await req.text()); } catch (e) { return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Kein JSON" } }); }
@@ -854,51 +885,32 @@ authM.onAuthStateChanged(auth, zeige);
     return aus ? json(200, aus) : new Response(null, { status: 202 });
   }
 
-  // Konsole (ab 11.12.2026): Fabian schreibt Aufträge, Claude/Codex holen sie mit auftraege_lesen ab. Daten nur in seinem Firestore-Bereich.
+  // Konsole (neu ab 11.12.2026): Überblick über alle vier Projekte, Gedächtnisnetz, Aufträge, Hintergrund (Protokoll der Werkzeug-Aufrufe).
+  // Die Seite ist nur eine Hülle mit Anmeldung; der Code liegt in konsole/seite.js und konsole/netz.js (bauen.py kopiert sie nach website/).
   function konsoleSeite() {
     const nonce = b64u.an(crypto.getRandomValues(new Uint8Array(16)));
     const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Konsole · KI-Zentrale</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f1ea;color:#1d2433}main{max-width:720px;margin:0 auto;padding:20px 16px}h1{font-size:1.4rem;margin:0 0 4px}
-.leise{color:#5b6475;font-size:.9rem}textarea,select{font:inherit;width:100%;box-sizing:border-box;border:1px solid #d9d2c3;border-radius:12px;padding:10px;background:#fff;color:inherit}
-textarea{min-height:110px}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 16px;cursor:pointer;background:#2f6fde;color:#fff}.zeile{display:flex;gap:8px;margin-top:8px}.zeile select{flex:1}
-.a{background:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;box-shadow:0 3px 0 #d9d2c3}.a p{margin:4px 0;white-space:pre-wrap}.s{font-size:.8rem;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8e3d8}
-.s-arbeit{background:#fde9b8}.s-frage{background:#f8c9c0}.s-erledigt{background:#c8ecd0}.x{background:none;color:#5b6475;padding:0 4px;float:right}
-@media(prefers-color-scheme:dark){body{background:#151922;color:#e8ebf2}.a,textarea,select{background:#202632;border-color:#2c3342;box-shadow:none}.leise,.x{color:#a9b1c2}.s{background:#2c3342}.s-arbeit{background:#5a4a1c}.s-frage{background:#5a2a22}.s-erledigt{background:#1f4a2a}}</style></head>
-<body><main><h1>Konsole</h1><p class="leise">Aufträge an Claude, Codex und Gemini. Sie holen sie über die KI-Zentrale ab und melden hier zurück.</p><div id="inhalt"><p>Einen Moment …</p></div></main>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f1ea;color:#1d2433}main{max-width:880px;margin:0 auto;padding:16px}h1{font-size:1.4rem;margin:0}.kopf{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.leise{color:#5b6475;font-size:.9rem}textarea,select{font:inherit;box-sizing:border-box;border:1px solid #d9d2c3;border-radius:12px;padding:10px;background:#fff;color:inherit}textarea{width:100%;min-height:100px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 16px;cursor:pointer;background:#2f6fde;color:#fff}nav{display:flex;gap:6px;overflow-x:auto;margin:10px 0}.reiter{background:#e8e3d8;color:inherit;padding:8px 14px;white-space:nowrap}.reiter.an{background:#2f6fde;color:#fff}
+.zeile{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}.zeile select{flex:1;min-width:130px}.kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.a{background:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;box-shadow:0 3px 0 #d9d2c3}.kacheln .a{margin:0}.a p{margin:4px 0;white-space:pre-wrap}.a a{margin-right:12px;color:#2f6fde;font-weight:600}
+.s{font-size:.8rem;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8e3d8}.s-arbeit{background:#fde9b8}.s-frage{background:#f8c9c0}.s-erledigt{background:#c8ecd0}.x{background:none;color:#5b6475;padding:0 4px;float:right}
+.log{font-size:.9rem;margin:2px 0!important}.log.fehler{color:#b3261e}.frist.bald{color:#b3261e;font-weight:700}.punkt{font-size:.9rem}.gruen{color:#1e9e4a}.gelb{color:#d9a400}.grau{color:#999}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{font-weight:600;font-size:.85rem;padding:4px 10px;background:#e8e3d8;color:inherit;border-radius:999px}.chip.an{background:#2f6fde;color:#fff}.ghost{background:none;color:#2f6fde;padding:6px 0}
+input[type=search]{font:inherit;width:100%;box-sizing:border-box;border:1px solid #d9d2c3;border-radius:12px;padding:8px 10px;background:#fff;color:inherit}canvas{display:block;margin:8px auto}
+@media(prefers-color-scheme:dark){body{background:#151922;color:#e8ebf2}.a,textarea,select,input[type=search]{background:#202632;border-color:#2c3342;box-shadow:none}.leise,.x{color:#a9b1c2}.s,.chip,.reiter{background:#2c3342}.reiter.an,.chip.an{background:#2f6fde}.s-arbeit{background:#5a4a1c}.s-frage{background:#5a2a22}.s-erledigt{background:#1f4a2a}.a a{color:#7fb0ff}}</style></head>
+<body><main id="inhalt"><p>Einen Moment …</p></main>
 <script type="module" nonce="${nonce}">
-const box = document.getElementById("inhalt"), el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
+const box = document.getElementById("inhalt"), el = (tag, txt) => { const e = document.createElement(tag); if (txt) e.textContent = txt; return e; };
 const V = "/firebase/12.19.0/", appM = await import(V + "firebase-app.js"), authM = await import(V + "firebase-auth.js"), fs = await import(V + "firebase-firestore.js");
 const app = appM.initializeApp(${JSON.stringify(firebase).replace(/</g, "\\u003c")}), auth = authM.getAuth(app), db = fs.getFirestore(app);
-const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
 let ab = null;
-authM.onAuthStateChanged(auth, (u) => {
-  if (ab) ab(); box.replaceChildren();
-  if (!u) { const b = el("button", "Mit Google anmelden"); b.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code, "leise"))); box.append(b); return; }
-  const ref = fs.doc(db, "nutzer", u.uid, "daten", "auftraege");
-  const t = el("textarea"); t.placeholder = "Was soll erledigt werden? z. B. „Im Kraftbuch die Pausen-Uhr größer machen“";
-  const an = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"]]) { const o = el("option", n); o.value = w; an.append(o); }
-  const los = el("button", "Auftrag senden"), zeile = el("div", "", "zeile"); zeile.append(an, los);
-  const nz = el("div", "", "a"); box.append(nz);
-  fs.onSnapshot(fs.doc(db, "nutzer", u.uid, "daten", "nutzung"), (d) => { const k = (d.exists() && d.data().ki) || {}; nz.replaceChildren(el("b", "Nutzung"));
-    for (const [w, n] of [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]]) { const x = k[w], z = el("p");
-      z.textContent = n + ": " + (x && typeof x.p === "number" ? Math.round(x.p) + " % verbraucht" : "unbekannt") + (x && x.h ? " · " + x.h : "") + (x ? " · gemeldet " + new Date(x.t).toLocaleString("de-DE") : ""); nz.append(z); }
-    nz.append(el("p", "Von den KIs selbst gemeldet, nicht live gemessen: Claude und ChatGPT bieten keine Abfrage ihrer Abo-Kontingente an.", "leise")); });
-  const liste = el("div"); box.append(t, zeile, liste, el("p", "Angemeldet als " + (u.email || "?"), "leise"));
-  los.onclick = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true;
-    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    try { await fs.setDoc(ref, { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now() } } }, { merge: true }); t.value = ""; }
-    catch (e) { liste.prepend(el("p", "Nicht gespeichert: " + e.code, "leise")); } los.disabled = false; };
-  ab = fs.onSnapshot(ref, (d) => {
-    const m = (d.exists() && d.data().eintraege) || {}, e = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
-    liste.replaceChildren(...(e.length ? [] : [el("p", "Noch keine Aufträge.", "leise")]));
-    for (const [id, x] of e) {
-      const k = el("div", "", "a"), weg = el("button", "×", "x"); weg.title = "Ausblenden";
-      weg.onclick = () => fs.updateDoc(ref, new fs.FieldPath("eintraege", id, "weg"), true);
-      k.append(weg, el("span", STAND[x.s] || "offen", "s s-" + (x.s || "offen")), el("span", "  für " + (x.an || "egal") + " · " + new Date(x.t || 0).toLocaleString("de-DE"), "leise"), el("p", x.x || ""));
-      if (x.e) k.append(el("p", (x.wer ? x.wer + ": " : "") + x.e, "leise"));
-      liste.append(k);
-    }
-  }, (e) => liste.replaceChildren(el("p", "Nicht lesbar: " + e.code, "leise")));
+authM.onAuthStateChanged(auth, async (u) => {
+  if (ab) { ab(); ab = null; } box.replaceChildren();
+  if (!u) { box.append(el("h1", "Konsole")); const b = el("button", "Mit Google anmelden"); b.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code))); box.append(b); return; }
+  try { const m = await import("/konsole-seite.js"); ab = m.starte(box, { fs, db, uid: u.uid, email: u.email }); }
+  catch (e) { box.append(el("p", "Konsole nicht ladbar: " + (e && e.message))); }
 });
 </script></body></html>`;
     return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",

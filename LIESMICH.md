@@ -14,6 +14,7 @@ Eigenes Repo seit 11.12.2026. Vorher Funktion `mcp` im Repo `klausurtrainer` (Ve
 - `kern/kern.mjs`, `kern/plugins/` – Modelle, Suche (BM25), Regeln. Kopie des Kerns aus `klausurtrainer/netlify/functions/ki/`
   (dort nutzt ihn weiter der KI-Chat in der App). Änderungen am Kern gehen nicht automatisch in die andere Kopie.
 - `kern/material.mjs`, `kern/projekt.mjs` – entstehen beim Bauen aus dem Repo `klausurtrainer`, nicht im Git
+- `konsole/seite.js`, `konsole/netz.js` – Konsole (Überblick, Gedächtnisnetz, Aufträge, Hintergrund), bauen.py kopiert sie nach `website/`
 - `firebase/` – Firebase-SDK für die Anmeldeseite, `cloud.json` – öffentliche Firebase-Kennung
 
 ## Bauen, prüfen, veröffentlichen

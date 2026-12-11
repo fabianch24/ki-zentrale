@@ -75,6 +75,8 @@ def website():
         "<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem\">"
         "<h1>KI-Zentrale</h1><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'</script></body></html>\n")
+    for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
+        shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
     open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     print("Website gebaut: index.html, _headers, firebase/" + FIREBASE_VERSION)
 
