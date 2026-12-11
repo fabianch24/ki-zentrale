@@ -15,6 +15,7 @@ Eigenes Repo seit 11.12.2026. Vorher Funktion `mcp` im Repo `klausurtrainer` (Ve
   (dort nutzt ihn weiter der KI-Chat in der App). Änderungen am Kern gehen nicht automatisch in die andere Kopie.
 - `kern/material.mjs`, `kern/projekt.mjs` – entstehen beim Bauen aus dem Repo `klausurtrainer`, nicht im Git
 - `konsole/seite.js`, `konsole/netz.js` – Konsole (Überblick, Gedächtnisnetz, Aufträge, Hintergrund), bauen.py kopiert sie nach `website/`
+- `kern/verbund.mjs`, `konsole/verbund.js`, `netlify/functions/verbund/`, `server/` – KI-Verbund (Warteschlange, Seite /verbund, Server-Arbeiter), siehe `doku/verbund.md`
 - `firebase/` – Firebase-SDK für die Anmeldeseite, `cloud.json` – öffentliche Firebase-Kennung
 
 ## Bauen, prüfen, veröffentlichen
@@ -23,6 +24,7 @@ Eigenes Repo seit 11.12.2026. Vorher Funktion `mcp` im Repo `klausurtrainer` (Ve
 git clone https://github.com/fabianch24/klausurtrainer ../klausurtrainer   # für das Wissen
 python3 bauen.py                    # oder KLAUSURTRAINER=/pfad python3 bauen.py
 node tests/anschluss_test.mjs
+node tests/verbund_test.mjs && node tests/server_test.mjs   # KI-Verbund
 ```
 
 Veröffentlichen: Netlify-Seite `fabians-ki-zentrale`, Ordner `website/` mit `netlify/functions` (kein Build bei Netlify).

@@ -1,0 +1,20 @@
+[Unit]
+Description=KI-Verbund Arbeiter (Fabians KI-Zentrale)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=verbund
+WorkingDirectory=/opt/ki-zentrale
+EnvironmentFile=/etc/ki-verbund.env
+ExecStart=/usr/bin/node /opt/ki-zentrale/server/arbeiter.mjs
+Restart=always
+RestartSec=10
+# Schutz: Der Dienst darf nur sein Verzeichnis und den Heimordner beschreiben
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target
