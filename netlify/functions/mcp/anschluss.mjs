@@ -947,14 +947,17 @@ button.ak,.ak{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8p
 .punkt.gruen{color:var(--ok)}.punkt.gelb{color:var(--warn)}.punkt.grau{color:#999}.frist.bald{color:var(--bad);font-weight:700}canvas{display:block;margin:6px auto;max-width:100%;border-radius:8px}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(max-width:700px){.wf-body{grid-template-columns:1fr}.wf-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.two{grid-template-columns:1fr}.cols{grid-template-columns:1fr 1fr}}</style></head>
 <body><main id="inhalt"><p>Einen Moment …</p></main>
+<script nonce="${nonce}">/* Fehler sichtbar machen (Handy ohne Konsole): */ const zeigeFehler = (m) => { const p = document.createElement("p"); p.style.cssText = "color:#b3261e;font-size:.85rem;word-break:break-word"; p.textContent = "Fehler: " + m; document.body.append(p); }; addEventListener("error", (e) => zeigeFehler(e.message)); addEventListener("unhandledrejection", (e) => zeigeFehler(String((e.reason && e.reason.message) || e.reason)));</script>
 <script type="module" nonce="${nonce}">
 const box = document.getElementById("inhalt"), el = (tag, txt) => { const e = document.createElement(tag); if (txt) e.textContent = txt; return e; };
 const V = "/firebase/12.19.0/", appM = await import(V + "firebase-app.js"), authM = await import(V + "firebase-auth.js"), fs = await import(V + "firebase-firestore.js");
-const app = appM.initializeApp(${JSON.stringify(firebase).replace(/</g, "\\u003c")}), auth = authM.getAuth(app), db = fs.getFirestore(app);
+const app = appM.initializeApp(${JSON.stringify(firebase).replace(/</g, "\\u003c")}), auth = authM.getAuth(app), db = fs.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 let ab = null;
+const anmelden = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => { if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment", "auth/web-storage-unsupported"].includes(e.code)) return authM.signInWithRedirect(auth, new authM.GoogleAuthProvider()); if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code)); });
+authM.getRedirectResult(auth).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code)));
 authM.onAuthStateChanged(auth, async (u) => {
   if (ab) { ab(); ab = null; } box.replaceChildren();
-  if (!u) { box.append(el("h1", "Konsole")); const b = el("button", "Mit Google anmelden"); b.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code))); box.append(b); return; }
+  if (!u) { box.append(el("h1", "Konsole")); const b = el("button", "Mit Google anmelden"); b.onclick = anmelden; box.append(b); return; }
   try { const m = await import("/konsole-seite.js"); ab = m.starte(box, { fs, db, uid: u.uid, email: u.email }); }
   catch (e) { box.append(el("p", "Konsole nicht ladbar: " + (e && e.message))); }
 });
