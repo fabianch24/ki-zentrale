@@ -1,0 +1,8 @@
+# KI-Zentrale: eigene Netlify-Seite (ab 11.12.2026, vorher Funktion „mcp“ auf der Klausurtrainer-Seite prufungstrainer).
+# Netlify baut nicht selbst: python3 bauen.py baut (Wissen aus dem Repo klausurtrainer), dann wird website/ mit den Funktionen veröffentlicht.
+[build]
+  publish = "website"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

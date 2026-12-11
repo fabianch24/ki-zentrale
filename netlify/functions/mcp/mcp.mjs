@@ -1,9 +1,9 @@
 // Netlify-Funktion „mcp“: der Claude-Anschluss der KI-Zentrale (MCP-Server mit OAuth). Die Logik steht in anschluss.mjs,
 // die Modelle, Unterlagen und Regeln kommen aus dem Kern der KI-Zentrale (../ki). Adresse für Claude: <Website>/mcp
-import material from "../ki/material.mjs";
-import projekt from "../ki/projekt.mjs";
-import plugins from "../ki/plugins/index.mjs";
-import { erstelle } from "../ki/kern.mjs";
+import material from "../../../kern/material.mjs";
+import projekt from "../../../kern/projekt.mjs";
+import plugins from "../../../kern/plugins/index.mjs";
+import { erstelle } from "../../../kern/kern.mjs";
 import { erstelleAnschluss } from "./anschluss.mjs";
 
 // Öffentliche Firebase-Kennung der Website (dieselbe wie in src/cloud.json; tests/anschluss_test.mjs prüft das).

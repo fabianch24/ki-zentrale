@@ -6,7 +6,7 @@
 // Ohne Speicher: Client-Kennung, Code und Ausweise sind mit AES-GCM verschlüsselt (Schlüssel KI_ANSCHLUSS_GEHEIM oder aus den
 // Netlify-Geheimnissen abgeleitet; ändern sich diese, muss Fabian den Connector einmal neu verbinden). Der Firebase-Refresh-Token
 // steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
-import { suche, stellenName, netzSauber, Fehler } from "../ki/kern.mjs";
+import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
 const te = new TextEncoder(), td = new TextDecoder();
 const b64u = { an: (u8) => Buffer.from(u8).toString("base64url"), aus: (s) => new Uint8Array(Buffer.from(String(s), "base64url")) };
@@ -76,31 +76,37 @@ const WERKZEUGE = [
 ];
 // GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
 // Abläufe starten. Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Actions: Read“, zum Starten „Actions: Read and write“.
-const ABLAEUFE = ["vorlesungen.yml", "veroeffentlichen.yml", "ki-agent.yml"], STARTBAR = ["vorlesungen.yml", "veroeffentlichen.yml"];
+// Ab der Trennung (11.12.2026, Fabian): drei Repos. Werkzeuge mit Feld repo arbeiten im Klausurtrainer, im Kraftbuch oder in der KI-Zentrale selbst.
+export const REPOS = ["klausurtrainer", "kraftbuch", "ki-zentrale"];
+const REPO_FELD = { type: "string", enum: REPOS, description: "Repository: klausurtrainer (Standard), kraftbuch oder ki-zentrale (dieser Connector)." };
+const ABLAEUFE = { klausurtrainer: ["vorlesungen.yml", "veroeffentlichen.yml", "ki-agent.yml"], kraftbuch: ["kraftbuch.yml", "rundmail.yml"], "ki-zentrale": [] };
+const STARTBAR = { klausurtrainer: ["vorlesungen.yml", "veroeffentlichen.yml"], kraftbuch: ["kraftbuch.yml"], "ki-zentrale": [] };
+const ALLE_STARTBAR = [...new Set(Object.values(STARTBAR).flat())];
 WERKZEUGE.push(
   { name: "github_laeufe", title: "GitHub-Abläufe: letzte Läufe",
-    description: "Zeigt die letzten Läufe der GitHub-Abläufe des Klausurtrainers (Neue Vorlesungen, Prüfen und veröffentlichen, KI-Agent) mit Ergebnis, Dauer, Zeit und Nummer. Statt die GitHub-Seite im Browser zu lesen.",
-    inputSchema: { type: "object", properties: { ablauf: { type: "string", enum: ABLAEUFE, description: "Optional: nur dieser Ablauf." }, anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
+    description: "Zeigt die letzten Läufe der GitHub-Abläufe eines Repos (Standard Klausurtrainer: Neue Vorlesungen, Prüfen und veröffentlichen, KI-Agent; Kraftbuch: kraftbuch.yml) mit Ergebnis, Dauer, Zeit und Nummer. Statt die GitHub-Seite im Browser zu lesen.",
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, ablauf: { type: "string", description: "Optional: nur dieser Ablauf, z. B. veroeffentlichen.yml oder kraftbuch.yml." }, anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
   { name: "github_lauf", title: "GitHub-Ablauf: ein Lauf im Detail",
     description: "Schritte eines Laufs mit Ergebnis und die wichtigen Protokollzeilen (Fehler, Prüfergebnisse, Meldungen des Lernpfads). Nummer aus github_laeufe.",
-    inputSchema: { type: "object", properties: { nummer: { type: "string", description: "Lauf-Nummer (run id) aus github_laeufe." } }, required: ["nummer"] } },
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, nummer: { type: "string", description: "Lauf-Nummer (run id) aus github_laeufe." } }, required: ["nummer"] } },
   { name: "github_starten", title: "GitHub-Ablauf starten",
-    description: "Startet einen Ablauf auf main: vorlesungen.yml (neue Vorlesungen in den Lernpfad) oder veroeffentlichen.yml (bauen, prüfen, veröffentlichen).",
-    inputSchema: { type: "object", properties: { ablauf: { type: "string", enum: STARTBAR } }, required: ["ablauf"] } });
+    description: "Startet einen Ablauf auf main: im Klausurtrainer vorlesungen.yml (neue Vorlesungen in den Lernpfad) oder veroeffentlichen.yml (bauen, prüfen, veröffentlichen), im Kraftbuch kraftbuch.yml.",
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, ablauf: { type: "string", enum: ALLE_STARTBAR } }, required: ["ablauf"] } });
 // Repository lesen und ändern ohne PC und Browser (ab 5.18): Claude liest einzelne Dateien und legt Änderungen als einen Commit
 // auf main. Jeder Commit startet „Prüfen und veröffentlichen“, online geht also nur, was alle Tests besteht.
 // Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Contents: Read and write“ (für Abläufe unter .github/workflows auch „Workflows“).
 WERKZEUGE.push(
   { name: "repo_stand", title: "Repository: letzte Commits",
     description: "Letzte Commits auf main mit den geänderten Dateien. Zeigt, was die Lernpfad-Automatik oder eine andere Sitzung geändert hat, bevor Claude Dateien bearbeitet.",
-    inputSchema: { type: "object", properties: { anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, anzahl: { type: "integer", minimum: 1, maximum: 15 } } } },
   { name: "repo_lesen", title: "Repository: Datei lesen",
     description: "Liest eine Textdatei vom aktuellen Stand auf main, mit Zeilennummern (Format „  12│Text“; beim Ersetzen nur den Text nach │ verwenden). Lange Dateien in Teilen über von/bis. Ohne pfad: Liste aller Dateien mit Größe.",
-    inputSchema: { type: "object", properties: { pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
       unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" } } } },
   { name: "repo_aendern", title: "Repository ändern (Commit auf main)",
     description: "Ändert Dateien in einem Commit auf main. Pro Datei entweder ersetzen (jedes alt muss genau einmal vorkommen, sonst wird nichts geändert) oder inhalt (ganze Datei, auch neu). loeschen entfernt Dateien. Danach baut, prüft und veröffentlicht GitHub automatisch, nur bei Grün (github_laeufe). Nie Schlüssel oder Passwörter hineinschreiben.",
     inputSchema: { type: "object", properties: {
+      repo: REPO_FELD,
       nachricht: { type: "string", description: "Commit-Nachricht, z. B. „5.18: …“" },
       dateien: { type: "array", maxItems: 40, items: { type: "object", properties: { pfad: { type: "string" }, inhalt: { type: "string" },
         ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } } }, required: ["pfad"] } },
@@ -109,7 +115,7 @@ WERKZEUGE.push(
 WERKZEUGE.push(
   { name: "repo_suchen", title: "Repository: Text suchen",
     description: "Findet Text im Repository auf main und gibt Fundstellen als „Pfad:Zeile│Text“ zurück. Mit unter (Ordner, z. B. src/app) wird jede Datei dort durchsucht (bis 120 Dateien), ohne unter die Code-Suche von GitHub. Groß- und Kleinschreibung egal.",
-    inputSchema: { type: "object", properties: { suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app oder gym/src" },
+    inputSchema: { type: "object", properties: { repo: REPO_FELD, suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app (Klausurtrainer) oder src (Kraftbuch)" },
       anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." } }, required: ["suche"] } },
   { name: "lagebericht", title: "Lagebericht in einem Aufruf",
     description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden mit den wichtigen Protokollzeilen, neue Vorlesungen und Drive-Wissen aus den letzten Commits, Stand der Texterkennung und offene Meldungen aus der App.",
@@ -581,6 +587,12 @@ authM.onAuthStateChanged(auth, zeige);
       const lern = (liste || []).filter((c) => /^(Lernpfad|Drive-Wissen)/.test(z(c))).slice(0, 6);
       return "Lernpfad und Drive-Wissen (letzte Commits): " + (lern.length ? "\n" + lern.map((c) => "  " + zeit(c.commit.author.date) + " · " + z(c).slice(0, 140)).join("\n") : "keine in den letzten 30 Commits");
     });
+    await teil("Andere Repos", async () => {
+      const zeilen = await Promise.all(["kraftbuch", "ki-zentrale"].map(async (r) => {
+        try { const c = ((await gh("/commits?sha=main&per_page=1", ende, { ...INHALT, repo: r })) || [])[0]; return c ? r + ": " + zeit(c.commit.author.date) + " · " + String(c.commit.message || "").split("\n")[0].slice(0, 100) : r + ": keine Commits"; }
+        catch (e) { return r + ": nicht lesbar (" + meldung(e) + ")"; } }));
+      return "Letzter Commit: " + zeilen.join(" · ");
+    });
     await teil("Texterkennung", async () => {
       const st = JSON.parse(await lies("wissen/stand.json", "main", ende)).dateien || {}, w = Object.values(st);
       const ocr = w.filter((x) => x.ocr), ohne = w.filter((x) => !x.datei);
@@ -591,8 +603,11 @@ authM.onAuthStateChanged(auth, zeige);
   }
 
   /* --- GitHub-Abläufe --- */
+  // Standard ist GITHUB_REPO (fabianch24/klausurtrainer); die anderen Repos liegen beim selben Besitzer.
+  const vollerName = (kurz) => { const std = env("GITHUB_REPO") || "fabianch24/klausurtrainer"; return kurz && kurz !== "klausurtrainer" ? std.split("/")[0] + "/" + kurz : std; };
+  const repoAus = (arg) => { const r = arg && arg.repo; if (r === undefined || r === null || r === "") return "klausurtrainer"; if (!REPOS.includes(r)) throw new Error("repo muss " + REPOS.join(", ") + " sein."); return r; };
   async function gh(pfad, ende, opt = {}) {
-    const tok = env("GITHUB_TOKEN"), repo = env("GITHUB_REPO") || "fabianch24/klausurtrainer";
+    const tok = env("GITHUB_TOKEN"), repo = vollerName(opt.repo);
     if (!tok) throw new Error("Die KI-Zentrale hat keinen GitHub-Schlüssel.");
     const r = await holen(pfad.startsWith("https://") ? pfad : "https://api.github.com/repos/" + repo + pfad, { method: opt.method || "GET", body: opt.body ? JSON.stringify(opt.body) : undefined,
       headers: { authorization: "Bearer " + tok, accept: opt.accept || "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "klausurtrainer-ki", ...(opt.body ? { "content-type": "application/json" } : {}) },
@@ -607,9 +622,10 @@ authM.onAuthStateChanged(auth, zeige);
   const zeit = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   const PROTOKOLL = /FEHLER|##\[error\]|Error:|fehlgeschlagen|ABBRUCH|Funde|Prüfungen bestanden|\[vorlesung\]|verworfen|Einheit|ragt|Exit/;
   async function githubWerkzeug(name, arg, ende) {
+    const R = repoAus(arg), g = (p, e, o = {}) => gh(p, e, { ...o, repo: R }), L = (p, ref, e) => lies(p, ref, e, R);
     if (name === "github_laeufe") {
-      const anzahl = Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), ablauf = ABLAEUFE.includes(arg.ablauf) ? arg.ablauf : null;
-      const j = await gh((ablauf ? "/actions/workflows/" + ablauf + "/runs" : "/actions/runs") + "?per_page=" + anzahl, ende);
+      const anzahl = Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), ablauf = /^[\w.-]+\.ya?ml$/.test(String(arg.ablauf || "")) ? arg.ablauf : null;
+      const j = await g((ablauf ? "/actions/workflows/" + ablauf + "/runs" : "/actions/runs") + "?per_page=" + anzahl, ende);
       const laeufe = (j && j.workflow_runs) || [];
       if (!laeufe.length) return "Keine Läufe gefunden.";
       return laeufe.map((l) => {
@@ -621,13 +637,13 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "github_lauf") {
       const id = String(arg.nummer || "").replace(/\D/g, "");
       if (!id) throw new Error("nummer fehlt");
-      const j = await gh("/actions/runs/" + id + "/jobs?per_page=10", ende), aus = [];
+      const j = await g("/actions/runs/" + id + "/jobs?per_page=10", ende), aus = [];
       for (const job of (j && j.jobs) || []) {
         aus.push("Job " + job.name + ": " + zustandText(job));
         for (const st of job.steps || []) if (st.conclusion !== "skipped" || st.name) aus.push("  - " + st.name + ": " + zustandText(st));
         if (jetzt() < ende - 4000) {
           try {
-            const log = await gh("/actions/jobs/" + job.id + "/logs", ende, { text: true });
+            const log = await g("/actions/jobs/" + job.id + "/logs", ende, { text: true });
             const zeilen = String(log).split("\n").map((z) => z.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, "").trim()).filter((z) => PROTOKOLL.test(z) && !/^OK /.test(z));
             if (zeilen.length) aus.push("  Wichtige Protokollzeilen:", ...zeilen.slice(-40).map((z) => "    " + z.replace(/[A-Za-z0-9+/=_-]{40,}/g, "…").slice(0, 220)));
           } catch (e) { aus.push("  (Protokoll nicht lesbar: " + meldung(e) + ")"); }
@@ -636,21 +652,21 @@ authM.onAuthStateChanged(auth, zeige);
       return aus.join("\n") || "Keine Jobs gefunden.";
     }
     if (name === "github_starten") {
-      if (!STARTBAR.includes(arg.ablauf)) throw new Error("Nur " + STARTBAR.join(" oder ") + " darf gestartet werden.");
-      await gh("/actions/workflows/" + arg.ablauf + "/dispatches", ende, { method: "POST", body: { ref: "main" } });
-      return "Gestartet: " + arg.ablauf + " auf main. Ergebnis in ein paar Minuten mit github_laeufe ansehen.";
+      if (!STARTBAR[R].includes(arg.ablauf)) throw new Error(STARTBAR[R].length ? "In " + R + " darf nur " + STARTBAR[R].join(" oder ") + " gestartet werden." : "In " + R + " gibt es keinen startbaren Ablauf.");
+      await g("/actions/workflows/" + arg.ablauf + "/dispatches", ende, { method: "POST", body: { ref: "main" } });
+      return "Gestartet: " + arg.ablauf + " auf main von " + R + ". Ergebnis in ein paar Minuten mit github_laeufe ansehen.";
     }
     throw new Error("Unbekanntes Werkzeug " + name);
   }
 
   /* --- Repository (repo_stand, repo_lesen, repo_aendern) --- */
   const INHALT = { recht: "„Contents: Read and write“" };
-  const lies = (p, ref, ende) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p });
+  const lies = (p, ref, ende, repo) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p, repo });
   // Text in einer Datei finden (Groß- und Kleinschreibung egal), Ausgabe „Pfad:Zeile│Text“
   const fundstellen = (pfad, inhalt, such, max) => { const aus = [], s = such.toLowerCase(); String(inhalt).split("\n").forEach((z, i) => { if (aus.length < max && z.toLowerCase().includes(s)) aus.push(pfad + ":" + (i + 1) + "│" + z.trim().slice(0, 200)); }); return aus; };
   const TEXT_DATEI = /\.(m?js|py|json|md|txt|css|html|yml|yaml|gs|toml|rules|sh|webmanifest)$/i;
   // Ohne Ordner nicht durchsucht (ab 5.53): Unterlagen, Lerninhalte und Bibliotheken; dafür gibt es unterlagen_suchen oder unter
-  const GROSS_ORDNER = /^(material|wissen|selbsttests|vorlesungen|src\/inhalt|src\/firebase|src\/fonts|src\/icons|gym\/studien)(\/|$)/;
+  const GROSS_ORDNER = /^(material|wissen|selbsttests|vorlesungen|src\/inhalt|src\/firebase|src\/fonts|src\/icons|gym\/studien|studien|firebase|media)(\/|$)/;
   // Ab 5.53: eine Datei aus dem Drive-Wissen (wissen/*.txt) ganz oder seitenweise
   const ohneZeichen = (x) => String(x || "").toLowerCase().replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "");
   async function unterlagenLesen(arg, ende) {
@@ -674,48 +690,49 @@ authM.onAuthStateChanged(auth, zeige);
       + "\n\n" + (aus.trim() || "Diese Seiten gibt es nicht.") + (gekuerzt && letzte < gesamt ? "\n\n(gekürzt, weiter mit seiten: " + (letzte + 1) + "-" + gesamt + ")" : gekuerzt ? "\n\n(gekürzt)" : "");
   }
   async function repoWerkzeug(name, arg, ende) {
+    const R = repoAus(arg), g = (p, e, o = {}) => gh(p, e, { ...o, repo: R }), L = (p, ref, e) => lies(p, ref, e, R);
     if (name === "repo_suchen") {
       const such = text(arg.suche, 200), max = Math.min(Math.max(Number(arg.anzahl) || 30, 1), 80), unter = text(arg.unter, 200).replace(/\/+$/, "");
       if (such.length < 2) throw new Error("suche braucht mindestens zwei Zeichen.");
       if (unter && !repoPfadOk(unter)) throw new Error("Ungültiger Ordner.");
       if (!unter) { // ohne Ordner: Code-Suche von GitHub (nur main, Dateien bis 384 KB, kann nach Commits kurz hinterherhinken)
         try {
-          const repo = env("GITHUB_REPO") || "fabianch24/klausurtrainer";
-          const j = await gh("https://api.github.com/search/code?per_page=30&q=" + encodeURIComponent(such + " repo:" + repo), ende, { ...INHALT, accept: "application/vnd.github.text-match+json" });
+          const repo = vollerName(R);
+          const j = await g("https://api.github.com/search/code?per_page=30&q=" + encodeURIComponent(such + " repo:" + repo), ende, { ...INHALT, accept: "application/vnd.github.text-match+json" });
           const aus = [];
           for (const it of (j && j.items) || []) for (const m of it.text_matches || []) aus.push(...fundstellen(it.path + " (Ausschnitt)", m.fragment, such, max - aus.length));
           if (aus.length) return aus.slice(0, max).join("\n") + "\n(GitHub-Code-Suche; genaue Zeilen mit unter: Ordner)";
         } catch (e) { /* Code-Suche nicht erlaubt oder nicht erreichbar: unten selbst durchsuchen */ }
       } // ab 5.53: Findet die Code-Suche nichts (sie kennt private Repositorys oft nicht oder hinkt hinterher), durchsucht die Zentrale selbst
-      const baum = await gh("/git/trees/main?recursive=1", ende, INHALT);
+      const baum = await g("/git/trees/main?recursive=1", ende, INHALT);
       const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && TEXT_DATEI.test(x.path) && x.size <= 400000
         && (unter ? x.path === unter || x.path.startsWith(unter + "/") : !GROSS_ORDNER.test(x.path))).slice(0, unter ? 120 : 160);
       if (!dateien.length) return "Keine Textdateien " + (unter ? "unter " + unter : "im Repository") + ".";
       const aus = []; let gelesen = 0;
       for (let i = 0; i < dateien.length && aus.length < max && Date.now() < ende - 2500; i += 12) {
-        const teile = await Promise.all(dateien.slice(i, i + 12).map((d) => lies(d.path, "main", ende).then((t) => [d.path, t], () => [d.path, ""])));
+        const teile = await Promise.all(dateien.slice(i, i + 12).map((d) => L(d.path, "main", ende).then((t) => [d.path, t], () => [d.path, ""])));
         for (const [p, t] of teile) { gelesen++; aus.push(...fundstellen(p, t, such, max - aus.length)); }
       }
       return (aus.length ? aus.join("\n") : "Nichts gefunden.") + "\n(" + gelesen + " von " + dateien.length + " Dateien " + (unter ? "unter " + unter : "im Repository ohne material, wissen, src/inhalt und Bibliotheken") + " durchsucht)";
     }
     if (name === "repo_stand") {
       const anzahl = Math.min(Math.max(Number(arg.anzahl) || 5, 1), 15);
-      const liste = await gh("/commits?sha=main&per_page=" + anzahl, ende, INHALT), aus = [];
+      const liste = await g("/commits?sha=main&per_page=" + anzahl, ende, INHALT), aus = [];
       for (const c of liste || []) {
         let dateien = "";
-        if (jetzt() < ende - 3000) { try { const d = await gh("/commits/" + c.sha, ende, INHALT); dateien = ((d && d.files) || []).map((f) => (f.status === "removed" ? "−" : f.status === "added" ? "+" : "") + f.filename).slice(0, 25).join(", "); } catch (e) {} }
+        if (jetzt() < ende - 3000) { try { const d = await g("/commits/" + c.sha, ende, INHALT); dateien = ((d && d.files) || []).map((f) => (f.status === "removed" ? "−" : f.status === "added" ? "+" : "") + f.filename).slice(0, 25).join(", "); } catch (e) {} }
         aus.push(c.sha.slice(0, 7) + " · " + zeit(c.commit && c.commit.author && c.commit.author.date) + " · " + String((c.commit && c.commit.message) || "").split("\n")[0].slice(0, 100) + (dateien ? "\n    " + dateien : ""));
       }
       return aus.join("\n") || "Keine Commits gefunden.";
     }
     if (name === "repo_lesen") {
       if (!arg.pfad) {
-        const baum = await gh("/git/trees/main?recursive=1", ende, INHALT), unter = text(arg.unter, 200).replace(/\/+$/, "");
+        const baum = await g("/git/trees/main?recursive=1", ende, INHALT), unter = text(arg.unter, 200).replace(/\/+$/, "");
         const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && (!unter || x.path.startsWith(unter + "/")));
         return dateien.length ? dateien.slice(0, 600).map((x) => x.path + " (" + (x.size >= 1024 ? Math.round(x.size / 1024) + " KB" : x.size + " B") + ")").join("\n") + (dateien.length > 600 ? "\n… und " + (dateien.length - 600) + " weitere" : "") : "Keine Dateien gefunden.";
       }
       if (!repoPfadOk(arg.pfad)) throw new Error("Ungültiger Pfad.");
-      const zeilen = String(await lies(arg.pfad, "main", ende)).split("\n"), n = zeilen.length;
+      const zeilen = String(await L(arg.pfad, "main", ende)).split("\n"), n = zeilen.length;
       const von = Math.min(Math.max(Number(arg.von) || 1, 1), n), bis = Math.min(Math.max(Number(arg.bis) || von + 799, von), n);
       let aus = [], laenge = 0, ende2 = von - 1;
       for (let i = von - 1; i < bis; i++) { const z = String(i + 1).padStart(5) + "│" + zeilen[i]; if (laenge + z.length > 60000) break; aus.push(z); laenge += z.length + 1; ende2 = i + 1; }
@@ -733,26 +750,26 @@ authM.onAuthStateChanged(auth, zeige);
       for (const p of loeschen) if (!repoPfadOk(p)) throw new Error("Ungültiger Pfad zum Löschen: " + JSON.stringify(p));
       // Zweimal versuchen: Hat jemand (z. B. die Lernpfad-Automatik) gerade auf main geschrieben, auf dem neuen Stand wiederholen.
       for (let versuch = 0; ; versuch++) {
-        const ref = await gh("/git/ref/heads/main", ende, INHALT), basis = ref.object.sha, basisCommit = await gh("/git/commits/" + basis, ende, INHALT);
+        const ref = await g("/git/ref/heads/main", ende, INHALT), basis = ref.object.sha, basisCommit = await g("/git/commits/" + basis, ende, INHALT);
         const neu = [];
         for (const d of dateien) {
           if (typeof d.inhalt === "string") { neu.push([d.pfad, d.inhalt]); continue; }
-          const r = ersetzeGenau(await lies(d.pfad, basis, ende), d.ersetzen);
+          const r = ersetzeGenau(await L(d.pfad, basis, ende), d.ersetzen);
           if (r.fehler) throw new Error(d.pfad + ": " + r.fehler + ". Nichts wurde geändert.");
           neu.push([d.pfad, r.text]);
         }
         const eintraege = [];
         for (let i = 0; i < neu.length; i += 8) {
-          const blobs = await Promise.all(neu.slice(i, i + 8).map(([, inhalt]) => gh("/git/blobs", ende, { ...INHALT, method: "POST", body: { content: inhalt, encoding: "utf-8" } })));
+          const blobs = await Promise.all(neu.slice(i, i + 8).map(([, inhalt]) => g("/git/blobs", ende, { ...INHALT, method: "POST", body: { content: inhalt, encoding: "utf-8" } })));
           blobs.forEach((b, k) => eintraege.push({ path: neu[i + k][0], mode: "100644", type: "blob", sha: b.sha }));
         }
         for (const p of loeschen) if (!neu.some(([q]) => q === p)) eintraege.push({ path: p, mode: "100644", type: "blob", sha: null });
-        const baum = await gh("/git/trees", ende, { ...INHALT, method: "POST", body: { base_tree: basisCommit.tree.sha, tree: eintraege } });
-        const commit = await gh("/git/commits", ende, { ...INHALT, method: "POST", body: { message: nachricht, tree: baum.sha, parents: [basis] } });
-        try { await gh("/git/refs/heads/main", ende, { ...INHALT, method: "PATCH", body: { sha: commit.sha, force: false } }); }
+        const baum = await g("/git/trees", ende, { ...INHALT, method: "POST", body: { base_tree: basisCommit.tree.sha, tree: eintraege } });
+        const commit = await g("/git/commits", ende, { ...INHALT, method: "POST", body: { message: nachricht, tree: baum.sha, parents: [basis] } });
+        try { await g("/git/refs/heads/main", ende, { ...INHALT, method: "PATCH", body: { sha: commit.sha, force: false } }); }
         catch (e) { if (e.status === 422 && versuch < 1) continue; throw e; }
-        return "Commit " + commit.sha.slice(0, 7) + " auf main: " + neu.length + " Datei(en) geändert" + (loeschen.length ? ", " + loeschen.length + " gelöscht" : "") + ".\n"
-          + neu.map(([p]) => "  " + p).join("\n") + "\nJetzt läuft „Prüfen und veröffentlichen“ (Ergebnis mit github_laeufe, etwa 4 bis 7 Minuten).";
+        return "Commit " + commit.sha.slice(0, 7) + " auf " + R + "/main: " + neu.length + " Datei(en) geändert" + (loeschen.length ? ", " + loeschen.length + " gelöscht" : "") + ".\n"
+          + neu.map(([p]) => "  " + p).join("\n") + (R === "klausurtrainer" ? "\nJetzt läuft „Prüfen und veröffentlichen“ (Ergebnis mit github_laeufe, etwa 4 bis 7 Minuten)." : R === "kraftbuch" ? "\nJetzt läuft kraftbuch.yml (Ergebnis mit github_laeufe, repo kraftbuch)." : "");
       }
     }
     throw new Error("Unbekanntes Werkzeug " + name);
@@ -766,8 +783,8 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "initialize") {
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Klausurtrainer)", version: "1.0.0" },
-        instructions: "KI-Zentrale für Fabians Lehramtsstudium und seine Projekte Klausurtrainer und Kraftbuch. Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Klausurtrainer und Kraftbuch: zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter oder einmaligen Chatfragen." });
+        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Studium, Klausurtrainer und Kraftbuch)", version: "2.0.0" },
+        instructions: "KI-Zentrale für Fabians Lehramtsstudium und seine Projekte Klausurtrainer und Kraftbuch. Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Code liegt in drei Repos (repo: klausurtrainer als Standard, kraftbuch, ki-zentrale für diesen Connector): zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter oder einmaligen Chatfragen." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });

@@ -1,0 +1,9 @@
+{
+  "name": "ki-zentrale",
+  "private": true,
+  "description": "Fabians KI-Zentrale: MCP-Connector für Claude (Studium, Klausurtrainer, Kraftbuch)",
+  "scripts": {
+    "bauen": "python3 bauen.py",
+    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs"
+  }
+}

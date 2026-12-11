@@ -1,0 +1,7 @@
+# Entsteht beim Bauen (python3 bauen.py)
+/website/
+/kern/material.mjs
+/kern/projekt.mjs
+node_modules/
+__pycache__/
+.netlify/

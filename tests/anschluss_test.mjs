@@ -2,9 +2,9 @@
 // Kein Netz: Modelle, Google-Anmeldung und Firestore sind nachgestellt. Nutzt den echten Kern und die gebauten Unterlagen.
 import { readFileSync } from "node:fs";
 import crypto from "node:crypto";
-import material from "../netlify/functions/ki/material.mjs";
-import projekt from "../netlify/functions/ki/projekt.mjs";
-import { erstelle } from "../netlify/functions/ki/kern.mjs";
+import material from "../kern/material.mjs";
+import projekt from "../kern/projekt.mjs";
+import { erstelle } from "../kern/kern.mjs";
 import { erstelleAnschluss, rueckrufErlaubt, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
 import { FIREBASE } from "../netlify/functions/mcp/mcp.mjs";
 let fehler = 0, n = 0;
@@ -31,6 +31,16 @@ const holen = async (url, opt = {}) => {
   if (url.startsWith("https://api.github.com/search/code?")) { // Code-Suche von GitHub (ab 5.50)
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
     return /q=const%20b/.test(url) ? antwortJson({ items: [{ path: "src/app/10-kern.js", text_matches: [{ fragment: "const a = 1;\nconst b = 2;" }] }] }) : antwortJson({ items: [] });
+  }
+  if (url.startsWith("https://api.github.com/repos/fabianch24/kraftbuch/")) { // ab der Trennung: zweites Repo
+    if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
+    const p = url.slice(url.indexOf("/kraftbuch/") + 10);
+    if (p.startsWith("/commits?sha=main")) return antwortJson([{ sha: "beef001234", commit: { message: "3.110: Kraftbuch-Test", author: { date: "2026-12-11T10:00:00Z" } } }]);
+    if (p === "/commits/beef001234") return antwortJson({ files: [{ filename: "src/30-ansichten.js", status: "modified" }] });
+    const inhalt = p.match(/^\/contents\/(.+)\?ref=(.+)$/);
+    if (inhalt && decodeURIComponent(inhalt[1]) === "src/40-start.js") return new Response("const VERSION = \"3.110\";\n");
+    if (p === "/actions/workflows/kraftbuch.yml/dispatches" && opt.method === "POST") { gestartet = { ...JSON.parse(opt.body), repo: "kraftbuch" }; return new Response(null, { status: 204 }); }
+    return antwortJson({ message: "Not Found" }, 404);
   }
   if (url.startsWith("https://api.github.com/repos/fabianch24/klausurtrainer/")) {
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
@@ -70,7 +80,7 @@ const anfrage = (pfad, opt = {}) => A.bearbeite(new Request(O + pfad, opt));
 const post = (pfad, body, kopf = {}) => anfrage(pfad, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
 // Grundlagen
-ok(JSON.stringify(FIREBASE) === JSON.stringify(JSON.parse(readFileSync(new URL("../src/cloud.json", import.meta.url), "utf8"))), "Firebase-Kennung im Anschluss = src/cloud.json");
+ok(JSON.stringify(FIREBASE) === JSON.stringify(JSON.parse(readFileSync(new URL("../cloud.json", import.meta.url), "utf8"))), "Firebase-Kennung im Anschluss = cloud.json");
 ok(rueckrufErlaubt(RUECK) && rueckrufErlaubt("http://localhost:33418/callback") && !rueckrufErlaubt("https://claude.ai.boese.de/cb") && !rueckrufErlaubt("https://example.com/cb"), "Nur Rückrufe zu Claude und localhost");
 const roh = { v: 1, knoten: { fabian: { n: "Fabian", typ: "person", a: ["ich"], f: ["studiert Grundschullehramt"], z: 2, t: 1.5 } }, kanten: [{ von: "fabian", zu: "fw1", rel: "lernt", k: "EXTRACTED" }], t: 3 };
 ok(JSON.stringify(vonFirestore(zuFirestore(roh))) === JSON.stringify(roh), "Firestore-Format hin und zurück");
@@ -186,7 +196,7 @@ const lb = await ruf("lagebericht", {});
 ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");
 GIT.konflikt = true;
 const ra = await ruf("repo_aendern", { nachricht: "5.18: Test", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "const b = 2;", neu: "const b = 20;" }] }, { pfad: "neu/datei.txt", inhalt: "hallo" }], loeschen: ["README.md"] });
-ok(!ra.isError && /Commit neu1234 auf main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");
+ok(!ra.isError && /Commit neu1234 auf klausurtrainer\/main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");
 ok(GIT.commit.parents[0] === "kopf2" && GIT.baum.base_tree === "baum-kopf2", "repo_aendern: nach Konflikt auf dem neuen Stand wiederholt");
 ok(GIT.blobs.some((b) => b.content === "const a = 1;\nconst b = 20;\nconst c = 3;\n") && GIT.baum.tree.some((e) => e.path === "README.md" && e.sha === null), "repo_aendern: Ersetzung genau angewendet, Löschen im Baum");
 const vorher = GIT.blobs.length;
@@ -195,6 +205,16 @@ ok(rf.isError && /kommt nicht vor/.test(rf.content[0].text) && GIT.blobs.length 
 const rg = await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: "src/x.js", inhalt: "const k = 'AIza" + "x".repeat(35) + "';" }] });
 ok(rg.isError && /geheimen Schlüssel/.test(rg.content[0].text), "repo_aendern: Schlüssel werden abgewiesen");
 ok((await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: ".git/config", inhalt: "x" }] })).isError, "repo_aendern: nichts unter .git");
+// Ab der Trennung (11.12.2026): Werkzeuge mit repo arbeiten auch im Kraftbuch und in der KI-Zentrale
+const kb = await ruf("repo_stand", { repo: "kraftbuch", anzahl: 1 });
+ok(!kb.isError && /beef001 · .* · 3\.110: Kraftbuch-Test/.test(kb.content[0].text) && /src\/30-ansichten\.js/.test(kb.content[0].text), "repo_stand mit repo kraftbuch liest das Kraftbuch-Repo");
+const kbl = await ruf("repo_lesen", { repo: "kraftbuch", pfad: "src/40-start.js" });
+ok(!kbl.isError && kbl.content[0].text.includes('    1│const VERSION = "3.110";'), "repo_lesen mit repo kraftbuch");
+ok((await ruf("repo_lesen", { repo: "fremd", pfad: "x.js" })).isError, "repo: nur die drei eigenen Repos");
+const kbs = await ruf("github_starten", { repo: "kraftbuch", ablauf: "kraftbuch.yml" });
+ok(!kbs.isError && gestartet.repo === "kraftbuch" && gestartet.ref === "main", "github_starten im Kraftbuch: kraftbuch.yml");
+ok((await ruf("github_starten", { repo: "kraftbuch", ablauf: "vorlesungen.yml" })).isError && (await ruf("github_starten", { repo: "ki-zentrale", ablauf: "kraftbuch.yml" })).isError, "github_starten: nur die Abläufe des gewählten Repos");
+ok(/Letzter Commit: kraftbuch: .*3\.110: Kraftbuch-Test/.test(lb.content[0].text), "lagebericht: letzter Commit der anderen Repos");
 // Claude-Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis
 const al = await ruf("ablage_liste", {});
 ok(!al.isError && /Leitfaden\.md/.test(al.content[0].text) && /\[Ordner\] Gedächtnis/.test(al.content[0].text) && ablageRuf.token === "fb-id" && ablageRuf.was === "claude-liste", "ablage_liste: über das Google-Skript mit Fabians Ausweis");
