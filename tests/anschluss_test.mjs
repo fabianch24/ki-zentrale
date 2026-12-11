@@ -238,6 +238,7 @@ ENV.KI_NUTZER = "jemand@anders.de";
 ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 401, "Fabian aus KI_NUTZER entfernt: Ausweis gilt nicht mehr");
 ENV.KI_NUTZER = "fabian@test.de";
 ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
+{ const k = await (await anfrage("/konsole")).text(); ok(k.includes(".wf-body") && k.includes("/konsole-seite.js") && !k.includes("background:#2f6fde"), "Konsole: Design des Entwurfs und Seitenskript sind in der Hülle"); }
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);

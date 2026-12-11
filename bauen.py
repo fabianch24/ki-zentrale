@@ -73,8 +73,8 @@ def website():
         "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         "<meta name=\"robots\" content=\"noindex\"><title>KI-Zentrale</title>"
         "<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem\">"
-        "<h1>KI-Zentrale</h1><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
-        "<script>document.getElementById('a').textContent = location.origin + '/mcp'</script></body></html>\n")
+        "<h1>KI-Zentrale</h1><p><a href=\"/konsole\" style=\"display:inline-block;padding:12px 20px;border-radius:10px;background:#0b6e6e;color:#fff;font-weight:600;text-decoration:none\">Zur Konsole</a></p><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
+        "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
     for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
     for q, z in (("verbund.js", "konsole-verbund.js"),):  # KI-Verbund: Seite /verbund und die gemeinsame Ablauflogik (läuft auch im Browser)
