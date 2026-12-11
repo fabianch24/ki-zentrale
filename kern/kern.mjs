@@ -357,12 +357,12 @@ Regeln:
 - k: EXTRACTED = Fabian hat es selbst gesagt. INFERRED = naheliegend geschlossen. AMBIGUOUS = unsicher.
 - Speichere nie Passwörter, Schlüssel, Konto-, Karten- oder Ausweisnummern und keine Gesundheitsdaten.
 - Nichts Neues: {"knoten": [], "kanten": []}`;
-const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesung", "literatur", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
+const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesung", "literatur", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding", "entscheidung", "idee", "fakt", "lektion", "frage", "fehler", "werkzeug", "quelle"], NETZ_PROJEKTE = ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium", "privat", "allgemein"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
 // Säubert den Vorschlag eines Modells für das Gedächtnis-Netz: nur bekannte Felder, begrenzte Mengen und Längen.
 export function netzSauber(j, g = { knoten: 10, kanten: 12 }) { // Claude-Anschluss darf mehr auf einmal (Ordnerstruktur)
   const text = (x, max) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const liste = (x, n, max) => (Array.isArray(x) ? x.map((y) => text(y, max)).filter(Boolean).slice(0, n) : []);
-  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, 4, 200) })).filter((k) => k.n).slice(0, g.knoten);
+  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, 4, 200), ...(NETZ_PROJEKTE.includes(k && k.p) ? { p: k.p } : {}) })).filter((k) => k.n).slice(0, g.knoten);
   const kanten = (j && Array.isArray(j.kanten) ? j.kanten : []).map((e) => ({ von: text(e && e.von, 60), zu: text(e && e.zu, 60), rel: text(e && e.rel, 40), k: NETZ_K.includes(e && e.k) ? e.k : "INFERRED" })).filter((e) => e.von && e.zu && e.rel && e.von !== e.zu).slice(0, g.kanten);
   return { knoten, kanten };
 }

@@ -52,15 +52,15 @@ const WERKZEUGE = [
     description: "Sucht in der Doku aller drei Repos: Bauplan und Änderungsprotokoll des Klausurtrainers, Übergaben (Stand, Regeln), LIESMICH und Versionsverlauf des Kraftbuchs, LIESMICH der KI-Zentrale, dazu Kopfkommentare der Klausurtrainer-Quelldateien. Zuerst hier suchen statt ganze Dateien zu lesen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
-    description: "Liest Fabians Gedächtnis der KI-Zentrale (Wissensnetz aus Knoten mit Fakten und Kanten, auch die Ordnerstruktur von Studium). Mit Suchbegriff: passende Knoten, ihre Nachbarn nach Stärke der Verbindung und gut eingeübte Wege einen Schritt weiter. Ohne: die wichtigsten Knoten. Bei Abgaben zuerst nach dem Fach suchen.",
+    description: "Liest das gemeinsame Gedächtnis von Fabian (alle Projekte und KIs: Klausurtrainer, Kraftbuch, KI-Zentrale, Studium, Privates): Wissensnetz aus Knoten (Entscheidungen, Regeln, Vorlieben, Personen, Ideen, Fallen, Termine …) mit Fakten und Kanten. VOR jeder größeren Aufgabe kurz nach dem Thema oder Projekt suchen, statt Übergaben oder Dateien zu lesen. Mit Suchbegriff: Treffer ausführlich, Nachbarn nach Stärke kurz (voll: true für alles). Ohne: die wichtigsten Knoten. Fakten mit „Achtung:“ stehen zuerst.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 }, voll: { type: "boolean", description: "alle Fakten auch der Nachbarn; sonst nur Treffer ausführlich (spart Tokens)" } } } },
   { name: "meldungen_lesen", title: "Gemeldete Aufgaben lesen",
     description: "Aufgaben, die Fabian in der App als falsch oder unklar gemeldet hat (Kennung, Grund, Datum, Anfang der Aufgabe). Sie kommen in der App nicht mehr dran, bis sie korrigiert sind. Korrigieren: Aufgabe in src/inhalt/<fach>/vNN.json bzw. vNN.py ändern oder in src/daten.py unter OHNE aufnehmen. Danach nimmt Fabian die Meldung im Profil zurück.",
     inputSchema: { type: "object", properties: {} } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
-    description: "Ergänzt das Gedächtnis um Knoten (Name, Typ wie fach, ordner, datei, regel, aufgabe, Aliase, Fakten) und Kanten (von, zu, Beziehung). Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
+    description: "Ergänzt das gemeinsame Gedächtnis (alle Projekte) um Knoten (Name, Typ wie entscheidung, regel, vorliebe, person, idee, fakt, lektion, frage, termin, aufgabe, projekt, fach, ordner, datei; p = Projekt; Aliase, Fakten) und Kanten (von, zu, Beziehung). Nach jeder Sitzung Entscheidungen, Regeln, Fallen und Offenes festhalten, jeden Knoten an ein Projekt oder Fabian binden. Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
     inputSchema: { type: "object", properties: {
-      knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
   { name: "gedaechtnis_weg", title: "Weg im Gedächtnis stärken",
     description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
@@ -71,7 +71,7 @@ const WERKZEUGE = [
       liste: { type: "boolean" },
       loeschen: { type: "array", maxItems: 40, items: { type: "string" } },
       umbenennen: { type: "array", maxItems: 40, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" }, typ: { type: "string" }, ohne_alias: { type: "boolean" } }, required: ["alt", "neu"] } },
-      setzen: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      setzen: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
       kanten_weg: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" } }, required: ["von", "zu"] } } } } },
 ];
 // GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
@@ -152,7 +152,7 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { alle: { type: "boolean", description: "Auch laufende und erledigte zeigen." }, fuer: { type: "string", enum: ["claude", "codex", "gemini"], description: "Nur Aufträge für diese KI und für egal." } } } },
   { name: "auftrag_melden", title: "Auftrag übernehmen oder abschließen",
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
-    inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." } }, required: ["kennung", "stand"] } });
+    inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
 WERKZEUGE.push({ name: "nutzung_melden", title: "Eigene Nutzung in der Konsole melden",
   description: "Meldet, wie viel vom Kontingent einer KI verbraucht ist, damit Fabian es in der Konsole sieht. Nur melden, was du wirklich weißt (z. B. aus einer Limit-Meldung oder von Fabian), sonst prozent weglassen und in hinweis schreiben, was bekannt ist.",
@@ -204,7 +204,7 @@ function zuFirestore(x) {
 }
 export { vonFirestore, zuFirestore };
 
-export function erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase, jetzt = () => Date.now(), pruefeToken = null }) {
+export function erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase, jetzt = () => Date.now(), pruefeToken = null, speicher = null }) {
   const I = zentrale.intern, tokenPruefen = pruefeToken || I.pruefeToken;
   let schluessel = null;
   async function key() {
@@ -259,10 +259,25 @@ export function erstelleAnschluss({ env, holen, zentrale, material, projekt, fir
     const nonce = b64u.an(crypto.getRandomValues(new Uint8Array(16)));
     const roh = (x) => JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
     const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titel}</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f1ea;color:#1d2433;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
-main{background:#fff;border-radius:18px;padding:24px;max-width:420px;width:100%;box-shadow:0 6px 0 #d9d2c3}h1{font-size:1.3rem;margin:0 0 8px}p{margin:8px 0}
-.leise{color:#5b6475;font-size:.9rem}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;width:100%;margin-top:10px;cursor:pointer}
-.ja{background:#2f6fde;color:#fff}.nein{background:#e8e3d8;color:#1d2433}ul{padding-left:20px;margin:8px 0}@media(prefers-color-scheme:dark){body{background:#151922;color:#e8ebf2}main{background:#20263280;box-shadow:none}.leise{color:#a9b1c2}.nein{background:#2c3342;color:#e8ebf2}}</style></head>
+<style>:root{--bg:#f3f4f1;--card:#fff;--ink:#1a2330;--mute:#5b6675;--line:#d9dcd5;--acc:#0b6e6e;--acc-soft:#dcefee;--warn:#a85a00;--warn-soft:#fbead2;--ok:#2d7a3e;--ok-soft:#dff0e2;--bad:#b3261e;--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#12171e;--card:#1a212b;--ink:#e6e9ee;--mute:#9aa5b4;--line:#2b3441;--acc:#4fb9b4;--acc-soft:#17383a;--warn:#e6a14f;--warn-soft:#3a2a12;--ok:#6cc47e;--ok-soft:#16301d;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font-body)}main{max-width:1100px;margin:0 auto;padding:14px 12px 60px}h1{font-size:1.3rem;margin:0}a{color:var(--acc)}
+code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute);font-size:.88rem}p{margin:4px 0}
+.wf{background:var(--card);border:1.5px solid var(--ink);border-radius:10px;overflow:hidden}.wf-bar{display:flex;gap:12px;align-items:center;padding:8px 14px;background:var(--ink);color:var(--bg);font:500 .85rem var(--font-mono);flex-wrap:wrap}.wf-bar b{color:var(--acc-soft)}.wf-bar .rechts{margin-left:auto;opacity:.8}
+.wf-body{display:grid;grid-template-columns:160px 1fr;min-width:0}.wf-nav{border-right:1px solid var(--line);padding:10px;font-size:.9rem;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.wf-nav button{font:inherit;text-align:left;background:none;color:inherit;border:0;padding:6px 10px;border-radius:6px;cursor:pointer}.wf-nav button.an{background:var(--acc);color:#fff}.wf-nav button:hover:not(.an){background:var(--acc-soft)}
+.wf-main{padding:14px;display:grid;gap:14px;min-width:0;align-content:start}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.88rem;background:var(--card)}.tile h4{margin:0 0 4px;font-size:1rem;display:flex;justify-content:space-between;gap:6px;align-items:center}.tile .mono{color:var(--mute);display:block;margin-top:2px}
+.pill{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--acc-soft);color:var(--acc);white-space:nowrap}.pill.w{background:var(--warn-soft);color:var(--warn)}.pill.o{background:var(--ok-soft);color:var(--ok)}.pill.b{background:#fbdcd9;color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.88rem;min-width:0;background:var(--card)}.panel h4{margin:0 0 8px;font-size:.8rem;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.feed{list-style:none;padding:0;margin:0;font-family:var(--font-mono);font-size:.78rem}.feed li{display:flex;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}.feed time{color:var(--mute);flex:none}.feed .fehler{color:var(--bad)}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.col{background:var(--bg);border-radius:6px;padding:6px;font-size:.8rem;min-width:0}.col h5{margin:0 0 6px;font-size:.78rem;color:var(--mute)}.card{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:6px 8px;margin-bottom:6px;overflow-wrap:anywhere}.card .x{float:right}.card .mono{display:block;font-size:.72rem}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--acc)}
+.zeile{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}textarea,select,input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:inherit}textarea{width:100%;min-height:90px}.zeile select{flex:1;min-width:130px}input[type=search]{width:100%}
+button.ak,.ak{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:var(--acc);color:#fff}.ghost{font:inherit;background:none;border:0;color:var(--acc);cursor:pointer;padding:4px 0}.x{background:none;border:0;color:var(--mute);cursor:pointer;font-size:1rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{font:inherit;font-weight:600;font-size:.82rem;padding:3px 10px;background:var(--acc-soft);color:var(--acc);border:0;border-radius:99px;cursor:pointer}.chip.an{background:var(--acc);color:#fff}
+.punkt.gruen{color:var(--ok)}.punkt.gelb{color:var(--warn)}.punkt.grau{color:#999}.frist.bald{color:var(--bad);font-weight:700}canvas{display:block;margin:6px auto;max-width:100%;border-radius:8px}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(max-width:700px){.wf-body{grid-template-columns:1fr}.wf-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.two{grid-template-columns:1fr}.cols{grid-template-columns:1fr 1fr}}</style></head>
 <body><main><h1>${titel}</h1><div id="inhalt"><p>${meldung || "Einen Moment …"}</p></div></main>
 ${daten ? `<script type="module" nonce="${nonce}">
 const D = ${roh(daten)}, box = document.getElementById("inhalt");
@@ -367,6 +382,7 @@ authM.onAuthStateChanged(auth, zeige);
     for (const x of v.knoten) {
       const id = sicher(x.n, x.typ); if (!id) continue; const y = N.knoten[id]; k++;
       if (y.typ === "ding" && x.typ) y.typ = x.typ;
+      if (x.p) y.p = x.p;
       y.a = [...new Set([...(y.a || []), ...x.a])].filter((a) => slug(a) !== id).slice(0, 8);
       y.f = [...new Set([...(y.f || []), ...x.f])].slice(-12); y.z = (y.z || 0) + 1; y.t = t;
     }
@@ -424,6 +440,7 @@ authM.onAuthStateChanged(auth, zeige);
     for (const x of liste(arg.setzen, 40)) {
       const id = wo(text(x.n, 60)); if (!id) continue; const y = N.knoten[id];
       if (text(x.typ, 30)) y.typ = text(x.typ, 30);
+      if (text(x.p, 30)) y.p = text(x.p, 30);
       if (Array.isArray(x.a)) y.a = [...new Set(x.a.map((a) => text(a, 60)).filter((a) => a && slug(a) !== id))].slice(0, 8);
       if (Array.isArray(x.f)) y.f = [...new Set(x.f.map((f) => text(f, 300)).filter(Boolean))].slice(-12);
       aus.push("gesetzt: " + y.n);
@@ -475,7 +492,7 @@ authM.onAuthStateChanged(auth, zeige);
     const warn = (x) => (x.f || []).some((f) => /^(achtung|falle)\b/i.test(f)), sortF = (x) => [...(x.f || [])].sort((p, q) => /^(achtung|falle)\b/i.test(q) - /^(achtung|falle)\b/i.test(p));
     const reihe = [...nachbarn].filter((id) => N.knoten[id]).sort((p, q) => warn(N.knoten[q]) - warn(N.knoten[p]));
     const zeilen = reihe.slice(0, anzahl * 2).map((id) => { const x = N.knoten[id], treffer = voll || !woerter.length || auswahl.includes(id), f = sortF(x).map((t) => (treffer ? t : t.slice(0, 70))).slice(0, treffer ? 12 : 1);
-      return "- " + x.n + " (" + x.typ + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
+      return "- " + x.n + " (" + x.typ + (x.p ? " · " + x.p : "") + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
     const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
     return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
   }
@@ -535,7 +552,7 @@ authM.onAuthStateChanged(auth, zeige);
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
       const liste = Object.entries(m).filter(([, x]) => x && !x.weg && (arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
         .sort((x, y) => (x[1].t || 0) - (y[1].t || 0));
-      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "")).join("\n") : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "")).join("\n") : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
     }
     if (name === "auftrag_melden") {
       const id = String(arg.kennung || "").trim();
@@ -545,11 +562,11 @@ authM.onAuthStateChanged(auth, zeige);
       const r0 = await holen(u, { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
       const alt = r0.ok ? ((vonFirestore({ mapValue: { fields: (await r0.json()).fields || {} } }) || {}).eintraege || {})[id] : null;
       if (!alt) return "Auftrag " + id + " nicht gefunden.";
-      const neu = { ...alt, s: arg.stand, te: jetzt(), wer: text(arg.wer, 40) || "Claude", ...(text(arg.ergebnis, 4000) ? { e: text(arg.ergebnis, 4000) } : {}) };
+      const neu = { ...alt, s: arg.stand, te: jetzt(), wer: text(arg.wer, 40) || "Claude", ...(text(arg.ergebnis, 4000) ? { e: text(arg.ergebnis, 4000) } : {}), ...(text(arg.beleg, 400) ? { b: text(arg.beleg, 400) } : {}), ...(text(arg.uebergabe, 1000) ? { u: text(arg.uebergabe, 1000) } : {}) };
       const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
         body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore(neu) } } } } }), signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw new Error("Auftrag nicht gespeichert (Firestore " + r.status + ").");
-      return "Auftrag " + id + ": " + arg.stand + ".";
+      return "Auftrag " + id + ": " + arg.stand + "." + (arg.stand === "erledigt" && !text(arg.beleg, 400) ? " Ohne Beleg: bitte beleg nachtragen (Commit-Link, Testergebnis oder Datei), sonst gilt er als unbelegt." : "");
     }
     if (name === "gedaechtnis_merken") {
       const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
@@ -851,6 +868,39 @@ authM.onAuthStateChanged(auth, zeige);
         body: JSON.stringify({ fields: { e: { mapValue: { fields: { [id]: zuFirestore(w) } } } } }), signal: AbortSignal.timeout(3000) });
     } catch (e) { /* Protokoll ist Zugabe */ }
   }
+  // Gemini-Arbeiter (ab 11.12.2026, Konzept Stufe 4): Der Server hat nur im MCP-Aufruf einen Firebase-Zugang. Darum merkt er sich beim Aufruf
+  // den Refresh-Token in einem privaten Netlify-Speicher (speicher) und kann damit später ohne Claude Aufträge an Gemini abarbeiten.
+  // Auch der Router: an=auto geht an Gemini, außer der Text verlangt Code, Dateien, Repos oder Veröffentlichen (dann Claude).
+  let rtGesichert = 0;
+  async function zugangMerken(a) {
+    if (!speicher || !a || !a.rt || jetzt() - rtGesichert < 30 * 60000) return;
+    rtGesichert = jetzt(); try { await speicher.schreib("zugang", JSON.stringify({ rt: a.rt, uid: a.uid, t: jetzt() })); } catch (e) { /* Zugabe */ }
+  }
+  const BRAUCHT_CLAUDE = /\b(repo|commit|push|pull request|deploy|veröffentlich|netlify|github|datei|code|programmier|implementier|änder[en]? (die|den|das)|bug|test|firestore|app)\b/i;
+  const route = (x) => (BRAUCHT_CLAUDE.test(String(x || "")) ? "claude" : "gemini");
+  async function arbeiter() {
+    if (!speicher) return "kein Speicher";
+    const roh = await speicher.lies("zugang"); if (!roh) return "noch kein Zugang gemerkt (ein Claude-Aufruf genügt)";
+    const { rt, uid } = JSON.parse(roh), ende = jetzt() + 22000, tok = await firebaseIdToken(rt), u = netzUrl(uid, "auftraege");
+    const r0 = await holen(u, { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(6000) });
+    if (!r0.ok) return "Aufträge nicht lesbar (" + r0.status + ")";
+    const m = (vonFirestore({ mapValue: { fields: (await r0.json()).fields || {} } }) || {}).eintraege || {};
+    const schreibe = async (id, felder) => { const r = await holen(u + "?" + Object.keys(felder).map((k) => "updateMask.fieldPaths=eintraege." + id + "." + k).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+      body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: { mapValue: { fields: Object.fromEntries(Object.entries(felder).map(([k, v]) => [k, zuFirestore(v)])) } } } } } } }), signal: AbortSignal.timeout(6000) }); return r.ok; };
+    let getan = 0;
+    for (const [id, x] of Object.entries(m).filter(([, y]) => y && !y.weg && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => (p[1].t || 0) - (q[1].t || 0))) {
+      if (!/^[a-z][a-z0-9]{3,30}$/.test(id)) continue;
+      if (x.an === "auto") { const z = route(x.x); await schreibe(id, { an: z, r: "automatisch an " + z }); if (z !== "gemini") continue; }
+      if (jetzt() > ende - 9000 || getan >= 2) break;
+      if (!(await schreibe(id, { s: "arbeit", wer: "Gemini" }))) continue;
+      try {
+        const r = await I.rolle(I.ROLLEN.allgemein, { system: "Du arbeitest Fabian zu (Lehramtsstudium, Apps). Antworte genau, knapp und auf Deutsch. Erfinde nichts. Wenn Dateien, Code oder Zugriffe nötig wären, sag das und schlage vor, den Auftrag an Claude zu geben.",
+          nachrichten: [{ rolle: "user", text: text(x.x, 8000) }], max: 1500, temperatur: 0.4 }, { ende, wer: "besitzer" });
+        await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++;
+      } catch (e) { await schreibe(id, { s: "offen", e: "Gemini konnte nicht antworten: " + meldung(e) }); }
+    }
+    return getan + " Aufträge beantwortet";
+  }
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
     if (!m || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
@@ -858,8 +908,8 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "initialize") {
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Studium, Klausurtrainer und Kraftbuch)", version: "2.0.0" },
-        instructions: "KI-Zentrale für Fabians Lehramtsstudium und seine Projekte Klausurtrainer und Kraftbuch. Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Code liegt in drei Repos (repo: klausurtrainer als Standard, kraftbuch, ki-zentrale für diesen Connector): zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter oder einmaligen Chatfragen." });
+        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" },
+        instructions: "KI-Zentrale für Fabian: gemeinsames Gedächtnis aller Projekte und KIs (Klausurtrainer, Kraftbuch, KI-Zentrale, Studium, Privates), Aufträge, Unterlagen, kostenlose Modelle. Zu Beginn einer Sitzung oder Aufgabe zuerst gedaechtnis_suchen (Projekt oder Thema) statt viele Dateien zu lesen; am Ende Entscheidungen, Regeln, Fallen und Offenes mit gedaechtnis_merken festhalten (Knoten mit p = Projekt, an Fabian oder das Projekt binden). Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Code liegt in drei Repos (repo: klausurtrainer als Standard, kraftbuch, ki-zentrale für diesen Connector): zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter, einmaligen Chatfragen oder Geheimnisse (Schlüssel, Passwörter)." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
@@ -879,6 +929,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (a) { const ua = (req.headers.get("user-agent") || "").toLowerCase(); a.wer = /codex|openai|chatgpt/.test(ua) ? "codex" : /gemini|google/.test(ua) ? "gemini" : /claude|anthropic/.test(ua) ? "claude" : "ki"; }
     const ohne = () => json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer resource_metadata="' + origin + '/.well-known/oauth-protected-resource", error="invalid_token"' });
     if (!a || I.zugang({ uid: a.uid, email: a.email || "" }) !== "besitzer") return ohne();
+    await zugangMerken(a);
     let body; try { body = JSON.parse(await req.text()); } catch (e) { return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Kein JSON" } }); }
     if (Array.isArray(body)) { const aus = (await Promise.all(body.slice(0, 20).map((x) => rpc(x, a)))).filter(Boolean); return aus.length ? json(200, aus) : new Response(null, { status: 202 }); }
     const aus = await rpc(body, a);
@@ -934,5 +985,5 @@ authM.onAuthStateChanged(auth, async (u) => {
       return json(500, { error: "server_error" });
     }
   }
-  return { bearbeite, intern: { verpacke, entpacke, merge, netzText } };
+  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route } };
 }

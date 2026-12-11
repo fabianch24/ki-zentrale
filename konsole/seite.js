@@ -16,19 +16,19 @@ const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ?
 
 export function starte(box, { fs, db, uid, email }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
-  let aktiv = "ueberblick", netzAb = null;
-  const kopf = el("div", "", "kopf"), nav = el("nav"), inhalt = el("div");
-  box.replaceChildren(kopf, nav, inhalt);
-  kopf.append(el("h1", "Konsole"), el("span", email || "", "leise"));
-  const REITER = [["ueberblick", "Überblick"], ["gedaechtnis", "Gedächtnis"], ["auftraege", "Aufträge"], ["hintergrund", "Hintergrund"]];
-  for (const [id, n] of REITER) { const b = el("button", n, "reiter"); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
+  let aktiv = "ueberblick", netzAb = null, brettBox = null;
+  const wf = el("div", "", "wf"), bar = el("div", "", "wf-bar"), koerper = el("div", "", "wf-body"), nav = el("nav", "", "wf-nav"), inhalt = el("div", "", "wf-main");
+  koerper.append(nav, inhalt); wf.append(bar, koerper); box.replaceChildren(wf);
+  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["nutzung", "Nutzung"], ["fristen", "Fristen"]];
+  for (const [id, n] of REITER) { const b = el("button", n); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
+  const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts")); };
   function zeige(id) {
-    aktiv = id; for (const b of nav.children) b.classList.toggle("an", b.dataset.r === id);
+    aktiv = id; for (const b of nav.children) b.classList.toggle("an", b.dataset.r === id); kopfZeile();
     if (netzAb) { netzAb(); netzAb = null; }
     inhalt.replaceChildren(); if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
     if (id === "gedaechtnis") netzAb = zeigeNetz(inhalt, { fs, db, uid }); else ansichten[id]();
   }
-  const neu = () => { if (aktiv !== "gedaechtnis") { const y = scrollY; inhalt.replaceChildren(); ansichten[aktiv](); scrollTo(0, y); } };
+  const neu = () => { kopfZeile(); if (aktiv === "auftraege" && brettBox && brettBox.isConnected) { brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); return; } if (aktiv !== "gedaechtnis") { const y = scrollY; inhalt.replaceChildren(); ansichten[aktiv](); scrollTo(0, y); } };
 
   /* ---- Überblick ---- */
   function fristen() {
@@ -36,26 +36,44 @@ export function starte(box, { fs, db, uid, email }) {
     for (const k of Object.values(D.netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = new Date(+m[1], +m[2] - 1, +m[3]).getTime(); if (t >= heute) l.push({ t, n: k.n, tage: Math.round((t - heute) / 864e5) }); break; } }
     return l.sort((a, b) => a.t - b.t);
   }
+  const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
+  function brett(klein) {
+    const k = el("div", "", "cols");
+    for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, klein ? 4 : 50);
+      for (const x of l) { const c = el("div", "", "card"); if (!klein) { const w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w); }
+        c.append(document.createTextNode((x.x || "").slice(0, klein ? 70 : 600)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : ""), "leise mono"));
+        if (!klein) { if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e, "leise")); if (st === "erledigt") c.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise")); if (x.u) c.append(el("p", "Übergabe: " + x.u, "leise")); if (x.r) c.append(el("p", x.r, "leise")); } sp.append(c); }
+      if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
+    return k;
+  }
   ansichten.ueberblick = () => {
     const jetzt = Date.now(), l = fristen(), offenAuf = D.auf.filter((x) => x.s !== "erledigt");
-    const k = el("div", "", "kacheln");
+    const k = el("div", "", "tiles");
     for (const p of PROJEKTE) {
-      const ev = D.log.filter((e) => e.p === p.id), woche = ev.filter((e) => jetzt - e.t < WOCHE), auf = offenAuf.filter((x) => x.p === p.id), t = el("div", "", "a");
-      t.append(el("b", p.name), el("p", p.text, "leise"));
-      t.append(el("p", "Letzte Aktivität: " + (ev[0] ? vor(ev[0].t) + " (" + ev[0].wer + ", " + ev[0].w + ")" : "keine aufgezeichnet")), el("p", woche.length + " Aufrufe in 7 Tagen · " + auf.length + " offene Aufträge"));
-      if (p.id === "studium") { const f = l.slice(0, 3); t.append(...(f.length ? f.map((x) => el("p", (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen") + ": " + x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " "), "frist" + (x.tage <= 3 ? " bald" : ""))) : [el("p", "Keine Fristen im Gedächtnis (Knoten vom Typ termin mit Datum JJJJ-MM-TT).", "leise")])); }
-      const z = el("p", "", "links"); if (p.seite) { const a = el("a", "Seite", "", { href: p.seite, target: "_blank", rel: "noopener" }); z.append(a); }
+      const ev = D.log.filter((e) => e.p === p.id), woche = ev.filter((e) => jetzt - e.t < WOCHE), auf = offenAuf.filter((x) => x.p === p.id), t = el("div", "", "tile"), h = el("h4", p.name);
+      const rot = D.auf.some((x) => x.p === p.id && x.s === "frage"); h.append(el("span", rot ? "Frage" : auf.length ? auf.length + " offen" : ev[0] && jetzt - ev[0].t < 864e5 ? "aktiv" : "ruhig", "pill" + (rot ? " w" : auf.length ? "" : " o")));
+      t.append(h, el("span", p.text, "mono"), el("span", "Zuletzt: " + (ev[0] ? vor(ev[0].t) + " · " + ev[0].wer : "nichts aufgezeichnet"), "mono"), el("span", woche.length + " Aufrufe in 7 Tagen", "mono"));
+      if (p.id === "studium") { const f = l[0]; if (f) t.append(el("span", (f.tage === 0 ? "heute" : "in " + f.tage + " Tagen") + ": " + f.n, "mono frist" + (f.tage <= 3 ? " bald" : ""))); }
+      const z = el("span", "", "mono"); if (p.seite) z.append(el("a", "Seite", "", { href: p.seite, target: "_blank", rel: "noopener" }), document.createTextNode(" "));
       if (p.repo) z.append(el("a", "Code", "", { href: "https://github.com/" + p.repo, target: "_blank", rel: "noopener" })); t.append(z); k.append(t);
     }
-    const kis = el("div", "", "a"); kis.append(el("b", "KIs"));
-    for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % Kontingent gemeldet" : "")));
-      kis.append(p); }
-    kis.append(el("p", "Kontingente melden die KIs selbst (nutzung_melden); Abo-Stände lassen sich von außen nicht abfragen.", "leise"));
-    const bald = el("div", "", "a"); bald.append(el("b", "Fristen"), ...(l.length ? l.slice(0, 8).map((x) => el("p", x.n + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"), "frist" + (x.tage <= 3 ? " bald" : ""))) : [el("p", "Noch keine.", "leise")]));
-    const letzte = el("div", "", "a"); letzte.append(el("b", "Zuletzt im Hintergrund"), ...D.log.slice(0, 6).map(zeile), (() => { const m = el("button", "Alles ansehen", "ghost"); m.type = "button"; m.onclick = () => zeige("hintergrund"); return m; })());
-    inhalt.append(k, kis, bald, letzte);
+    const zwei = el("div", "", "two"), feed = el("div", "", "panel"), br = el("div", "", "panel"), ul = el("ul", "", "feed");
+    feed.append(el("h4", "Hintergrund (live)"), ul); for (const e of D.log.slice(0, 8)) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", new Date(e.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : ""))); ul.append(li); }
+    if (!D.log.length) ul.append(el("li", "noch nichts aufgezeichnet"));
+    br.append(el("h4", "Auftragsbrett"), brett(true)); zwei.append(feed, br);
+    const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
+    for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
+    const fr = el("div", "", "panel"); fr.append(el("h4", "Fristen"), ...(l.length ? l.slice(0, 5).map((x) => el("p", x.n + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"), "frist" + (x.tage <= 3 ? " bald" : ""))) : [el("p", "Noch keine.", "leise")]));
+    const zwei2 = el("div", "", "two"); zwei2.append(kis, fr);
+    inhalt.append(k, zwei, zwei2);
   };
-  function zeile(e) { const z = el("p", "", "log" + (e.ok === false ? " fehler" : "")); z.append(el("span", zeit(e.t), "leise"), document.createTextNode(" " + e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return z; }
+  ansichten.fristen = () => { const l = fristen(), p = el("div", "", "panel"); p.append(el("h4", "Fristen und Termine"), ...(l.length ? l.map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE") + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ") + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Termine im Gedächtnis.", "leise")]), el("p", "Quelle: Gedächtnisknoten vom Typ termin mit Datum JJJJ-MM-TT. Eintragen mit gedaechtnis_merken (jede KI kann das).", "leise")); inhalt.append(p); };
+  ansichten.nutzung = () => {
+    const p = el("div", "", "panel"); p.append(el("h4", "Nutzung (gemeldet, nicht gemessen)"));
+    for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "unbekannt" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
+    const heute = D.log.filter((e) => Date.now() - e.t < 864e5).length; p.append(el("p", "Werkzeug-Aufrufe in 24 Stunden: " + heute + " (Gemini-Tageslimits zählt die KI-Zentrale noch nicht).", "leise"), el("p", "Abo-Kontingente von Claude und ChatGPT lassen sich von außen nicht abfragen; jede KI meldet mit nutzung_melden.", "leise")); inhalt.append(p);
+  };
+  function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
 
   /* ---- Hintergrund ---- */
   const F = { wer: "", p: "" };
@@ -64,25 +82,23 @@ export function starte(box, { fs, db, uid, email }) {
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
     const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p)), tage = {}; for (const e of D.log) { const d = new Date(e.t).toLocaleDateString("de-DE"); tage[d] = (tage[d] || 0) + 1; }
     const hoch = {}; for (const e of D.log) hoch[e.w] = (hoch[e.w] || 0) + 1;
-    const st = el("div", "", "a"); st.append(el("b", D.log.length + " Aufrufe aufgezeichnet"), el("p", "Häufigste Werkzeuge: " + Object.entries(hoch).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => n + " ×" + c).join(" · "), "leise"),
+    const st = el("div", "", "panel"); st.append(el("h4", D.log.length + " Aufrufe aufgezeichnet"), el("p", "Häufigste Werkzeuge: " + Object.entries(hoch).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => n + " ×" + c).join(" · "), "leise"),
       el("p", "Pro Tag: " + Object.entries(tage).slice(0, 7).map(([d, c]) => d.slice(0, 6) + " ×" + c).join(" · "), "leise"), el("p", "Aufgezeichnet werden nur Zeit, KI, Werkzeug, Projekt, Dauer und ein kurzer Anfangstext, keine Antworten. Es bleiben die letzten 300.", "leise"));
-    const liste = el("div", "", "a"); liste.append(...(l.length ? l.slice(0, 150).map(zeile) : [el("p", "Nichts aufgezeichnet.", "leise")]));
+    const liste = el("div", "", "panel"), ul = el("ul", "", "feed"); liste.append(el("h4", "Aufrufe"), ul); ul.append(...(l.length ? l.slice(0, 150).map(zeile) : [el("li", "Nichts aufgezeichnet.")]));
     inhalt.append(st, fz, liste);
   };
 
   /* ---- Aufträge ---- */
   ansichten.auftraege = () => {
     const t = el("textarea"); t.placeholder = "Was soll erledigt werden? z. B. „Im Kraftbuch die Pausen-Uhr größer machen“";
-    const an = el("select"), pr = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"]]) an.append(new Option(n, w));
+    const an = el("select"), pr = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos, ohne PC)"], ["auto", "Für: automatisch (Router)"]]) an.append(new Option(n, w));
     pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
-    const los = el("button", "Auftrag senden"), z = el("div", "", "zeile"); z.append(an, pr, los); const liste = el("div");
+    const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, los); const fehlerZ = el("p", "", "leise");
     los.onclick = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}) } } }, { merge: true }); t.value = ""; }
-      catch (e) { liste.prepend(el("p", "Nicht gespeichert: " + e.code, "leise")); } los.disabled = false; };
-    liste.append(...(D.auf.length ? [] : [el("p", "Noch keine Aufträge.", "leise")]));
-    for (const x of D.auf) { const k = el("div", "", "a"), weg = el("button", "×", "x"); weg.title = "Ausblenden"; weg.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true);
-      k.append(weg, el("span", STAND[x.s] || "offen", "s s-" + (x.s || "offen")), el("span", "  für " + (x.an || "egal") + (x.p ? " · " + x.p : "") + " · " + zeit(x.t), "leise"), el("p", x.x || "")); if (x.e) k.append(el("p", (x.wer ? x.wer + ": " : "") + x.e, "leise")); liste.append(k); }
-    inhalt.append(t, z, liste);
+      catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
+    const p = el("div", "", "panel"); p.append(el("h4", "Neuer Auftrag"), t, z, fehlerZ); const b2 = el("div", "", "panel"); brettBox = b2; b2.append(el("h4", "Auftragsbrett"), brett(false));
+    inhalt.append(p, b2);
   };
 
   /* ---- Daten live ---- */

@@ -1,0 +1,30 @@
+// Gemini-Arbeiter und Router (ab 11.12.2026): geplante Funktion beantwortet Aufträge „für Gemini“, „automatisch“ geht bei Code-Arbeit an Claude.
+import { erstelleAnschluss, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
+let n = 0, fehler = 0;
+const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
+const FIREBASE = { apiKey: "k", projectId: "p" };
+let doc = { eintraege: {
+  a1abc: { x: "Fasse die Selbstwirksamkeit in drei Sätzen zusammen", an: "gemini", s: "offen", t: 1 },
+  a2abc: { x: "Ändere im Repo kraftbuch die Pausenuhr und pushe es", an: "auto", s: "offen", t: 2 },
+  a3abc: { x: "Übersetze: guten Tag", an: "auto", s: "offen", t: 3 },
+  a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 } } };
+const holen = async (url, opt = {}) => {
+  url = String(url);
+  if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
+  if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
+  return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
+};
+let blob = null;
+const speicher = { lies: async () => blob, schreib: async (k, v) => { blob = v; } };
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async () => ({ text: "Kurze Antwort", id: "gem" }) } };
+const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
+ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
+ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
+blob = JSON.stringify({ rt: "rt", uid: "u1" });
+const r = await A.arbeiter();
+const e = doc.eintraege;
+ok(e.a1abc.s === "erledigt" && e.a1abc.e === "Kurze Antwort" && e.a1abc.wer === "Gemini" && /Antwort von/.test(e.a1abc.b), "Gemini beantwortet den Auftrag mit Beleg: " + r);
+ok(e.a2abc.an === "claude" && e.a2abc.s === "offen", "automatisch + Code: wird an Claude geroutet");
+ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gemini erledigt (zweiter Auftrag im selben Lauf)");
+ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
+console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

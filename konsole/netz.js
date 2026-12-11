@@ -3,9 +3,9 @@
    Gepflegt wird das Netz von den Werkzeugen gedaechtnis_* der KI-Zentrale (alle Projekte, alle KIs), nicht von dieser Seite.
    Dateien: Quelle konsole/netz.js, bauen.py kopiert sie nach website/konsole-netz.js. Keine fremde Bibliothek. */
 const TYP = { person: "Person", ort: "Ort", organisation: "Organisation", projekt: "Projekt", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff",
-  vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges" };
+  vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges", entscheidung: "Entscheidung", idee: "Idee", fakt: "Fakt", lektion: "Lektion", frage: "Frage", fehler: "Fehler", werkzeug: "Werkzeug", quelle: "Quelle" };
 const ARBEIT = new Set(["ordner", "datei"]), NABE = new Set(["projekt", "organisation", "ort", "person", "aufgabe"]);
-const PALETTE = ["#4DA3FF", "#FF6B9A", "#40C8C8", "#FFA14A", "#30D158", "#BF5AF2", "#FF6961", "#C89B6D", "#7D7AFF"];
+const PROJ = { klausurtrainer: ["Klausurtrainer", "#0b8f8f"], kraftbuch: ["Kraftbuch", "#d9822b"], "ki-zentrale": ["KI-Zentrale", "#5b7cfa"], studium: ["Studium", "#c2417a"], privat: ["Privat", "#8a6fd1"], allgemein: ["Allgemein", "#7a8794"] };
 const norm = (x) => "-" + String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 
@@ -17,16 +17,17 @@ function teile(N, nur) { // Zusammenhangsteile; der mit „fabian“ (sonst der 
   t.sort((a, b) => b.includes("fabian") - a.includes("fabian") || b.length - a.length);
   return new Set(t[0] || []);
 }
-function farben(N, ids, kanten) { // Farbe des nächsten Fachs (höchstens drei Schritte, nicht über Fabian oder ein anderes Fach)
+function projektVon(k) { return k.p && PROJ[k.p] ? k.p : k.typ === "fach" || k.typ === "vorlesung" ? "studium" : ""; }
+function farben(N, ids, kanten) { // Farbe = Projekt (Feld p); Knoten ohne p erben vom nächsten Knoten mit Projekt (höchstens drei Schritte, nicht über Fabian)
   const nach = new Map(ids.map((id) => [id, []])), abstand = new Map(), zu = new Map();
   for (const e of kanten) if (nach.has(e.von) && nach.has(e.zu)) { nach.get(e.von).push(e.zu); nach.get(e.zu).push(e.von); }
-  const faecher = ids.filter((id) => N.knoten[id].typ === "fach").sort((a, b) => N.knoten[a].n.localeCompare(N.knoten[b].n, "de")), farbe = new Map(faecher.map((f, i) => [f, PALETTE[i % PALETTE.length]]));
-  for (const f of faecher) { const d = new Map([[f, 0]]), offen = [f];
-    while (offen.length) { const a = offen.shift(); if (d.get(a) >= 3 || (a !== f && NABE.has(N.knoten[a].typ))) continue;
-      for (const b of nach.get(a)) if (!d.has(b) && b !== "fabian" && N.knoten[b].typ !== "fach") { d.set(b, d.get(a) + 1); offen.push(b); } }
-    for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [f, x]]); }
-  for (const id of ids) { const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1])) zu.set(id, l[0][0]); }
-  return { faecher, farbe, von: (id) => (zu.has(id) ? farbe.get(zu.get(id)) : id === "fabian" ? "#e8ebf2" : "#8a93a6") };
+  const quellen = ids.filter((id) => projektVon(N.knoten[id]));
+  for (const f of quellen) { const d = new Map([[f, 0]]), offen = [f];
+    while (offen.length) { const a = offen.shift(); if (d.get(a) >= 3) continue; for (const b of nach.get(a)) if (!d.has(b) && b !== "fabian" && !projektVon(N.knoten[b])) { d.set(b, d.get(a) + 1); offen.push(b); } }
+    for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [projektVon(N.knoten[f]), x]]); }
+  for (const id of ids) { const own = projektVon(N.knoten[id]); if (own) { zu.set(id, own); continue; } const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1] || l[0][0] === l[1][0])) zu.set(id, l[0][0]); }
+  const benutzt = [...new Set([...zu.values()])];
+  return { faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? getComputedStyle(document.body).color : "#8a93a6") };
 }
 function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
   const n = ids.length, pos = new Map(), k = 2.4 / Math.cbrt(Math.max(1, n)), gold = Math.PI * (3 - Math.sqrt(5));
@@ -58,7 +59,7 @@ function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
 export function zeigeNetz(box, { fs, db, uid }) {
   const ref = fs.doc(db, "nutzer", uid, "daten", "ki-gedaechtnis");
   const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", blick: { yaw: 0.6, pitch: -0.3 }, lage: null, ruhe: 0 };
-  const wurzel = el("section", "", "a"); box.append(wurzel);
+  const wurzel = el("section", "", "panel"); box.append(wurzel);
   const kopf = el("div"), rahmen = el("div"), info = el("div"), chips = el("div", "", "chips"), detail = el("div"), suchfeld = el("input", "", "", { type: "search", placeholder: "Im Gedächtnis suchen …" });
   const treffer = el("div", "", "chips"), schalter = el("button", "", "ghost"), lose = el("div");
   wurzel.append(kopf, rahmen, info, chips, detail, el("hr"), suchfeld, treffer, lose, schalter);
@@ -74,7 +75,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
   }
   function zeichneAlles() {
     const N = Z.N, alle = Object.keys(N.knoten), grad = {}; for (const e of N.kanten) { grad[e.von] = (grad[e.von] || 0) + 1; grad[e.zu] = (grad[e.zu] || 0) + 1; }
-    kopf.replaceChildren(el("b", "Gedächtnis"), el("span", "  " + alle.length + " Knoten · " + N.kanten.length + " Verbindungen", "leise"));
+    kopf.replaceChildren(el("h4", "Gedächtnis · gemeinsam für alle Projekte und KIs"), el("span", alle.length + " Knoten · " + N.kanten.length + " Verbindungen", "leise"));
     rahmen.replaceChildren(); chips.replaceChildren(); detail.replaceChildren(); lose.replaceChildren(); info.replaceChildren();
     if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); schalter.hidden = true; return; }
     const haupt = teile(N), arbeit = alle.filter((id) => ARBEIT.has(N.knoten[id].typ)).length;
@@ -85,11 +86,11 @@ export function zeigeNetz(box, { fs, db, uid }) {
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...ids.slice(0, B < 500 ? 8 : 20), ...(sel ? [sel] : [])]), B, H));
     info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
-    if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, N.knoten[f].n); } info.append(l); }
+    if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
     for (const id of ids.slice(0, 8)) chips.append(knopfFuer(id));
     if (sel) {
       const k = N.knoten[sel], bez = N.kanten.filter((e) => e.von === sel || e.zu === sel);
-      detail.append(el("b", k.n + " · " + (TYP[k.typ] || k.typ)));
+      detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? " · " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
       if ((k.a || []).length) detail.append(el("p", "Auch: " + k.a.join(", "), "leise"));
       if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); detail.append(u); }
       if (bez.length) { const u = el("ul"); for (const e of bez) { const li = el("li"), a = e.von === sel ? e.zu : e.von, b = el("button", N.knoten[a].n, "chip"); b.type = "button"; b.onclick = () => waehle(a, true);
@@ -110,8 +111,8 @@ export function zeigeNetz(box, { fs, db, uid }) {
     c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:12px";
     const pfad = Z.pfad.filter((id) => N.knoten[id]), pk = new Set(); for (let i = 1; i < pfad.length; i++) { pk.add(pfad[i - 1] + ">" + pfad[i]); pk.add(pfad[i] + ">" + pfad[i - 1]); }
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
-    const dunkel = !window.matchMedia || window.matchMedia("(prefers-color-scheme: dark)").matches, T = dunkel ? { linie: "#4a5368", blau: "#5da0ff", tinte: "#e8ebf2", papier: "#202632" } : { linie: "#b9b2a3", blau: "#2f6fde", tinte: "#1d2433", papier: "#fff" };
-    c.style.background = T.papier; let proj = new Map();
+    const css = getComputedStyle(document.body), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: v("--line", "#b9b2a3"), blau: v("--acc", "#0b6e6e"), tinte: v("--ink", "#1a2330"), papier: v("--card", "#fff") };
+    c.style.background = v("--bg", "#f3f4f1"); let proj = new Map();
     const zeichne = () => {
       const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, B, H);
       const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.4, D = 3.4; proj = new Map();
