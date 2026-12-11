@@ -951,10 +951,16 @@ button.ak,.ak{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8p
 <script type="module" nonce="${nonce}">
 const box = document.getElementById("inhalt"), el = (tag, txt) => { const e = document.createElement(tag); if (txt) e.textContent = txt; return e; };
 const V = "/firebase/12.19.0/", appM = await import(V + "firebase-app.js"), authM = await import(V + "firebase-auth.js"), fs = await import(V + "firebase-firestore.js");
-const app = appM.initializeApp(${JSON.stringify(firebase).replace(/</g, "\\u003c")}), auth = authM.getAuth(app), db = fs.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+// iPhone-Safari blockiert Weiterleitungs-Anmeldung über fremde Domains (Speicher getrennt). Darum: zuerst Fenster, sonst „?r=1“ mit der eigenen Domain als authDomain
+// (Netlify leitet /__/auth/* an Firebase weiter, siehe netlify.toml; die Adresse /__/auth/handler muss im Google-OAuth-Client erlaubt sein).
+const eigen = /[?&]r=1\b/.test(location.search), cfg = ${JSON.stringify(firebase).replace(/</g, "\\u003c")};
+const app = appM.initializeApp(eigen ? { ...cfg, authDomain: location.host } : cfg), auth = authM.getAuth(app), db = fs.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 let ab = null;
-const anmelden = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => { if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment", "auth/web-storage-unsupported"].includes(e.code)) return authM.signInWithRedirect(auth, new authM.GoogleAuthProvider()); if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code)); });
-authM.getRedirectResult(auth).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code)));
+const anmelden = () => (eigen ? authM.signInWithRedirect(auth, new authM.GoogleAuthProvider()) : authM.signInWithPopup(auth, new authM.GoogleAuthProvider())).catch((e) => {
+  if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return;
+  box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code));
+  if (!eigen) { const w = el("button", "Anders anmelden (Weiterleitung)"); w.onclick = () => { location.href = "/konsole?r=1"; }; box.append(w); } });
+if (eigen) authM.getRedirectResult(auth).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code + (e.code === "auth/internal-error" ? " (Google-Weiterleitungsadresse fehlt?)" : ""))));
 authM.onAuthStateChanged(auth, async (u) => {
   if (ab) { ab(); ab = null; } box.replaceChildren();
   if (!u) { box.append(el("h1", "Konsole")); const b = el("button", "Mit Google anmelden"); b.onclick = anmelden; box.append(b); return; }

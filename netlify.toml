@@ -6,3 +6,10 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+
+# Firebase-Anmeldung über die eigene Domain (iPhone-Safari): /__/auth/* kommt von Firebase
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://prufungstrainer.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
