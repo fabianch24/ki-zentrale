@@ -143,11 +143,21 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
       ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } },
       absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } });
+// Ab 11.12.2026 (Fabian: „Head-Konsole“, Aufträge dort schreiben statt im Chat): Auftragseingang unter <Website>/konsole,
+// gespeichert in Firestore nutzer/<uid>/daten/auftraege (eintraege.<id> = { x: Text, an: egal|claude|codex|gemini, s: offen|arbeit|frage|erledigt, t, e: Ergebnis, te }).
+// Claude und Codex holen Aufträge mit auftraege_lesen ab und melden mit auftrag_melden zurück; Fabian sieht das live in der Konsole.
+WERKZEUGE.push(
+  { name: "auftraege_lesen", title: "Aufträge aus der Konsole lesen",
+    description: "Liest die Aufträge, die Fabian in seiner Konsole (KI-Zentrale /konsole) geschrieben hat: Kennung, für wen (egal, claude, codex, gemini), Stand und Text. Standard: nur offene und Rückfragen. Einen Auftrag erst mit auftrag_melden (stand arbeit) übernehmen, dann erledigen und mit stand erledigt und kurzem ergebnis abschließen.",
+    inputSchema: { type: "object", properties: { alle: { type: "boolean", description: "Auch laufende und erledigte zeigen." }, fuer: { type: "string", enum: ["claude", "codex", "gemini"], description: "Nur Aufträge für diese KI und für egal." } } } },
+  { name: "auftrag_melden", title: "Auftrag übernehmen oder abschließen",
+    description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
+    inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." } }, required: ["kennung", "stand"] } });
 const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2hhEBnpM047w_ORZHtj9-3R-qmagGQlj9CbOYD6IGIU1biz3Vfeib/exec"; // wie src/app/87-tag.js
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -492,6 +502,29 @@ authM.onAuthStateChanged(auth, zeige);
       const offen = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
       return offen.length ? offen.length + " offene Meldungen:\n" + offen.map(([id, x]) => id + " · " + (GRUND[x.g] || x.g) + " · " + new Date(x.t || 0).toISOString().slice(0, 10) + (x.x ? " · " + String(x.x).slice(0, 160) : "")).join("\n") : "Keine offenen Meldungen.";
     }
+    if (name === "auftraege_lesen") {
+      const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "auftraege"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
+      if (r.status === 404) return "Keine Aufträge. Fabian schreibt sie unter /konsole.";
+      if (!r.ok) throw new Error("Aufträge nicht lesbar (Firestore " + r.status + ").");
+      const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
+      const liste = Object.entries(m).filter(([, x]) => x && !x.weg && (arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
+        .sort((x, y) => (x[1].t || 0) - (y[1].t || 0));
+      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "")).join("\n") : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+    }
+    if (name === "auftrag_melden") {
+      const id = String(arg.kennung || "").trim();
+      if (!/^[a-z][a-z0-9]{3,30}$/.test(id)) throw new Error("kennung ungültig (aus auftraege_lesen übernehmen)");
+      if (!["arbeit", "frage", "erledigt"].includes(arg.stand)) throw new Error("stand muss arbeit, frage oder erledigt sein");
+      const tok = await firebaseIdToken(a.rt), u = netzUrl(a.uid, "auftraege");
+      const r0 = await holen(u, { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
+      const alt = r0.ok ? ((vonFirestore({ mapValue: { fields: (await r0.json()).fields || {} } }) || {}).eintraege || {})[id] : null;
+      if (!alt) return "Auftrag " + id + " nicht gefunden.";
+      const neu = { ...alt, s: arg.stand, te: jetzt(), wer: text(arg.wer, 40) || "Claude", ...(text(arg.ergebnis, 4000) ? { e: text(arg.ergebnis, 4000) } : {}) };
+      const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+        body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore(neu) } } } } }), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error("Auftrag nicht gespeichert (Firestore " + r.status + ").");
+      return "Auftrag " + id + ": " + arg.stand + ".";
+    }
     if (name === "gedaechtnis_merken") {
       const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
@@ -598,6 +631,7 @@ authM.onAuthStateChanged(auth, zeige);
       const ocr = w.filter((x) => x.ocr), ohne = w.filter((x) => !x.datei);
       return "Drive-Wissen: " + w.length + " Dateien, " + ocr.length + " per Texterkennung gelesen, " + ohne.length + " ohne Text" + (ohne.length ? " (" + ohne.slice(0, 6).map((x) => x.name + (x.ocr ? ", Erkennung versucht" : "")).join("; ") + ")" : "");
     });
+    if (a && a.rt && Date.now() < ende - 3000) await teil("Aufträge", async () => "Konsole: " + (await werkzeug("auftraege_lesen", {}, a)).split("\n")[0]);
     if (a && a.rt && Date.now() < ende - 3000) await teil("Meldungen", async () => "Meldungen: " + await werkzeug("meldungen_lesen", {}, a));
     return aus.join("\n");
   }
@@ -808,6 +842,52 @@ authM.onAuthStateChanged(auth, zeige);
     return aus ? json(200, aus) : new Response(null, { status: 202 });
   }
 
+  // Konsole (ab 11.12.2026): Fabian schreibt Aufträge, Claude/Codex holen sie mit auftraege_lesen ab. Daten nur in seinem Firestore-Bereich.
+  function konsoleSeite() {
+    const nonce = b64u.an(crypto.getRandomValues(new Uint8Array(16)));
+    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Konsole · KI-Zentrale</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f1ea;color:#1d2433}main{max-width:720px;margin:0 auto;padding:20px 16px}h1{font-size:1.4rem;margin:0 0 4px}
+.leise{color:#5b6475;font-size:.9rem}textarea,select{font:inherit;width:100%;box-sizing:border-box;border:1px solid #d9d2c3;border-radius:12px;padding:10px;background:#fff;color:inherit}
+textarea{min-height:110px}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 16px;cursor:pointer;background:#2f6fde;color:#fff}.zeile{display:flex;gap:8px;margin-top:8px}.zeile select{flex:1}
+.a{background:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;box-shadow:0 3px 0 #d9d2c3}.a p{margin:4px 0;white-space:pre-wrap}.s{font-size:.8rem;font-weight:700;border-radius:8px;padding:2px 8px;background:#e8e3d8}
+.s-arbeit{background:#fde9b8}.s-frage{background:#f8c9c0}.s-erledigt{background:#c8ecd0}.x{background:none;color:#5b6475;padding:0 4px;float:right}
+@media(prefers-color-scheme:dark){body{background:#151922;color:#e8ebf2}.a,textarea,select{background:#202632;border-color:#2c3342;box-shadow:none}.leise,.x{color:#a9b1c2}.s{background:#2c3342}.s-arbeit{background:#5a4a1c}.s-frage{background:#5a2a22}.s-erledigt{background:#1f4a2a}}</style></head>
+<body><main><h1>Konsole</h1><p class="leise">Aufträge an Claude, Codex und Gemini. Sie holen sie über die KI-Zentrale ab und melden hier zurück.</p><div id="inhalt"><p>Einen Moment …</p></div></main>
+<script type="module" nonce="${nonce}">
+const box = document.getElementById("inhalt"), el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
+const V = "/firebase/12.19.0/", appM = await import(V + "firebase-app.js"), authM = await import(V + "firebase-auth.js"), fs = await import(V + "firebase-firestore.js");
+const app = appM.initializeApp(${JSON.stringify(firebase).replace(/</g, "\\u003c")}), auth = authM.getAuth(app), db = fs.getFirestore(app);
+const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
+let ab = null;
+authM.onAuthStateChanged(auth, (u) => {
+  if (ab) ab(); box.replaceChildren();
+  if (!u) { const b = el("button", "Mit Google anmelden"); b.onclick = () => authM.signInWithPopup(auth, new authM.GoogleAuthProvider()).catch((e) => box.append(el("p", "Anmeldung fehlgeschlagen: " + e.code, "leise"))); box.append(b); return; }
+  const ref = fs.doc(db, "nutzer", u.uid, "daten", "auftraege");
+  const t = el("textarea"); t.placeholder = "Was soll erledigt werden? z. B. „Im Kraftbuch die Pausen-Uhr größer machen“";
+  const an = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"]]) { const o = el("option", n); o.value = w; an.append(o); }
+  const los = el("button", "Auftrag senden"), zeile = el("div", "", "zeile"); zeile.append(an, los);
+  const liste = el("div"); box.append(t, zeile, liste, el("p", "Angemeldet als " + (u.email || "?"), "leise"));
+  los.onclick = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true;
+    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    try { await fs.setDoc(ref, { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now() } } }, { merge: true }); t.value = ""; }
+    catch (e) { liste.prepend(el("p", "Nicht gespeichert: " + e.code, "leise")); } los.disabled = false; };
+  ab = fs.onSnapshot(ref, (d) => {
+    const m = (d.exists() && d.data().eintraege) || {}, e = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
+    liste.replaceChildren(...(e.length ? [] : [el("p", "Noch keine Aufträge.", "leise")]));
+    for (const [id, x] of e) {
+      const k = el("div", "", "a"), weg = el("button", "×", "x"); weg.title = "Ausblenden";
+      weg.onclick = () => fs.updateDoc(ref, new fs.FieldPath("eintraege", id, "weg"), true);
+      k.append(weg, el("span", STAND[x.s] || "offen", "s s-" + (x.s || "offen")), el("span", "  für " + (x.an || "egal") + " · " + new Date(x.t || 0).toLocaleString("de-DE"), "leise"), el("p", x.x || ""));
+      if (x.e) k.append(el("p", (x.wer ? x.wer + ": " : "") + x.e, "leise"));
+      liste.append(k);
+    }
+  }, (e) => liste.replaceChildren(el("p", "Nicht lesbar: " + e.code, "leise")));
+});
+</script></body></html>`;
+    return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+      "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'" } });
+  }
+
   async function bearbeite(req) {
     const url = new URL(req.url), origin = url.origin, pfad = url.pathname.replace(/\/+$/, "") || "/";
     try {
@@ -817,6 +897,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (pfad === "/oauth/authorize" && req.method === "GET") return await anmeldeSeite(url);
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
+      if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
       if (pfad === "/mcp") return await mcp(req, origin);
       return json(404, { error: "not_found" });
     } catch (e) {

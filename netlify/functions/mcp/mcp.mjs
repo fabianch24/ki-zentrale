@@ -13,5 +13,5 @@ const holen = (...a) => fetch(...a);
 const anschluss = erstelleAnschluss({ env, holen, zentrale: erstelle({ env, fetch: holen, material, projekt, plugins }), material, projekt, firebase: FIREBASE });
 
 export default (req) => anschluss.bearbeite(req);
-export const config = { path: ["/mcp", "/oauth/register", "/oauth/authorize", "/oauth/token", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+export const config = { path: ["/mcp", "/konsole", "/oauth/register", "/oauth/authorize", "/oauth/token", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
   "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp", "/.well-known/openid-configuration"] };
