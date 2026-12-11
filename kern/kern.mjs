@@ -219,7 +219,7 @@ export const satzKurz = (x, max = 300) => {
 };
 const grenze = (s) => (s.a === "z" || s.a === "b" ? 1100 : s.a === "p" || s.a === "d" || s.a === "l" ? 900 : 700);
 export function stellenName(s, material) {
-  if (s.a === "b") return "Bauplan · " + s.u;
+  if (s.a === "b") return (s.q || "Bauplan") + " · " + s.u; // q ab 11.12.2026: Doku anderer Repos (Übergabe, LIESMICH, Änderungen)
   if (s.a === "d") return "Datei " + s.u;
   if (s.a === "l") return "Datei " + s.u + " · " + ({ F: "Folie ", A: "Abschnitt " }[s.k] || "Seite ") + s.f;
   const m = (material.module || {})[s.m] || { name: s.m, vorlesungen: {} };

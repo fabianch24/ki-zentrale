@@ -4,7 +4,7 @@
 #      Beide Dateien bleiben in der Funktion (Server) und kommen nie nach website/, dort wären sie öffentlich.
 #   2. website/: kleine Startseite und das Firebase-SDK für die Anmeldeseite (/oauth/authorize).
 # Aufruf: python3 bauen.py   (ohne Klausurtrainer-Kopie: python3 bauen.py --ohne-material, nur für Tests der Website)
-import os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 ZIEL = os.path.join(HIER, "website")
@@ -23,6 +23,41 @@ def material():
         shutil.copy(os.path.join(kt, "netlify", "functions", "ki", f), os.path.join(HIER, "kern", f))
     stand = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=kt, capture_output=True, text=True).stdout.strip()
     print(f"Wissen aus klausurtrainer {stand or '?'} übernommen")
+    doku(kt)
+
+
+# Ab 11.12.2026 (Fabian: „Tokens sparen“): projekt_suchen findet auch Übergaben, LIESMICH und Änderungsprotokolle
+# aller drei Repos. So muss eine Claude-Sitzung ohne Klon keine ganzen Dateien lesen. Kraftbuch: ../kraftbuch oder KRAFTBUCH.
+DOKU = [("klausurtrainer", "Klausurtrainer", ["UEBERGABE.md"]),
+        ("kraftbuch", "Kraftbuch", ["UEBERGABE.md", "LIESMICH.md", "doku/aenderungen.md"]),
+        ("ki-zentrale", "KI-Zentrale", ["UEBERGABE.md", "LIESMICH.md"])]
+
+
+def doku(kt):
+    sys.path.insert(0, os.path.join(kt, "src"))
+    from ki_material import bauplan_abschnitte, stuecke_teilen
+    ziel = os.path.join(HIER, "kern", "projekt.mjs")
+    kopf, rest = open(ziel, encoding="utf-8").read().split("export default ", 1)
+    daten = json.loads(rest.strip().rstrip(";"))
+    wurzeln = {"klausurtrainer": kt, "ki-zentrale": HIER,
+               "kraftbuch": os.path.abspath(os.environ.get("KRAFTBUCH") or os.path.join(HIER, "..", "kraftbuch"))}
+    neu = 0
+    for repo, name, dateien in DOKU:
+        for datei in dateien:
+            pfad = os.path.join(wurzeln[repo], datei)
+            if not os.path.isfile(pfad):
+                print(f"Doku fehlt (übersprungen): {repo}/{datei}")
+                continue
+            for n, (titel, text) in enumerate(bauplan_abschnitte(open(pfad, encoding="utf-8").read()), 1):
+                for k, teil in enumerate(stuecke_teilen(text), 1):
+                    daten["stuecke"].append({"i": f"doku-{repo}-{datei}-{n}-{k}".lower().replace("/", "-").replace(".", "-"), "m": "projekt", "v": 0, "a": "b",
+                                             "q": f"{name} · {datei}", "u": titel + (f" (Teil {k})" if k > 1 else ""), "t": teil})
+                    neu += 1
+    with open(ziel, "w", encoding="utf-8") as fh:
+        fh.write(kopf + "export default ")
+        json.dump(daten, fh, ensure_ascii=False, separators=(",", ":"))
+        fh.write(";\n")
+    print(f"Doku aus allen Repos: {neu} Stücke ergänzt")
 
 
 def website():
