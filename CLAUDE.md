@@ -1,3 +1,7 @@
-# Hinweise für Claude
+# Hinweise für Claude (KI-Zentrale)
 
-Lies zuerst [UEBERGABE.md](UEBERGABE.md): Fabians Vorlieben, Arbeitsweise, Veröffentlichung und offener Stand (gesichert beim Umzug am 11.12.2026). Immer auf Deutsch antworten.
+Immer auf Deutsch antworten, kurz und einfach. Zuerst [UEBERGABE.md](UEBERGABE.md) lesen (Stand, Leitbild, Veröffentlichen, Regeln, Tokens sparen), Aufbau in [LIESMICH.md](LIESMICH.md). Danach nur, was die Aufgabe braucht:
+- kern/kern.mjs (110 KB) und netlify/functions/mcp/anschluss.mjs (95 KB) nie ganz lesen: `grep -n`, dann Ausschnitte mit `sed -n`.
+- Nie lesen: kern/material.mjs, kern/projekt.mjs (gebaut, mehrere MB), website/, firebase/ (SDK).
+- Tests: `node tests/anschluss_test.mjs 2>&1 | tail -20`.
+- Diese Zentrale ist das Sparwerkzeug für alle Projekte: Was Claude-Sitzungen wiederholt viele Tokens kostet, gehört als Werkzeug hierher.
