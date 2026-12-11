@@ -153,6 +153,10 @@ WERKZEUGE.push(
   { name: "auftrag_melden", title: "Auftrag übernehmen oder abschließen",
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." } }, required: ["kennung", "stand"] } });
+// Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
+WERKZEUGE.push({ name: "nutzung_melden", title: "Eigene Nutzung in der Konsole melden",
+  description: "Meldet, wie viel vom Kontingent einer KI verbraucht ist, damit Fabian es in der Konsole sieht. Nur melden, was du wirklich weißt (z. B. aus einer Limit-Meldung oder von Fabian), sonst prozent weglassen und in hinweis schreiben, was bekannt ist.",
+  inputSchema: { type: "object", properties: { ki: { type: "string", enum: ["claude", "codex", "gemini"] }, prozent: { type: "number", minimum: 0, maximum: 100, description: "Verbraucht in Prozent." }, hinweis: { type: "string", description: "z. B. „Wochenlimit, Neustart Mo 9 Uhr“ oder „geschätzt“." } }, required: ["ki"] } });
 const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2hhEBnpM047w_ORZHtj9-3R-qmagGQlj9CbOYD6IGIU1biz3Vfeib/exec"; // wie src/app/87-tag.js
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
@@ -501,6 +505,14 @@ authM.onAuthStateChanged(auth, zeige);
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, GRUND = { falsch: "Lösung falsch", unklar: "Frage unklar", stoff: "Nicht aus der Vorlesung" };
       const offen = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
       return offen.length ? offen.length + " offene Meldungen:\n" + offen.map(([id, x]) => id + " · " + (GRUND[x.g] || x.g) + " · " + new Date(x.t || 0).toISOString().slice(0, 10) + (x.x ? " · " + String(x.x).slice(0, 160) : "")).join("\n") : "Keine offenen Meldungen.";
+    }
+    if (name === "nutzung_melden") {
+      if (!["claude", "codex", "gemini"].includes(arg.ki)) throw new Error("ki muss claude, codex oder gemini sein");
+      const p = Number(arg.prozent), w = { t: jetzt(), ...(Number.isFinite(p) ? { p: Math.min(Math.max(p, 0), 100) } : {}), ...(text(arg.hinweis, 200) ? { h: text(arg.hinweis, 200) } : {}) };
+      const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "nutzung") + "?updateMask.fieldPaths=ki." + arg.ki, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+        body: JSON.stringify({ fields: { ki: { mapValue: { fields: { [arg.ki]: zuFirestore(w) } } } } }), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error("Nutzung nicht gespeichert (Firestore " + r.status + ").");
+      return "Nutzung von " + arg.ki + " gemeldet.";
     }
     if (name === "auftraege_lesen") {
       const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "auftraege"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
@@ -866,6 +878,11 @@ authM.onAuthStateChanged(auth, (u) => {
   const t = el("textarea"); t.placeholder = "Was soll erledigt werden? z. B. „Im Kraftbuch die Pausen-Uhr größer machen“";
   const an = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"]]) { const o = el("option", n); o.value = w; an.append(o); }
   const los = el("button", "Auftrag senden"), zeile = el("div", "", "zeile"); zeile.append(an, los);
+  const nz = el("div", "", "a"); box.append(nz);
+  fs.onSnapshot(fs.doc(db, "nutzer", u.uid, "daten", "nutzung"), (d) => { const k = (d.exists() && d.data().ki) || {}; nz.replaceChildren(el("b", "Nutzung"));
+    for (const [w, n] of [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]]) { const x = k[w], z = el("p");
+      z.textContent = n + ": " + (x && typeof x.p === "number" ? Math.round(x.p) + " % verbraucht" : "unbekannt") + (x && x.h ? " · " + x.h : "") + (x ? " · gemeldet " + new Date(x.t).toLocaleString("de-DE") : ""); nz.append(z); }
+    nz.append(el("p", "Von den KIs selbst gemeldet, nicht live gemessen: Claude und ChatGPT bieten keine Abfrage ihrer Abo-Kontingente an.", "leise")); });
   const liste = el("div"); box.append(t, zeile, liste, el("p", "Angemeldet als " + (u.email || "?"), "leise"));
   los.onclick = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true;
     const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
