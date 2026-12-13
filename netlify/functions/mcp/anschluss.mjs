@@ -47,7 +47,8 @@ const WERKZEUGE = [
       url: { type: "string", description: "Öffentliche https-Adresse der Videodatei (MP4, höchstens 200 MB)." },
       datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf, statt url." },
       frage: { type: "string", description: "Was Gemini liefern soll. Standard: wörtliches Transkript mit Zeitangaben (mm:ss), Sprecher (Lehrkraft, Kind) und kurze Beschreibung des Sichtbaren je Abschnitt." },
-      max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } } } },
+      max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." },
+      schnell: { type: "boolean", description: "Flash-Lite statt Flash: schneller, etwas ungenauer. Hilft, wenn Gemini zu langsam war; sonst die frage auf einen Zeitabschnitt begrenzen." } } } },
   { name: "ki_modelle", title: "Verfügbare Modelle",
     description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
   { name: "unterlagen_suchen", title: "Unterlagen durchsuchen",
@@ -692,12 +693,16 @@ authM.onAuthStateChanged(auth, zeige);
     if (zustand !== "ACTIVE") return "Hochgeladen, Gemini verarbeitet noch. Gleich erneut aufrufen mit datei: \"" + datei + "\" (und derselben frage).";
     const frage = text(arg.frage, 8000) || "Erstelle ein möglichst wörtliches Transkript dieses Unterrichtsvideos mit Zeitangaben (mm:ss) am Anfang jeder Äußerung und Sprecherangabe (Lehrkraft, Kind, Klasse). Beschreibe zusätzlich nach jedem Abschnitt in eckigen Klammern kurz, was zu sehen ist (Sitzordnung, Material, Gesten, Bewegung der Lehrkraft, Verhalten der Kinder, Störungen). Nichts erfinden; Unverständliches als [unverständlich] markieren.";
     const max = Math.min(Math.max(Number(arg.max_tokens) || 8000, 500), 16000);
-    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten];
-    for (const modell of kandidaten) {
+    // Schnell genug für das 25-Sekunden-Fenster: wenig Denken, niedrige Bildauflösung (Ton bleibt voll). schnell: Flash-Lite.
+    const kandidaten = [...I.MODELLE[arg.schnell ? "gemini-lite" : "gemini-flash"].kandidaten];
+    let extra = { thinkingConfig: { thinkingLevel: "low" }, mediaResolution: "MEDIA_RESOLUTION_LOW" };
+    for (let i = 0; i < kandidaten.length; i++) {
+      const modell = kandidaten[i];
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
         signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: uri } }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: uri } }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2, ...extra } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
+      if (!r.ok && r.status === 400 && Object.keys(extra).length) { const t = r.text ? await r.text() : ""; if (/thinking|resolution|unknown|unsupported|invalid/i.test(t)) { extra = {}; i--; continue; } return "Gemini-Fehler (HTTP 400): " + t.slice(0, 300); };
       if (!r.ok) { if (r.status === 0) return "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
