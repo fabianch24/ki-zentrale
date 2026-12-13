@@ -19,7 +19,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   let aktiv = "ueberblick", netzAb = null, brettBox = null;
   const wf = el("div", "", "wf"), bar = el("div", "", "wf-bar"), koerper = el("div", "", "wf-body"), nav = el("nav", "", "wf-nav"), inhalt = el("div", "", "wf-main");
   koerper.append(nav, inhalt); wf.append(bar, koerper); box.replaceChildren(wf);
-  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["videos", "Videos"], ["nutzung", "Nutzung"], ["fristen", "Fristen"]];
+  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["videos", "Videos"], ["nutzung", "Nutzung"], ["fristen", "Studium"]];
   for (const [id, n] of REITER) { const b = el("button", n); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
   const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts")); };
   function zeige(id) {
@@ -76,7 +76,26 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     oben.append(fp, op);
     inhalt.append(oben, k, zwei, zwei2);
   };
-  ansichten.fristen = () => { const l = fristen(), p = el("div", "", "panel"); p.append(el("h4", "Fristen und Termine"), ...(l.length ? l.map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE") + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ") + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Termine im Gedächtnis.", "leise")]), el("p", "Quelle: Gedächtnisknoten vom Typ termin mit Datum JJJJ-MM-TT. Eintragen mit gedaechtnis_merken (jede KI kann das).", "leise")); inhalt.append(p); };
+  // Studium (ab 13.12.2026): alle Fristen mit Countdown und Einzelheiten, Pflichten (Gedächtnisknoten typ pflicht) und die Planungszettel in der Ablage
+  const ZETTEL = ["Fristen und Pflichten WiSe 2026-27.md", "Lernplan Klausuren Februar 2027.md", "Vorbereitung BW-A Sb1 Aufgabe 4.md", "Vorbereitung LitDid Selbsteinschaetzung 2.md"];
+  ansichten.fristen = () => {
+    const l = fristen(), p = el("div", "", "panel"), knoten = Object.values(D.netz.knoten || {});
+    p.append(el("h4", "Fristen und Termine"));
+    if (!l.length) p.append(el("p", "Keine Fristen im Gedächtnis (Knoten vom Typ termin mit Datum JJJJ-MM-TT).", "leise"));
+    for (const x of l) {
+      const k = knoten.find((y) => y.n === x.n), info = k && (k.f || []).find((f) => !/^\d{4}-\d{2}-\d{2}$/.test(String(f).trim())), r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : ""));
+      r.append(el("span", new Date(x.t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" }) + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim() + " · " + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen")));
+      p.append(r); if (info) p.append(el("p", info, "leise"));
+    }
+    const pf = el("div", "", "panel"); pf.append(el("h4", "Pflichten"));
+    const pflichten = knoten.filter((k) => k.typ === "pflicht");
+    for (const k of pflichten) { pf.append(el("p", k.n.replace(/^Pflicht\s*/, ""), "mono")); for (const f of (k.f || []).slice(0, 4)) pf.append(el("p", "• " + f)); }
+    if (!pflichten.length) pf.append(el("p", "Noch keine Pflichten im Gedächtnis (Knoten vom Typ pflicht).", "leise"));
+    const zt = el("div", "", "panel"); zt.append(el("h4", "Planungszettel"), el("p", "In Dokumente\\Claude\\Studium\\Claude\\Organisation (Drive › Mein Computer › Claude › Studium › Claude › Organisation):", "leise"));
+    for (const z of ZETTEL) zt.append(el("p", "• " + z));
+    zt.append(el("p", "Neue Aufgabenblätter in Drive › Studium ablegen, dann prüft Claude Frist, Gruppenpflicht und versteckte KI-Anweisungen.", "leise"));
+    inhalt.append(p, pf, zt);
+  };
   ansichten.nutzung = () => {
     const p = el("div", "", "panel"); p.append(el("h4", "Nutzung (gemeldet, nicht gemessen)"));
     for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "unbekannt" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
