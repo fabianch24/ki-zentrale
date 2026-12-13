@@ -53,13 +53,13 @@ const WERKZEUGE = [
     description: "Sucht in der Doku aller drei Repos: Bauplan und Änderungsprotokoll des Klausurtrainers, Übergaben (Stand, Regeln), LIESMICH und Versionsverlauf des Kraftbuchs, LIESMICH der KI-Zentrale, dazu Kopfkommentare der Klausurtrainer-Quelldateien. Zuerst hier suchen statt ganze Dateien zu lesen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
-    description: "Liest das gemeinsame Gedächtnis von Fabian (alle Projekte und KIs: Klausurtrainer, Kraftbuch, KI-Zentrale, Studium, Privates): Wissensnetz aus Knoten (Entscheidungen, Regeln, Vorlieben, Personen, Ideen, Fallen, Termine …) mit Fakten und Kanten. VOR jeder größeren Aufgabe kurz nach dem Thema oder Projekt suchen, statt Übergaben oder Dateien zu lesen. Mit Suchbegriff: Treffer ausführlich, Nachbarn nach Stärke kurz (voll: true für alles). Ohne: die wichtigsten Knoten. Fakten mit „Achtung:“ stehen zuerst.",
+    description: "Liest das gemeinsame Gedächtnis aller Projekte. Vor größeren Aufgaben nach Projekt oder Thema suchen statt Dateien lesen. Mit suche: Treffer ausführlich, Nachbarn kurz (voll: true = alles); ohne: wichtigste Knoten. „Achtung:“-Fakten zuerst.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 }, voll: { type: "boolean", description: "alle Fakten auch der Nachbarn; sonst nur Treffer ausführlich (spart Tokens)" } } } },
   { name: "meldungen_lesen", title: "Gemeldete Aufgaben lesen",
     description: "Aufgaben, die Fabian in der App als falsch oder unklar gemeldet hat (Kennung, Grund, Datum, Anfang der Aufgabe). Sie kommen in der App nicht mehr dran, bis sie korrigiert sind. Korrigieren: Aufgabe in src/inhalt/<fach>/vNN.json bzw. vNN.py ändern oder in src/daten.py unter OHNE aufnehmen. Danach nimmt Fabian die Meldung im Profil zurück.",
     inputSchema: { type: "object", properties: {} } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
-    description: "Ergänzt das gemeinsame Gedächtnis (alle Projekte) um Knoten (Name, Typ wie entscheidung, regel, vorliebe, person, idee, fakt, lektion, frage, termin, aufgabe, projekt, fach, ordner, datei; p = Projekt; Aliase, Fakten) und Kanten (von, zu, Beziehung). Nach jeder Sitzung Entscheidungen, Regeln, Fallen und Offenes festhalten, jeden Knoten an ein Projekt oder Fabian binden. Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
+    description: "Ergänzt das gemeinsame Gedächtnis um Knoten (n, typ, p = Projekt, a = Aliase, f = Fakten) und Kanten (von, zu, rel). Gleiche Namen werden ein Knoten, wiederholte Kanten stärker. Nur Gesagtes oder Eindeutiges (EXTRACTED), sonst INFERRED. Typen z. B. entscheidung, regel, vorliebe, idee, fakt, lektion, frage, aufgabe, termin (Datum JJJJ-MM-TT).",
     inputSchema: { type: "object", properties: {
       knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
@@ -67,7 +67,7 @@ const WERKZEUGE = [
     description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
     inputSchema: { type: "object", properties: { pfad: { type: "array", minItems: 2, maxItems: 8, items: { type: "string" } }, rel: { type: "string" } }, required: ["pfad"] } },
   { name: "gedaechtnis_pflegen", title: "Gedächtnis aufräumen",
-    description: "Räumt das Gedächtnis auf. liste: alle Knoten mit Typ und Zahl der Verbindungen, alle Kanten, lose Knoten und Inseln ohne Weg zu Fabian. loeschen: Knoten samt Kanten. umbenennen: neuer Name (der alte bleibt Alias, außer ohne_alias); gibt es den neuen Namen schon, werden beide zusammengeführt. setzen: Typ, Aliase oder Fakten ersetzen. kanten_weg: alle Verbindungen zwischen zwei Knoten entfernen. Danach mit gedaechtnis_merken sinnvoll verbinden. Nichts erfinden.",
+    description: "Gedächtnis aufräumen: liste (Knoten, Kanten, lose Knoten), loeschen (samt Kanten), umbenennen (alter Name bleibt Alias; gibt es den neuen schon, wird zusammengeführt), setzen (Typ, Aliase, Fakten ersetzen), kanten_weg. Nichts erfinden.",
     inputSchema: { type: "object", properties: {
       liste: { type: "boolean" },
       loeschen: { type: "array", maxItems: 40, items: { type: "string" } },
@@ -107,7 +107,7 @@ WERKZEUGE.push(
       pfade: { type: "array", maxItems: 8, items: { type: "string" }, description: "Optional: bis zu 8 Dateien mit einer gemeinsamen frage (statt einzeln zu lesen)." },
       frage: { type: "string", description: "Optional, spart Tokens bei langen Dateien: ein kostenloses Modell liest die Datei (bis 60000 Zeichen ab von) und liefert nur die Antwort mit Zeilennummern, nicht den Text. Wichtiges danach mit von/bis nachlesen." } } } },
   { name: "repo_aendern", title: "Repository ändern (Commit auf main)",
-    description: "Ändert Dateien in einem Commit auf main. Pro Datei entweder ersetzen (jedes alt muss genau einmal vorkommen, sonst wird nichts geändert) oder inhalt (ganze Datei, auch neu). loeschen entfernt Dateien. Danach baut, prüft und veröffentlicht GitHub automatisch, nur bei Grün (github_laeufe). Nie Schlüssel oder Passwörter hineinschreiben.",
+    description: "Ändert Dateien in einem Commit auf main: pro Datei ersetzen (jedes alt genau einmal, sonst passiert nichts) oder inhalt (ganze Datei, auch neu); loeschen. GitHub baut und prüft danach (github_laeufe). Nie Schlüssel hineinschreiben.",
     inputSchema: { type: "object", properties: {
       repo: REPO_FELD,
       nachricht: { type: "string", description: "Commit-Nachricht, z. B. „5.18: …“" },
@@ -121,12 +121,12 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { repo: REPO_FELD, suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app (Klausurtrainer) oder src (Kraftbuch)" },
       anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." } }, required: ["suche"] } },
   { name: "lagebericht", title: "Lagebericht in einem Aufruf",
-    description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden mit den wichtigen Protokollzeilen, neue Vorlesungen und Drive-Wissen aus den letzten Commits, Stand der Texterkennung und offene Meldungen aus der App.",
+    description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden, neue Vorlesungen und Drive-Wissen, Stand der Texterkennung, offene App-Meldungen.",
     inputSchema: { type: "object", properties: {} } });
 // Ab 5.53 (weniger Aufrufe, Fabians Wunsch: Aufwand passend zur Anfrage): Einstieg in einem Aufruf und ganze Drive-Dateien lesen
 WERKZEUGE.push(
   { name: "kontext", title: "Einstieg für Studienaufgaben",
-    description: "Ein Aufruf statt drei: die Wege aus dem Gedächtnis zum Fach (Ordner, Abgabe-Hinweise, Regeln) und die besten Stellen aus Folien und Drive-Dateien zur Frage. Für kurze Fragen reicht das allein. Ganze Datei danach mit unterlagen_lesen.",
+    description: "Ein Aufruf statt drei: Wege aus dem Gedächtnis zum Fach (Ordner, Abgabe-Hinweise, Regeln) plus beste Stellen aus Folien und Drive-Dateien zur Frage. Danach ggf. unterlagen_lesen.",
     inputSchema: { type: "object", properties: { frage: { type: "string", description: "Worum es geht, z. B. „Lernziel zur Ribbeck-Ballade“." }, fach: FACH,
       anzahl: { type: "integer", minimum: 1, maximum: 8, description: "Stellen aus den Unterlagen (Standard 4)." } }, required: ["frage"] } },
   { name: "unterlagen_lesen", title: "Drive-Datei ganz lesen",
@@ -468,7 +468,11 @@ authM.onAuthStateChanged(auth, zeige);
       + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten)";
   }
   function netzText(N, frage, anzahl, voll) {
-    const ids = Object.keys(N.knoten), grad = {}, staerke = (x) => x.z || 1;
+    const ids = Object.keys(N.knoten), grad = {};
+    // Sanftes Vergessen (ab 13.12.2026): Beim Sortieren verliert eine Kante an Gewicht, je länger sie nicht benutzt wurde (Halbwertszeit 120 Tage).
+    // Nichts wird gelöscht, die Anzeige „Stärke“ bleibt der echte Zähler. Regeln, Entscheidungen, Vorlieben, Personen und Termine bleiben ungedämpft.
+    const FEST = new Set(["regel", "entscheidung", "vorliebe", "person", "termin", "fehler", "lektion"]), nu = jetzt(), fest = (x) => FEST.has((N.knoten[x.von] || {}).typ) || FEST.has((N.knoten[x.zu] || {}).typ);
+    const staerke = (x) => (x.z || 1) * (x.t && !fest(x) ? Math.max(0.2, 0.5 ** (Math.max(0, nu - x.t) / (120 * 864e5))) : 1);
     for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
     const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
     const punkte = (id) => { const x = N.knoten[id], s = [x.n, ...(x.a || []), ...(x.f || []), x.typ].join(" ").toLowerCase(); return woerter.reduce((p, w) => p + (s.includes(w) ? (x.n.toLowerCase().includes(w) ? 3 : 1) : 0), 0); };
