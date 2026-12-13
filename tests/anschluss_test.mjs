@@ -127,6 +127,10 @@ ok(liste.result.tools.length === 27 && liste.result.tools.find((w) => w.name ===
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
+const fu = await ruf("ki_frage", { aufgabe: 'werkzeug ki_modelle {}' });
+ok(!fu.isError && /gemini-lite/.test(fu.content[0].text), "ki_frage: Umweg 'werkzeug <name> {json}' ruft ein anderes Werkzeug");
+const fx = await ruf("ki_frage", { aufgabe: "werkzeug gibtsnicht {}" });
+ok(fx.isError && /unbekannt/.test(fx.content[0].text), "ki_frage: Umweg mit unbekanntem Werkzeug meldet Fehler");
 const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
 ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
 const m = await ruf("ki_modelle", {});

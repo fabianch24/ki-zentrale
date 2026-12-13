@@ -497,6 +497,14 @@ authM.onAuthStateChanged(auth, zeige);
     const ende = jetzt() + 24000, anfrage = (x) => ({ system: text(x.system, 4000) || "Du arbeitest Claude zu. Antworte genau, knapp und auf Deutsch, wenn die Aufgabe nicht anders verlangt. Erfinde nichts.",
       nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
     if (name === "ki_frage") {
+      // Umweg für Sitzungen, deren Werkzeugliste veraltet ist (neue Werkzeuge erscheinen erst nach Neuverbinden):
+      // aufgabe = 'werkzeug <name> {json}' ruft das Werkzeug <name> mit diesen Argumenten auf.
+      const umweg = /^\s*werkzeug\s+([a-z_]+)\s*(\{[\s\S]*\})?\s*$/.exec(String(arg.aufgabe || ""));
+      if (umweg && umweg[1] !== "ki_frage") {
+        if (!WERKZEUGE.some((w) => w.name === umweg[1])) throw new Error("Werkzeug unbekannt: " + umweg[1]);
+        let a2 = {}; try { a2 = umweg[2] ? JSON.parse(umweg[2]) : {}; } catch (e) { throw new Error("Argumente sind kein gültiges JSON"); }
+        return werkzeug(umweg[1], a2, a);
+      }
       if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
       const erlaubt = new Set(I.status("besitzer", a).modelle.map((m) => m.id));
       const r = arg.modell && erlaubt.has(arg.modell) ? await I.frageModell(arg.modell, anfrage(arg), ende)
