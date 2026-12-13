@@ -41,6 +41,13 @@ const WERKZEUGE = [
   { name: "ki_rat", title: "Mehrere Modelle fragen",
     description: "Stellt dieselbe Aufgabe zwei bis vier kostenlosen Modellen aus verschiedenen Familien und gibt alle Antworten nebeneinander zurück. Für Zweitmeinungen und zum Vergleichen.",
     inputSchema: { type: "object", properties: { aufgabe: { type: "string" }, system: { type: "string" }, anzahl: { type: "integer", minimum: 2, maximum: 4 } }, required: ["aufgabe"] } },
+  { name: "video_ansehen", title: "Video mit Gemini ansehen",
+    description: "Lässt Gemini ein Video (MP4-Adresse) mit Bild und Ton ansehen und beantwortet eine Frage dazu, z. B. Transkript mit Zeitangaben und Beschreibung des Geschehens. Spart Claude das Ansehen einzelner Bilder. Ablauf: erster Aufruf mit url lädt das Video zu Gemini hoch und gibt eine datei-Kennung zurück; ist Gemini noch nicht fertig, später mit datei (und frage) erneut aufrufen. Die Antwort ist ungeprüft.",
+    inputSchema: { type: "object", properties: {
+      url: { type: "string", description: "Öffentliche https-Adresse der Videodatei (MP4, höchstens 200 MB)." },
+      datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf, statt url." },
+      frage: { type: "string", description: "Was Gemini liefern soll. Standard: wörtliches Transkript mit Zeitangaben (mm:ss), Sprecher (Lehrkraft, Kind) und kurze Beschreibung des Sichtbaren je Abschnitt." },
+      max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } } } },
   { name: "ki_modelle", title: "Verfügbare Modelle",
     description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
   { name: "unterlagen_suchen", title: "Unterlagen durchsuchen",
@@ -511,6 +518,14 @@ authM.onAuthStateChanged(auth, zeige);
     const ende = jetzt() + 24000, anfrage = (x) => ({ system: text(x.system, 4000) || "Du arbeitest Claude zu. Antworte genau, knapp und auf Deutsch, wenn die Aufgabe nicht anders verlangt. Erfinde nichts.",
       nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
     if (name === "ki_frage") {
+      // Umweg für Sitzungen, deren Werkzeugliste veraltet ist (neue Werkzeuge erscheinen erst nach Neuverbinden):
+      // aufgabe = 'werkzeug <name> {json}' ruft das Werkzeug <name> mit diesen Argumenten auf.
+      const umweg = /^\s*werkzeug\s+([a-z_]+)\s*(\{[\s\S]*\})?\s*$/.exec(String(arg.aufgabe || ""));
+      if (umweg && umweg[1] !== "ki_frage") {
+        if (!WERKZEUGE.some((w) => w.name === umweg[1])) throw new Error("Werkzeug unbekannt: " + umweg[1]);
+        let a2 = {}; try { a2 = umweg[2] ? JSON.parse(umweg[2]) : {}; } catch (e) { throw new Error("Argumente sind kein gültiges JSON"); }
+        return werkzeug(umweg[1], a2, a);
+      }
       if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
       const erlaubt = new Set(I.status("besitzer", a).modelle.map((m) => m.id));
       const r = arg.modell && erlaubt.has(arg.modell) ? await I.frageModell(arg.modell, anfrage(arg), ende)
@@ -535,6 +550,7 @@ authM.onAuthStateChanged(auth, zeige);
       const erg = await Promise.allSettled(stimmen.map((id) => I.frageModell(id, anfrage(arg), ende)));
       return erg.map((r, i) => "### " + I.MODELLE[stimmen[i]].name + "\n" + (r.status === "fulfilled" ? r.value.text + herkunft(r.value) : "(keine Antwort: " + meldung(r.reason) + ")")).join("\n\n") || "Keine Modelle eingerichtet.";
     }
+    if (name === "video_ansehen") return videoAnsehen(arg, jetzt() + 25000);
     if (name === "ki_modelle") {
       const s = I.status("besitzer", a);
       return "Modelle:\n" + s.modelle.map((m) => "- " + m.id + ": " + m.name + " (" + m.familie + ", " + m.anbieter + ")").join("\n") + "\n\nAnbieter: " + s.anbieter.map((x) => x.name + (x.bereit ? "" : " (nicht eingerichtet)")).join(", ");
@@ -641,6 +657,55 @@ authM.onAuthStateChanged(auth, zeige);
   }
 
   /* --- Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis (dieselbe Prüfung wie „Mein Tag“) --- */
+  // Video mit Gemini ansehen: Datei über die Files-API hochladen (resumable), warten bis ACTIVE, dann generateContent mit file_data.
+  async function videoAnsehen(arg, ende) {
+    const k = env("GEMINI_API_KEY");
+    if (!k) return "Gemini ist nicht eingerichtet (GEMINI_API_KEY fehlt).";
+    const G = "https://generativelanguage.googleapis.com";
+    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "";
+    if (!datei) {
+      let u; try { u = new URL(String(arg.url || "")); } catch (e) { return "url oder datei fehlt."; }
+      if (u.protocol !== "https:" || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname)) return "Nur öffentliche https-Adressen.";
+      const r = await holen(u.toString(), { signal: AbortSignal.timeout(Math.max(ende - jetzt() - 8000, 3000)) });
+      if (!r.ok) return "Video nicht ladbar (HTTP " + r.status + ").";
+      const typ = (r.headers.get("content-type") || "video/mp4").split(";")[0];
+      const daten = new Uint8Array(await r.arrayBuffer());
+      if (daten.length > 200e6) return "Video zu groß (" + Math.round(daten.length / 1e6) + " MB).";
+      const start = await holen(G + "/upload/v1beta/files", { method: "POST", headers: { "x-goog-api-key": k, "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(daten.length), "X-Goog-Upload-Header-Content-Type": typ, "content-type": "application/json" },
+        body: JSON.stringify({ file: { display_name: u.pathname.split("/").pop().slice(0, 100) } }) });
+      const ziel = start.headers.get("x-goog-upload-url");
+      if (!ziel) return "Gemini-Upload abgelehnt (HTTP " + start.status + "): " + (await start.text()).slice(0, 300);
+      const hoch = await holen(ziel, { method: "POST", headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize", "content-length": String(daten.length) }, body: daten });
+      const j = await hoch.json().catch(() => ({}));
+      if (!j.file || !j.file.name) return "Gemini-Upload fehlgeschlagen (HTTP " + hoch.status + "): " + JSON.stringify(j).slice(0, 300);
+      datei = j.file.name;
+    }
+    let zustand = "", uri = "", mime = "video/mp4";
+    while (jetzt() < ende - 4000) {
+      const f = await (await holen(G + "/v1beta/" + datei, { headers: { "x-goog-api-key": k } })).json().catch(() => ({}));
+      zustand = f.state || ""; uri = f.uri || ""; mime = f.mimeType || mime;
+      if (zustand === "FAILED") return "Gemini konnte das Video nicht verarbeiten (" + datei + ").";
+      if (zustand === "ACTIVE") break;
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    if (zustand !== "ACTIVE") return "Hochgeladen, Gemini verarbeitet noch. Gleich erneut aufrufen mit datei: \"" + datei + "\" (und derselben frage).";
+    const frage = text(arg.frage, 8000) || "Erstelle ein möglichst wörtliches Transkript dieses Unterrichtsvideos mit Zeitangaben (mm:ss) am Anfang jeder Äußerung und Sprecherangabe (Lehrkraft, Kind, Klasse). Beschreibe zusätzlich nach jedem Abschnitt in eckigen Klammern kurz, was zu sehen ist (Sitzordnung, Material, Gesten, Bewegung der Lehrkraft, Verhalten der Kinder, Störungen). Nichts erfinden; Unverständliches als [unverständlich] markieren.";
+    const max = Math.min(Math.max(Number(arg.max_tokens) || 8000, 500), 16000);
+    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten];
+    for (const modell of kandidaten) {
+      if (jetzt() > ende - 1000) break;
+      const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
+        signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: uri } }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
+      if (!r.ok) { if (r.status === 0) return "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+      const j = await r.json();
+      const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
+      return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + "), datei: " + datei;
+    }
+    return "Kein Gemini-Modell erreichbar. Erneut aufrufen mit datei: \"" + datei + "\".";
+  }
+
   async function ablage(a, daten) {
     const tok = await firebaseIdToken(a && a.rt);
     const r = await holen(env("STUDIUM_URL") || STUDIUM_SKRIPT, { method: "POST", body: JSON.stringify({ ...daten, token: tok }), redirect: "follow", signal: AbortSignal.timeout(22000) });

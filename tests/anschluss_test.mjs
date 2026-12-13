@@ -135,6 +135,10 @@ const rlm = await ruf("repo_lesen", { pfade: ["src/app/10-kern.js", "src/app/10-
 ok(!rlm.isError && /2 Dateien/.test(rlm.content[0].text) && /Ausgelagert/.test(rlm.content[0].text), "repo_lesen mit pfade und frage: mehrere Dateien in einem Aufruf");
 const ulf = await ruf("unterlagen_lesen", { name: "Aufgabe 4", frage: "Was ist verlangt?" });
 ok(!ulf.isError && /Ausgelagert an ein kostenloses Modell/.test(ulf.content[0].text), "unterlagen_lesen mit frage: ausgelagert");
+const fu = await ruf("ki_frage", { aufgabe: 'werkzeug ki_modelle {}' });
+ok(!fu.isError && /gemini-lite/.test(fu.content[0].text), "ki_frage: Umweg 'werkzeug <name> {json}' ruft ein anderes Werkzeug");
+const fx = await ruf("ki_frage", { aufgabe: "werkzeug gibtsnicht {}" });
+ok(fx.isError && /unbekannt/.test(fx.content[0].text), "ki_frage: Umweg mit unbekanntem Werkzeug meldet Fehler");
 const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
 ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
 const ts = await ruf("tagesstart", {});
