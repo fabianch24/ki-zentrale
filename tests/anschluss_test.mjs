@@ -228,6 +228,8 @@ const al = await ruf("ablage_liste", {});
 ok(!al.isError && /Leitfaden\.md/.test(al.content[0].text) && /\[Ordner\] Gedächtnis/.test(al.content[0].text) && ablageRuf.token === "fb-id" && ablageRuf.was === "claude-liste", "ablage_liste: über das Google-Skript mit Fabians Ausweis");
 const ae = await ruf("ablage_lesen", { pfad: "Leitfaden.md", von: 2, bis: 2 });
 ok(!ae.isError && /Zeile 2/.test(ae.content[0].text) && !/Zeile 3/.test(ae.content[0].text) && /stand 2026-12-08T08:00:00Z/.test(ae.content[0].text), "ablage_lesen: Text mit Stand, Zeilen von/bis");
+const af = await ruf("ablage_lesen", { pfad: "Leitfaden.md", frage: "Worum geht es?" });
+ok(!af.isError && /Ausgelagert an ein kostenloses Modell/.test(af.content[0].text), "ablage_lesen mit frage: ausgelagert");
 const aw = await ruf("ablage_lesen", { pfad: "Guide.docx" });
 ok(!aw.isError && /  2│Machen/.test(aw.content[0].text), "ablage_lesen: Word-Absätze mit Nummer");
 const as = await ruf("ablage_aendern", { pfad: "Leitfaden.md", ersetzen: [{ alt: "Zeile 2", neu: "Zeile zwei" }], stand: "2026-12-08T08:00:00Z" });

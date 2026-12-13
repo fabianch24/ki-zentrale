@@ -140,7 +140,7 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { pfad: { type: "string", description: "Ordner unter Dokumente\\Claude, mit / oder \\" } } } },
   { name: "ablage_lesen", title: "Dokumente\\Claude: Datei lesen",
     description: "Liest eine Datei aus Dokumente\\Claude, z. B. „Leitfaden.md“, „Regeln für Claude.md“ oder „Guide.docx“. Textdateien kommen als Text (lange in Teilen über von/bis, Zeilen ab 1), Word-Dateien als nummerierte Absätze für ablage_aendern. Gibt den Stand (Zeit der letzten Änderung) mit, den ablage_aendern als stand nimmt.",
-    inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 } }, required: ["pfad"] } },
+    inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 }, frage: { type: "string", description: "Optional, nur Textdateien: ein kostenloses Modell liest und liefert nur die Antwort (spart Tokens)." } }, required: ["pfad"] } },
   { name: "ablage_aendern", title: "Dokumente\\Claude: Datei ändern",
     description: "Ändert eine Datei in Dokumente\\Claude, auch wenn der PC aus ist; Drive für Desktop bringt die Änderung auf den PC, sobald er online ist, und Drive hebt die alte Fassung auf. Textdateien: ersetzen (jedes alt genau einmal, sonst wird nichts geändert) oder inhalt (ganze Datei; mit neu: true auch eine neue Datei in einem vorhandenen Ordner). Word (.docx): absaetze mit Schritten {op: \"text\", nr, text}, {op: \"weg\", nr}, {op: \"verschieben\", nr, nach} (nach 0 = Anfang), {op: \"neu\", nach, text, wie} (Format wie Absatz wie, sonst wie nach); Nummern wie bei ablage_lesen, jeweils nach den vorigen Schritten gezählt. stand aus ablage_lesen mitgeben: Hat sich die Datei seitdem geändert, wird nichts geschrieben.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
@@ -641,6 +641,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (Array.isArray(j.absaetze)) return kopf + " · Word, " + j.absaetze.length + " Absätze (Nummern für ablage_aendern)\n" + j.absaetze.map((t, i) => String(i + 1).padStart(3) + "│" + String(t).replace(/\n/g, "↵")).join("\n");
       if (typeof j.text === "string") {
         const z = j.text.split("\n"), von = Math.max(1, Number(arg.von) || 1), bis = Math.min(z.length, Number(arg.bis) || z.length), teil = z.slice(von - 1, bis).join("\n");
+        if (text(arg.frage, 800) && teil.trim()) { const r = await auslagern(z.slice(von - 1, bis).map((t, i) => String(von + i).padStart(5) + "│" + t).join("\n"), arg.frage, jetzt() + 24000); if (r) return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r); }
         return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 60000 ? teil.slice(0, 60000) + "\n[gekürzt, weiter mit von/bis]" : teil);
       }
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
