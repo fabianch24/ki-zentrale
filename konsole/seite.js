@@ -53,7 +53,7 @@ export function starte(box, { fs, db, uid, email }) {
       const ev = D.log.filter((e) => e.p === p.id), woche = ev.filter((e) => jetzt - e.t < WOCHE), auf = offenAuf.filter((x) => x.p === p.id), t = el("div", "", "tile"), h = el("h4", p.name);
       const rot = D.auf.some((x) => x.p === p.id && x.s === "frage"); h.append(el("span", rot ? "Frage" : auf.length ? auf.length + " offen" : ev[0] && jetzt - ev[0].t < 864e5 ? "aktiv" : "ruhig", "pill" + (rot ? " w" : auf.length ? "" : " o")));
       t.append(h, el("span", p.text, "mono"), el("span", "Zuletzt: " + (ev[0] ? vor(ev[0].t) + " · " + ev[0].wer : "nichts aufgezeichnet"), "mono"), el("span", woche.length + " Aufrufe in 7 Tagen", "mono"));
-      if (p.id === "studium") { const f = l[0]; if (f) t.append(el("span", (f.tage === 0 ? "heute" : "in " + f.tage + " Tagen") + ": " + f.n, "mono frist" + (f.tage <= 3 ? " bald" : ""))); }
+      if (p.id === "studium") { const f = l[0]; if (f) t.append(el("span", (f.tage === 0 ? "heute" : "in " + f.tage + " Tagen") + ": " + f.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), "mono frist" + (f.tage <= 3 ? " bald" : ""))); }
       const z = el("span", "", "mono"); if (p.seite) z.append(el("a", "Seite", "", { href: p.seite, target: "_blank", rel: "noopener" }), document.createTextNode(" "));
       if (p.repo) z.append(el("a", "Code", "", { href: "https://github.com/" + p.repo, target: "_blank", rel: "noopener" })); t.append(z); k.append(t);
     }
@@ -65,7 +65,16 @@ export function starte(box, { fs, db, uid, email }) {
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
     const fr = el("div", "", "panel"); fr.append(el("h4", "Fristen"), ...(l.length ? l.slice(0, 5).map((x) => el("p", x.n + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"), "frist" + (x.tage <= 3 ? " bald" : ""))) : [el("p", "Noch keine.", "leise")]));
     const zwei2 = el("div", "", "two"); zwei2.append(kis, fr);
-    inhalt.append(k, zwei, zwei2);
+    // Startseite (13.12.2026): oben Fristen mit Countdown und offene Punkte je Projekt (Gedächtnisknoten vom Typ frage/aufgabe), darunter wie bisher.
+    const oben = el("div", "", "two"), fp = el("div", "", "panel"), op = el("div", "", "panel");
+    fp.append(el("h4", "Nächste Fristen"), ...(l.length ? l.slice(0, 6).map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim() + " · " + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Fristen im Gedächtnis (Knoten vom Typ termin mit Datum JJJJ-MM-TT).", "leise")]));
+    op.append(el("h4", "Offene Punkte"));
+    const punkte = Object.values(D.netz.knoten || {}).filter((x) => x.typ === "frage" || x.typ === "aufgabe");
+    for (const pr of PROJEKTE) { const mine = punkte.filter((x) => x.p === pr.id).slice(0, 4); if (mine.length) { op.append(el("p", pr.name, "mono")); for (const x of mine) op.append(el("p", "• " + x.n, "")); } }
+    const ohneP = punkte.filter((x) => !PROJEKTE.some((pr) => pr.id === x.p)).slice(0, 4); if (ohneP.length) { op.append(el("p", "Allgemein", "mono")); for (const x of ohneP) op.append(el("p", "• " + x.n, "")); }
+    if (!punkte.length) op.append(el("p", "Nichts offen. Offene Punkte stehen im Gedächtnis als Knoten vom Typ frage oder aufgabe (Feld p = Projekt).", "leise"));
+    oben.append(fp, op);
+    inhalt.append(oben, k, zwei, zwei2);
   };
   ansichten.fristen = () => { const l = fristen(), p = el("div", "", "panel"); p.append(el("h4", "Fristen und Termine"), ...(l.length ? l.map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE") + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ") + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Termine im Gedächtnis.", "leise")]), el("p", "Quelle: Gedächtnisknoten vom Typ termin mit Datum JJJJ-MM-TT. Eintragen mit gedaechtnis_merken (jede KI kann das).", "leise")); inhalt.append(p); };
   ansichten.nutzung = () => {

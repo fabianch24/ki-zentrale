@@ -104,6 +104,7 @@ WERKZEUGE.push(
     description: "Liest eine Textdatei vom aktuellen Stand auf main, mit Zeilennummern (Format „  12│Text“; beim Ersetzen nur den Text nach │ verwenden). Lange Dateien in Teilen über von/bis. Ohne pfad: Liste aller Dateien mit Größe.",
     inputSchema: { type: "object", properties: { repo: REPO_FELD, pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
       unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" },
+      pfade: { type: "array", maxItems: 8, items: { type: "string" }, description: "Optional: bis zu 8 Dateien mit einer gemeinsamen frage (statt einzeln zu lesen)." },
       frage: { type: "string", description: "Optional, spart Tokens bei langen Dateien: ein kostenloses Modell liest die Datei (bis 60000 Zeichen ab von) und liefert nur die Antwort mit Zeilennummern, nicht den Text. Wichtiges danach mit von/bis nachlesen." } } } },
   { name: "repo_aendern", title: "Repository ändern (Commit auf main)",
     description: "Ändert Dateien in einem Commit auf main. Pro Datei entweder ersetzen (jedes alt muss genau einmal vorkommen, sonst wird nichts geändert) oder inhalt (ganze Datei, auch neu). loeschen entfernt Dateien. Danach baut, prüft und veröffentlicht GitHub automatisch, nur bei Grün (github_laeufe). Nie Schlüssel oder Passwörter hineinschreiben.",
@@ -157,6 +158,9 @@ WERKZEUGE.push(
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
+WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
+  description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
+  inputSchema: { type: "object", properties: { projekt: { type: "string", description: "Optional: nur dieses Projekt (klausurtrainer, kraftbuch, ki-zentrale, studium)." } } } });
 WERKZEUGE.push({ name: "nutzung_melden", title: "Eigene Nutzung in der Konsole melden",
   description: "Meldet, wie viel vom Kontingent einer KI verbraucht ist, damit Fabian es in der Konsole sieht. Nur melden, was du wirklich weißt (z. B. aus einer Limit-Meldung oder von Fabian), sonst prozent weglassen und in hinweis schreiben, was bekannt ist.",
   inputSchema: { type: "object", properties: { ki: { type: "string", enum: ["claude", "codex", "gemini"] }, prozent: { type: "number", minimum: 0, maximum: 100, description: "Verbraucht in Prozent." }, hinweis: { type: "string", description: "z. B. „Wochenlimit, Neustart Mo 9 Uhr“ oder „geschätzt“." } }, required: ["ki"] } });
@@ -164,7 +168,7 @@ const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2h
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -537,6 +541,18 @@ authM.onAuthStateChanged(auth, zeige);
       const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), mitDrive: true }); // Claude-Anschluss: nur Fabian, mit Drive-Wissen
       return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + kennungText(s) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
     }
+    if (name === "tagesstart") { // ab 13.12.2026
+      const { netz } = await netzLesen(a), heute = new Date(new Date(jetzt()).toISOString().slice(0, 10)).getTime(), proj = text(arg.projekt, 40), knoten = Object.values(netz.knoten || {});
+      const fristen = [];
+      for (const k of knoten) if (k.typ === "termin" && (!proj || !k.p || k.p === proj)) for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); if (t >= heute) fristen.push({ t, n: String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), tage: Math.round((t - heute) / 864e5) }); break; } }
+      fristen.sort((x, y) => x.t - y.t);
+      const punkte = knoten.filter((k) => (k.typ === "frage" || k.typ === "aufgabe") && (!proj || k.p === proj));
+      let auftraege = "";
+      try { auftraege = await werkzeug("auftraege_lesen", {}, a); } catch (e) { auftraege = "(Aufträge nicht lesbar)"; }
+      return "Heute " + new Date(jetzt()).toISOString().slice(0, 10) + (proj ? " · " + proj : "") + "\n\nFristen:\n" + (fristen.length ? fristen.slice(0, 8).map((x) => "- " + new Date(x.t).toISOString().slice(0, 10) + " " + x.n + " (" + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen") + ")").join("\n") : "- keine") +
+        "\n\nOffene Punkte:\n" + (punkte.length ? punkte.slice(0, 15).map((k) => "- " + (k.p ? "[" + k.p + "] " : "") + k.n + (k.f && k.f[0] ? ": " + String(k.f[0]).slice(0, 150) : "")).join("\n") : "- keine") +
+        "\n\nKonsolen-Aufträge:\n" + auftraege.slice(0, 1500);
+    }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40), !!arg.voll); }
     if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
       const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "meldungen"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
@@ -816,6 +832,14 @@ authM.onAuthStateChanged(auth, zeige);
       return aus.join("\n") || "Keine Commits gefunden.";
     }
     if (name === "repo_lesen") {
+      if (Array.isArray(arg.pfade) && arg.pfade.length) { // mehrere Dateien mit einer Frage (ab 13.12.2026)
+        if (!text(arg.frage, 800)) throw new Error("pfade geht nur zusammen mit frage.");
+        const pfade = arg.pfade.slice(0, 8); if (!pfade.every(repoPfadOk)) throw new Error("Ungültiger Pfad.");
+        const teile = await Promise.all(pfade.map(async (q) => "=== " + q + " ===\n" + String(await L(q, "main", ende)).split("\n").map((z, i) => String(i + 1).padStart(5) + "│" + z).join("\n").slice(0, Math.floor(60000 / pfade.length))));
+        const r = await auslagern(teile.join("\n\n"), arg.frage, ende);
+        if (!r) throw new Error("Kein Modell erreichbar; die Dateien einzeln mit pfad lesen.");
+        return pfade.length + " Dateien (" + pfade.join(", ") + ")\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r);
+      }
       if (!arg.pfad) {
         const baum = await g("/git/trees/main?recursive=1", ende, INHALT), unter = text(arg.unter, 200).replace(/\/+$/, "");
         const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && (!unter || x.path.startsWith(unter + "/")));
