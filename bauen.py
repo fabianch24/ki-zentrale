@@ -77,6 +77,10 @@ def website():
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
     for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
+    for q, z in (("verbund.js", "konsole-verbund.js"),):  # KI-Verbund: Seite /verbund und die gemeinsame Ablauflogik (läuft auch im Browser)
+        shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
+    shutil.copy(os.path.join(HIER, "kern", "verbund.mjs"), os.path.join(ZIEL, "verbund-kern.js"))
+    shutil.copy(os.path.join(HIER, "server", "einrichten.sh"), os.path.join(ZIEL, "einrichten.sh"))  # Server-Einrichtung zum Herunterladen (enthält keine Geheimnisse)
     open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     print("Website gebaut: index.html, _headers, firebase/" + FIREBASE_VERSION)
 
