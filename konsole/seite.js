@@ -89,9 +89,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Videos (ab 13.12.2026): MP4 an die Gemini-Dateischnittstelle geben, Claude sieht sie mit video_ansehen (datei) oder video_lernzettel ---- */
   const hochgeladen = [];
   ansichten.videos = () => {
-    const p = el("div", "", "panel"), f = el("input", "", "", { type: "file", accept: "video/*,.mp4,.mov,.m4v,.webm" }), st = el("p", "", "leise"), bar = el("div", "", "bar"), balken = el("i"), liste = el("div");
+    const p = el("div", "", "panel"), f = el("input", "", "", { type: "file", accept: "video/*,image/*,.mp4,.mov,.m4v,.webm" }), st = el("p", "", "leise"), bar = el("div", "", "bar"), balken = el("i"), liste = el("div");
     bar.append(balken); bar.style.display = "none";
-    p.append(el("h4", "Video hochladen"), el("p", "Für Videos ohne öffentliche Adresse (bis 500 MB). Gemini behält die Datei 48 Stunden. Danach zu Claude sagen: „Sieh dir das Video files/… an“ oder „Mach daraus einen Lernzettel“.", "leise"), f, bar, st);
+    p.append(el("h4", "Video oder Bild hochladen"), el("p", "Für Videos und Bilder ohne öffentliche Adresse (bis 500 MB). Gemini behält die Datei 48 Stunden. Danach zu Claude sagen: „Sieh dir das Video (oder Bild) files/… an“ oder „Mach daraus einen Lernzettel“.", "leise"), f, bar, st);
     const zeigeListe = () => { liste.replaceChildren(); for (const v of hochgeladen) { const r = el("p"); r.append(el("span", v.name + " · ", "mono"), el("code", v.datei), document.createTextNode(" · gültig bis " + String(v.bis).slice(0, 16).replace("T", " ") + " UTC")); liste.append(r); } };
     f.onchange = async () => {
       const d = f.files && f.files[0]; if (!d) return;
@@ -99,7 +99,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       const kopf = async () => ({ authorization: "Bearer " + await idToken() });
       try {
         bar.style.display = ""; balken.style.width = "0%"; st.textContent = "Starte …";
-        const s0 = await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: d.name, groesse: d.size, typ: d.type || "video/mp4" }) });
+        const s0 = await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: d.name, groesse: d.size, typ: d.type || (/\.(jpe?g|png|webp|gif|heic)$/i.test(d.name) ? "image/jpeg" : "video/mp4") }) });
         const j0 = await s0.json(); if (!s0.ok) throw new Error(j0.meldung || s0.status);
         const STUECK = 4 * 1024 * 1024; let off = 0, ergebnis = null;
         while (off < d.size) {

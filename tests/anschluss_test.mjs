@@ -23,6 +23,7 @@ const holen = async (url, opt = {}) => {
   url = String(url);
   if (url.includes("generativelanguage.googleapis.com/upload/v1beta/files") && !url.includes("upload_id")) return new Response("{}", { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=abc" } });
   if (url.includes("upload_id=abc")) return antwortJson({ file: { name: "files/abc123", expirationTime: "2026-12-15T00:00:00Z" } });
+  if (url === "https://beispiel.test/bild.png") return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
   if (url.startsWith("https://beispiel.test/")) return new Response("<html><head><style>x{}</style></head><body><nav>Menü</nav><h1>Titel</h1><p>Ein Absatz &amp; mehr.</p></body></html>", { headers: { "content-type": "text/html" } });
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
@@ -127,7 +128,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 30 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 31 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -156,6 +157,9 @@ ok(!wl.isError && /Ausgelagert/.test(wl.content[0].text) && /Antwort von Gemini/
 const wo = await ruf("web_lesen", { url: "https://beispiel.test/seite" });
 ok(/Titel/.test(wo.content[0].text) && !/Menü|style/.test(wo.content[0].text), "web_lesen ohne frage: bereinigter Text, ohne Menü und Stil");
 ok(/Nur öffentliche/.test((await ruf("web_lesen", { url: "https://localhost/x" })).content[0].text), "web_lesen: lokale Adresse abgelehnt");
+const bi = await ruf("bild_ansehen", { url: "https://beispiel.test/bild.png", frage: "Was ist zu sehen?" });
+ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: Bild an Gemini");
+ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
 const vs0 = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4" }) });
