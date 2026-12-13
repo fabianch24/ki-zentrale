@@ -14,12 +14,12 @@ const WOCHE = 7 * 864e5;
 const zeit = (t) => new Date(t || 0).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ? "nie" : m < 1 ? "gerade eben" : m < 60 ? "vor " + m + " Min." : m < 1440 ? "vor " + Math.round(m / 60) + " Std." : "vor " + Math.round(m / 1440) + " Tagen"; };
 
-export function starte(box, { fs, db, uid, email }) {
+export function starte(box, { fs, db, uid, email, idToken }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
   let aktiv = "ueberblick", netzAb = null, brettBox = null;
   const wf = el("div", "", "wf"), bar = el("div", "", "wf-bar"), koerper = el("div", "", "wf-body"), nav = el("nav", "", "wf-nav"), inhalt = el("div", "", "wf-main");
   koerper.append(nav, inhalt); wf.append(bar, koerper); box.replaceChildren(wf);
-  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["nutzung", "Nutzung"], ["fristen", "Fristen"]];
+  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["videos", "Videos"], ["nutzung", "Nutzung"], ["fristen", "Fristen"]];
   for (const [id, n] of REITER) { const b = el("button", n); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
   const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts")); };
   function zeige(id) {
@@ -86,6 +86,35 @@ export function starte(box, { fs, db, uid, email }) {
 
   /* ---- Hintergrund ---- */
   const F = { wer: "", p: "" };
+  /* ---- Videos (ab 13.12.2026): MP4 an die Gemini-Dateischnittstelle geben, Claude sieht sie mit video_ansehen (datei) oder video_lernzettel ---- */
+  const hochgeladen = [];
+  ansichten.videos = () => {
+    const p = el("div", "", "panel"), f = el("input", "", "", { type: "file", accept: "video/*,.mp4,.mov,.m4v,.webm" }), st = el("p", "", "leise"), bar = el("div", "", "bar"), balken = el("i"), liste = el("div");
+    bar.append(balken); bar.style.display = "none";
+    p.append(el("h4", "Video hochladen"), el("p", "Für Videos ohne öffentliche Adresse (bis 500 MB). Gemini behält die Datei 48 Stunden. Danach zu Claude sagen: „Sieh dir das Video files/… an“ oder „Mach daraus einen Lernzettel“.", "leise"), f, bar, st);
+    const zeigeListe = () => { liste.replaceChildren(); for (const v of hochgeladen) { const r = el("p"); r.append(el("span", v.name + " · ", "mono"), el("code", v.datei), document.createTextNode(" · gültig bis " + String(v.bis).slice(0, 16).replace("T", " ") + " UTC")); liste.append(r); } };
+    f.onchange = async () => {
+      const d = f.files && f.files[0]; if (!d) return;
+      if (d.size > 500e6) { st.textContent = "Zu groß (höchstens 500 MB)."; return; }
+      const kopf = async () => ({ authorization: "Bearer " + await idToken() });
+      try {
+        bar.style.display = ""; balken.style.width = "0%"; st.textContent = "Starte …";
+        const s0 = await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: d.name, groesse: d.size, typ: d.type || "video/mp4" }) });
+        const j0 = await s0.json(); if (!s0.ok) throw new Error(j0.meldung || s0.status);
+        const STUECK = 4 * 1024 * 1024; let off = 0, ergebnis = null;
+        while (off < d.size) {
+          const ende = Math.min(off + STUECK, d.size), letzte = ende >= d.size, blob = d.slice(off, ende);
+          let r, versuch = 0;
+          for (;;) { r = await fetch("/api/video/chunk?offset=" + off + "&ende=" + (letzte ? 1 : 0) + "&ziel=" + encodeURIComponent(j0.ziel), { method: "POST", headers: await kopf(), body: blob }); if (r.ok || ++versuch >= 3) break; await new Promise((ok) => setTimeout(ok, 1500 * versuch)); }
+          const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || r.status);
+          if (letzte) ergebnis = j; off = ende; balken.style.width = Math.round(off / d.size * 100) + "%"; st.textContent = Math.round(off / 1e6) + " von " + Math.round(d.size / 1e6) + " MB";
+        }
+        hochgeladen.unshift({ name: d.name, datei: ergebnis.datei, bis: ergebnis.bis || "" }); st.textContent = "Fertig: " + ergebnis.datei; zeigeListe();
+      } catch (e) { st.textContent = "Fehlgeschlagen: " + (e && e.message ? e.message : e); }
+      f.value = "";
+    };
+    inhalt.append(p, liste); zeigeListe();
+  };
   ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));

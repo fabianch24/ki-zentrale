@@ -48,9 +48,17 @@ const WERKZEUGE = [
       von: { type: "integer", minimum: 0, description: "Optional: Anfang des Ausschnitts in Sekunden (spart Zeit und Kontingent bei langen Videos)." },
       bis: { type: "integer", minimum: 1, description: "Optional: Ende des Ausschnitts in Sekunden." },
       bilder_pro_sekunde: { type: "number", minimum: 0.1, maximum: 5, description: "Optional: Bildrate für Gemini (Standard 1). Mehr bei schneller Bewegung, weniger bei langen ruhigen Videos." },
-      datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf, statt url." },
+      datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf oder aus Konsole › Videos, statt url." },
+      liste: { type: "boolean", description: "Statt ein Video anzusehen: die bei Gemini liegenden Videos zeigen (in der Konsole hochgeladen, 48 Stunden gültig)." },
       frage: { type: "string", description: "Was Gemini liefern soll. Standard: Zusammenfassung, Ablauf mit Zeitangaben (mm:ss), Sichtbares, Gesagtes, Texteinblendungen." },
       max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } } } },
+  { name: "web_lesen", title: "Webseite oder PDF lesen lassen",
+    description: "Ein kostenloses Modell liest eine öffentliche Webseite oder ein PDF (https-Adresse) und beantwortet die frage; Claude bekommt nur die Antwort statt des ganzen Textes. Ohne frage: Anfang des Textes. Die Antwort ist ungeprüft; Zitate bei Bedarf selbst nachprüfen.",
+    inputSchema: { type: "object", properties: { url: { type: "string", description: "Öffentliche https-Adresse (Webseite oder PDF bis 15 MB)." }, frage: { type: "string", description: "Was aus dem Text gebraucht wird." } }, required: ["url"] } },
+  { name: "video_lernzettel", title: "Lernzettel aus einem Video erstellen",
+    description: "Gemini sieht ein Video (YouTube-Link, TikTok-Link, MP4-Adresse oder datei-Kennung aus der Konsole) und schreibt daraus einen Lernzettel: Kernaussagen, Begriffe mit Erklärung, Beispiele, Fragen zum Selbsttest. Mit speichern: true wird er in Dokumente\\Claude\\Studium\\Claude\\Lernzettel als <titel>.md abgelegt. Lange Vorlesungen in Stücken (von/bis in Sekunden). Ungeprüft.",
+    inputSchema: { type: "object", properties: { url: { type: "string" }, datei: { type: "string", description: "Kennung files/… (Konsole › Videos oder video_ansehen mit liste)." }, titel: { type: "string", description: "Titel, z. B. „BW-A Sb1 Vorlesung 6 Inklusion“." }, fach: { type: "string", description: "Optional: Fach, damit der Lernzettel passend betitelt wird." },
+      von: { type: "integer", minimum: 0 }, bis: { type: "integer", minimum: 1 }, speichern: { type: "boolean", description: "In die Ablage schreiben (Standard: nur anzeigen)." } }, required: ["titel"] } },
   { name: "ki_modelle", title: "Verfügbare Modelle",
     description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
   { name: "unterlagen_suchen", title: "Unterlagen durchsuchen",
@@ -178,7 +186,7 @@ const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2h
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "web_lesen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -554,6 +562,8 @@ authM.onAuthStateChanged(auth, zeige);
       return erg.map((r, i) => "### " + I.MODELLE[stimmen[i]].name + "\n" + (r.status === "fulfilled" ? r.value.text + herkunft(r.value) : "(keine Antwort: " + meldung(r.reason) + ")")).join("\n\n") || "Keine Modelle eingerichtet.";
     }
     if (name === "video_ansehen") return videoAnsehen(arg, jetzt() + 25000);
+    if (name === "web_lesen") return webLesen(arg, jetzt() + 24000);
+    if (name === "video_lernzettel") return videoLernzettel(arg, a, jetzt() + 26000);
     if (name === "ki_modelle") {
       const s = I.status("besitzer", a);
       return "Modelle:\n" + s.modelle.map((m) => "- " + m.id + ": " + m.name + " (" + m.familie + ", " + m.anbieter + ")").join("\n") + "\n\nAnbieter: " + s.anbieter.map((x) => x.name + (x.bereit ? "" : " (nicht eingerichtet)")).join(", ");
@@ -665,6 +675,11 @@ authM.onAuthStateChanged(auth, zeige);
     const k = env("GEMINI_API_KEY");
     if (!k) return "Gemini ist nicht eingerichtet (GEMINI_API_KEY fehlt).";
     const G = "https://generativelanguage.googleapis.com";
+    if (arg.liste) {
+      const l = await (await holen(G + "/v1beta/files?pageSize=50", { headers: { "x-goog-api-key": k }, signal: AbortSignal.timeout(8000) })).json().catch(() => ({}));
+      const f = (l.files || []).filter((x) => /^video\//.test(x.mimeType || ""));
+      return f.length ? f.length + " Videos bei Gemini:\n" + f.map((x) => "- " + x.name + " · " + (x.displayName || "") + " · " + (x.state || "") + " · " + Math.round((x.sizeBytes || 0) / 1e6) + " MB · gültig bis " + String(x.expirationTime || "").slice(0, 16).replace("T", " ") + " UTC").join("\n") : "Keine Videos bei Gemini (hochgeladene Dateien verfallen nach 48 Stunden). Hochladen: Konsole › Videos.";
+    }
     let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "";
     // YouTube (ab 13.12.2026): Gemini nimmt öffentliche YouTube-Adressen direkt (kein Upload nötig, Bild und Ton). Höchstens etwa 8 Stunden Video am Tag kostenlos.
     const yt = !datei && /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{6,20})/i.exec(String(arg.url || "").trim());
@@ -724,6 +739,86 @@ authM.onAuthStateChanged(auth, zeige);
       return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
     }
     return "Kein Gemini-Modell erreichbar." + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
+  }
+
+  // Webseite oder PDF lesen lassen (ab 13.12.2026): Ein kostenloses Modell liest, Claude bekommt nur die Antwort.
+  const PRIVAT = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/;
+  async function webLesen(arg, ende) {
+    let u; try { u = new URL(String(arg.url || "").trim()); } catch (e) { return "url fehlt oder ist ungültig."; }
+    if (u.protocol !== "https:" || PRIVAT.test(u.hostname) || !u.hostname.includes(".")) return "Nur öffentliche https-Adressen.";
+    const frage = text(arg.frage, 800);
+    const r = await holen(u.toString(), { headers: { "user-agent": "Mozilla/5.0 (compatible; KI-Zentrale)", accept: "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(9000) });
+    if (!r.ok) return "Seite nicht ladbar (HTTP " + r.status + ").";
+    const typ = (r.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    if (typ === "application/pdf" || /\.pdf$/i.test(u.pathname)) {
+      const k = env("GEMINI_API_KEY"); if (!k) return "Gemini ist nicht eingerichtet (GEMINI_API_KEY fehlt).";
+      const daten = new Uint8Array(await r.arrayBuffer());
+      if (daten.length > 15e6) return "PDF zu groß (" + Math.round(daten.length / 1e6) + " MB, höchstens 15 MB).";
+      let bin = ""; for (let i = 0; i < daten.length; i += 8192) bin += String.fromCharCode(...daten.subarray(i, i + 8192));
+      const aus = await geminiFrage([{ inline_data: { mime_type: "application/pdf", data: btoa(bin) } }, { text: (frage || "Fasse dieses Dokument zusammen: Thema, Gliederung, Kernaussagen, wichtige Zahlen und Begriffe.") + "\n\nAntworte knapp auf Deutsch, nenne Seitenzahlen, erfinde nichts." }], 2000, ende);
+      return aus ? aus.text.trim() + "\n\n— Gemini (" + aus.modell + "), PDF, " + Math.round(daten.length / 1024) + " KB" : "Kein Gemini-Modell erreichbar.";
+    }
+    if (typ && !/^text\/|html|xml|json/.test(typ)) return "Dieser Dateityp wird nicht gelesen (" + typ + ").";
+    let t = await r.text();
+    t = t.replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/(p|div|li|h[1-6]|tr|br|section|article)>/gi, "\n").replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+    if (!t) return "Kein Text gefunden (die Seite lädt ihre Inhalte vielleicht erst per Skript).";
+    if (!frage) return u.hostname + " · " + t.length + " Zeichen, Anfang:\n" + t.slice(0, 6000);
+    const m = await auslagern(t, frage, ende);
+    return m ? u.hostname + " · " + t.length + " Zeichen gelesen\n" + AUSGELAGERT.replace("Zeilen bzw. Seiten", "Stellen") + "\n\n" + m.text.trim() + herkunft(m) : "Kein Modell erreichbar. Anfang des Textes:\n" + t.slice(0, 4000);
+  }
+  // Ein Aufruf an Gemini mit beliebigen Teilen (Datei, Text), probiert die eingerichteten Modelle durch
+  async function geminiFrage(teile, max, ende) {
+    const k = env("GEMINI_API_KEY"), G = "https://generativelanguage.googleapis.com"; if (!k) return null;
+    for (const modell of [...I.MODELLE["gemini-flash"].kandidaten]) {
+      if (jetzt() > ende - 1000) break;
+      const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" }, signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
+        body: JSON.stringify({ contents: [{ role: "user", parts: teile }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch(() => null);
+      if (!r || !r.ok) { if (r && r.status === 404) continue; return null; }
+      const j = await r.json(), t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
+      if (t.trim()) return { text: t, modell };
+    }
+    return null;
+  }
+  // Lernzettel aus einem Video (ab 13.12.2026), optional in die Ablage (Studium/Claude/Lernzettel)
+  const LERNZETTEL = "Erstelle aus diesem Video einen Lernzettel auf Deutsch in Markdown: 1) Thema in einem Satz, 2) Kernaussagen als nummerierte Liste, 3) Begriffe mit kurzer Erklärung, 4) Beispiele und Zusammenhänge, 5) fünf Fragen zum Selbsttest mit kurzen Musterantworten. Halte dich an das, was im Video gesagt und gezeigt wird; nichts erfinden; Zeitangaben (mm:ss) bei wichtigen Stellen. Unklares als [unklar] markieren.";
+  async function videoLernzettel(arg, a, ende) {
+    const titel = text(arg.titel, 120).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+    if (!titel) throw new Error("titel fehlt");
+    const fach = text(arg.fach, 80);
+    const aus = await videoAnsehen({ url: arg.url, datei: arg.datei, von: arg.von, bis: arg.bis, frage: LERNZETTEL + (fach ? " Fach: " + fach + "." : ""), max_tokens: 6000 }, ende);
+    if (!/— Gemini \(/.test(aus)) return aus; // Hinweis oder Fehler (z. B. „Gemini verarbeitet noch“) unverändert weitergeben
+    const kopf = "# Lernzettel: " + titel + (fach ? " (" + fach + ")" : "") + "\n\n*Automatisch aus dem Video erstellt (Gemini), ungeprüft; Quelle: " + (text(arg.url, 300) || text(arg.datei, 100)) + "*\n\n";
+    if (arg.speichern !== true) return kopf + aus;
+    const pfad = "Studium/Claude/Lernzettel/" + titel + ".md";
+    try { const j = await ablage(a, { was: "claude-schreiben", pfad, text: kopf + aus, neu: true }); return "Lernzettel gespeichert: Dokumente\\Claude\\" + pfad.replace(/\//g, "\\") + " (stand " + j.geaendert + ")\n\n" + aus.slice(0, 1500) + (aus.length > 1500 ? "\n[…]" : ""); }
+    catch (e) { return "Lernzettel erstellt, Speichern nicht möglich (" + meldung(e) + "):\n\n" + kopf + aus; }
+  }
+  // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
+  async function videoUpload(req, pfad) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    const k = env("GEMINI_API_KEY"); if (!k) return json(503, { meldung: "GEMINI_API_KEY fehlt." });
+    const G = "https://generativelanguage.googleapis.com";
+    if (pfad === "/api/video/start") {
+      const d = await req.json().catch(() => ({})), gr = Number(d.groesse) || 0, typ = /^video\/[\w.+-]{2,30}$/.test(String(d.typ || "")) ? d.typ : "video/mp4";
+      if (gr < 1 || gr > 500e6) return json(400, { meldung: "Video leer oder größer als 500 MB." });
+      const start = await holen(G + "/upload/v1beta/files", { method: "POST", headers: { "x-goog-api-key": k, "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start", "X-Goog-Upload-Header-Content-Length": String(gr), "X-Goog-Upload-Header-Content-Type": typ, "content-type": "application/json" },
+        body: JSON.stringify({ file: { display_name: text(d.name, 100) || "video" } }) });
+      const ziel = start.headers.get("x-goog-upload-url");
+      return ziel ? json(200, { ziel }) : json(502, { meldung: "Gemini lehnt den Upload ab (HTTP " + start.status + ")." });
+    }
+    const q = new URL(req.url).searchParams, ziel = q.get("ziel") || "";
+    let zu; try { zu = new URL(ziel); } catch (e) { return json(400, { meldung: "ziel ungültig." }); }
+    if (zu.protocol !== "https:" || zu.hostname !== "generativelanguage.googleapis.com" || !zu.pathname.startsWith("/upload/")) return json(400, { meldung: "ziel nicht erlaubt." });
+    const bytes = new Uint8Array(await req.arrayBuffer()), letzte = q.get("ende") === "1";
+    if (bytes.length > 5 * 1024 * 1024) return json(413, { meldung: "Stück zu groß." });
+    const r = await holen(zu.toString(), { method: "POST", headers: { "X-Goog-Upload-Offset": String(Number(q.get("offset")) || 0), "X-Goog-Upload-Command": letzte ? "upload, finalize" : "upload", "content-length": String(bytes.length) }, body: bytes, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return json(502, { meldung: "Gemini-Upload Fehler (HTTP " + r.status + "): " + (await r.text()).slice(0, 200) });
+    if (!letzte) return json(200, { ok: true });
+    const j = await r.json().catch(() => ({}));
+    return j.file && j.file.name ? json(200, { datei: j.file.name, bis: j.file.expirationTime || "" }) : json(502, { meldung: "Upload abgeschlossen, aber keine Kennung erhalten." });
   }
 
   async function ablage(a, daten) {
@@ -1106,7 +1201,7 @@ if (eigen) authM.getRedirectResult(auth).catch((e) => box.append(el("p", "Anmeld
 authM.onAuthStateChanged(auth, async (u) => {
   if (ab) { ab(); ab = null; } box.replaceChildren();
   if (!u) { box.append(el("h1", "Konsole")); const b = el("button", "Mit Google anmelden"); b.onclick = anmelden; box.append(b); return; }
-  try { const m = await import("/konsole-seite.js"); ab = m.starte(box, { fs, db, uid: u.uid, email: u.email }); }
+  try { const m = await import("/konsole-seite.js"); ab = m.starte(box, { fs, db, uid: u.uid, email: u.email, idToken: () => u.getIdToken() }); }
   catch (e) { box.append(el("p", "Konsole nicht ladbar: " + (e && e.message))); }
 });
 </script></body></html>`;
@@ -1124,6 +1219,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
+      if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
       return json(404, { error: "not_found" });
     } catch (e) {

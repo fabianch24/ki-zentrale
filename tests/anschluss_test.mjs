@@ -21,6 +21,9 @@ let firestore = null, modellAufrufe = 0, ablageRuf = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
+  if (url.includes("generativelanguage.googleapis.com/upload/v1beta/files") && !url.includes("upload_id")) return new Response("{}", { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=abc" } });
+  if (url.includes("upload_id=abc")) return antwortJson({ file: { name: "files/abc123", expirationTime: "2026-12-15T00:00:00Z" } });
+  if (url.startsWith("https://beispiel.test/")) return new Response("<html><head><style>x{}</style></head><body><nav>Menü</nav><h1>Titel</h1><p>Ein Absatz &amp; mehr.</p></body></html>", { headers: { "content-type": "text/html" } });
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
   if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
@@ -124,7 +127,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 28 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 30 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 18 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -148,6 +151,24 @@ const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1"
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
 ok(/Nur öffentliche https/.test(vl.content[0].text), "video_ansehen: lokale Adresse abgelehnt");
+const wl = await ruf("web_lesen", { url: "https://beispiel.test/seite", frage: "Was steht da?" });
+ok(!wl.isError && /Ausgelagert/.test(wl.content[0].text) && /Antwort von Gemini/.test(wl.content[0].text), "web_lesen: Seite gelesen, Modell antwortet");
+const wo = await ruf("web_lesen", { url: "https://beispiel.test/seite" });
+ok(/Titel/.test(wo.content[0].text) && !/Menü|style/.test(wo.content[0].text), "web_lesen ohne frage: bereinigter Text, ohne Menü und Stil");
+ok(/Nur öffentliche/.test((await ruf("web_lesen", { url: "https://localhost/x" })).content[0].text), "web_lesen: lokale Adresse abgelehnt");
+const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
+ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const vs0 = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4" }) });
+ok(vs0.status === 401, "Video-Upload: ohne Anmeldung abgelehnt");
+const vs = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer id-fabian" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4", typ: "video/mp4" }) });
+const vsj = await vs.json();
+ok(vs.status === 200 && /upload_id=abc/.test(vsj.ziel), "Video-Upload: start liefert Upload-Adresse");
+const vc = await anfrage("/api/video/chunk?offset=0&ende=1&ziel=" + encodeURIComponent(vsj.ziel), { method: "POST", headers: { authorization: "Bearer id-fabian" }, body: new Uint8Array(10) });
+ok((await vc.json()).datei === "files/abc123", "Video-Upload: letztes Stück liefert Kennung");
+const vx = await anfrage("/api/video/chunk?offset=0&ende=1&ziel=" + encodeURIComponent("https://evil.example/upload/x"), { method: "POST", headers: { authorization: "Bearer id-fabian" }, body: new Uint8Array(10) });
+ok(vx.status === 400, "Video-Upload: fremde Ziel-Adresse abgelehnt");
+const vl2 = await ruf("video_ansehen", { liste: true });
+ok(!vl2.isError, "video_ansehen mit liste läuft");
 const ts = await ruf("tagesstart", {});
 ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 const m = await ruf("ki_modelle", {});
