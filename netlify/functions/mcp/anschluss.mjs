@@ -42,11 +42,14 @@ const WERKZEUGE = [
     description: "Stellt dieselbe Aufgabe zwei bis vier kostenlosen Modellen aus verschiedenen Familien und gibt alle Antworten nebeneinander zurück. Für Zweitmeinungen und zum Vergleichen.",
     inputSchema: { type: "object", properties: { aufgabe: { type: "string" }, system: { type: "string" }, anzahl: { type: "integer", minimum: 2, maximum: 4 } }, required: ["aufgabe"] } },
   { name: "video_ansehen", title: "Video mit Gemini ansehen",
-    description: "Lässt Gemini ein Video (MP4-Adresse) mit Bild und Ton ansehen und beantwortet eine Frage dazu, z. B. Transkript mit Zeitangaben und Beschreibung des Geschehens. Spart Claude das Ansehen einzelner Bilder. Ablauf: erster Aufruf mit url lädt das Video zu Gemini hoch und gibt eine datei-Kennung zurück; ist Gemini noch nicht fertig, später mit datei (und frage) erneut aufrufen. Die Antwort ist ungeprüft.",
+    description: "Lässt Gemini ein Video mit Bild, Bewegung und Ton ansehen und beantwortet eine Frage dazu (Transkript mit Zeitangaben, Beschreibung des Geschehens, Inhalt). Quellen: YouTube-Link (direkt, nur öffentliche Videos), TikTok-Link (Best-Effort) oder MP4-Adresse (lädt zu Gemini hoch und gibt eine datei-Kennung zurück; ist Gemini noch nicht fertig, später mit datei erneut aufrufen). Lange Videos in Stücken mit von/bis. Die Antwort ist ungeprüft.",
     inputSchema: { type: "object", properties: {
-      url: { type: "string", description: "Öffentliche https-Adresse der Videodatei (MP4, höchstens 200 MB)." },
+      url: { type: "string", description: "YouTube-Link (watch, shorts, youtu.be), TikTok-Link oder öffentliche https-Adresse einer MP4-Datei (höchstens 200 MB)." },
+      von: { type: "integer", minimum: 0, description: "Optional: Anfang des Ausschnitts in Sekunden (spart Zeit und Kontingent bei langen Videos)." },
+      bis: { type: "integer", minimum: 1, description: "Optional: Ende des Ausschnitts in Sekunden." },
+      bilder_pro_sekunde: { type: "number", minimum: 0.1, maximum: 5, description: "Optional: Bildrate für Gemini (Standard 1). Mehr bei schneller Bewegung, weniger bei langen ruhigen Videos." },
       datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf, statt url." },
-      frage: { type: "string", description: "Was Gemini liefern soll. Standard: wörtliches Transkript mit Zeitangaben (mm:ss), Sprecher (Lehrkraft, Kind) und kurze Beschreibung des Sichtbaren je Abschnitt." },
+      frage: { type: "string", description: "Was Gemini liefern soll. Standard: Zusammenfassung, Ablauf mit Zeitangaben (mm:ss), Sichtbares, Gesagtes, Texteinblendungen." },
       max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } } } },
   { name: "ki_modelle", title: "Verfügbare Modelle",
     description: "Listet die Modelle und Anbieter der KI-Zentrale, die gerade eingerichtet sind.", inputSchema: { type: "object", properties: {} } },
@@ -662,9 +665,22 @@ authM.onAuthStateChanged(auth, zeige);
     const k = env("GEMINI_API_KEY");
     if (!k) return "Gemini ist nicht eingerichtet (GEMINI_API_KEY fehlt).";
     const G = "https://generativelanguage.googleapis.com";
-    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "";
-    if (!datei) {
-      let u; try { u = new URL(String(arg.url || "")); } catch (e) { return "url oder datei fehlt."; }
+    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "";
+    // YouTube (ab 13.12.2026): Gemini nimmt öffentliche YouTube-Adressen direkt (kein Upload nötig, Bild und Ton). Höchstens etwa 8 Stunden Video am Tag kostenlos.
+    const yt = !datei && /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{6,20})/i.exec(String(arg.url || "").trim());
+    if (yt) { direkt = "https://www.youtube.com/watch?v=" + yt[1]; quelle = "YouTube"; }
+    // TikTok (ab 13.12.2026): TikTok-Seiten sind für Gemini nicht lesbar. Best-Effort: ein öffentlicher Auflöser liefert die MP4-Adresse; klappt das nicht, bitte die Videodatei als Adresse geben.
+    let tiktokUrl = "";
+    if (!datei && !yt && /^https?:\/\/(?:[\w-]+\.)?tiktok\.com\//i.test(String(arg.url || "").trim())) {
+      try {
+        const aufl = await (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
+        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || "";
+      } catch (e) { /* unten Hinweis */ }
+      if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
+      quelle = "TikTok";
+    }
+    if (!datei && !direkt) {
+      let u; try { u = new URL(tiktokUrl || String(arg.url || "")); } catch (e) { return "url oder datei fehlt."; }
       if (u.protocol !== "https:" || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname)) return "Nur öffentliche https-Adressen.";
       const r = await holen(u.toString(), { signal: AbortSignal.timeout(Math.max(ende - jetzt() - 8000, 3000)) });
       if (!r.ok) return "Video nicht ladbar (HTTP " + r.status + ").";
@@ -681,8 +697,8 @@ authM.onAuthStateChanged(auth, zeige);
       if (!j.file || !j.file.name) return "Gemini-Upload fehlgeschlagen (HTTP " + hoch.status + "): " + JSON.stringify(j).slice(0, 300);
       datei = j.file.name;
     }
-    let zustand = "", uri = "", mime = "video/mp4";
-    while (jetzt() < ende - 4000) {
+    let zustand = direkt ? "ACTIVE" : "", uri = direkt, mime = direkt ? "" : "video/mp4";
+    while (!direkt && jetzt() < ende - 4000) {
       const f = await (await holen(G + "/v1beta/" + datei, { headers: { "x-goog-api-key": k } })).json().catch(() => ({}));
       zustand = f.state || ""; uri = f.uri || ""; mime = f.mimeType || mime;
       if (zustand === "FAILED") return "Gemini konnte das Video nicht verarbeiten (" + datei + ").";
@@ -690,20 +706,24 @@ authM.onAuthStateChanged(auth, zeige);
       await new Promise((ok) => setTimeout(ok, 2000));
     }
     if (zustand !== "ACTIVE") return "Hochgeladen, Gemini verarbeitet noch. Gleich erneut aufrufen mit datei: \"" + datei + "\" (und derselben frage).";
-    const frage = text(arg.frage, 8000) || "Erstelle ein möglichst wörtliches Transkript dieses Unterrichtsvideos mit Zeitangaben (mm:ss) am Anfang jeder Äußerung und Sprecherangabe (Lehrkraft, Kind, Klasse). Beschreibe zusätzlich nach jedem Abschnitt in eckigen Klammern kurz, was zu sehen ist (Sitzordnung, Material, Gesten, Bewegung der Lehrkraft, Verhalten der Kinder, Störungen). Nichts erfinden; Unverständliches als [unverständlich] markieren.";
+    const frage = text(arg.frage, 8000) || "Fasse dieses Video zusammen: 1) worum es geht (3 Sätze), 2) Ablauf mit Zeitangaben (mm:ss), was zu sehen ist und gesagt wird (wörtlich bei wichtigen Aussagen), 3) Texteinblendungen, Zahlen und Namen. Beschreibe auch Bewegung und Ton (Musik, Sprecher). Nichts erfinden; Unverständliches als [unverständlich] markieren. Für Unterrichtsvideos zusätzlich: Sprecher (Lehrkraft, Kind, Klasse), Sitzordnung, Material, Gesten, Verhalten der Kinder.";
     const max = Math.min(Math.max(Number(arg.max_tokens) || 8000, 500), 16000);
+    // Ausschnitt (Sekunden) und Bildrate: lange Videos in Stücken ansehen, schnelle Bewegung mit mehr Bildern je Sekunde
+    const sek = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; }, v0 = sek(arg.von), v1 = sek(arg.bis), fps = Number(arg.bilder_pro_sekunde);
+    const ausschnitt = { ...(v0 != null ? { start_offset: v0 + "s" } : {}), ...(v1 != null && v1 > (v0 || 0) ? { end_offset: v1 + "s" } : {}), ...(fps >= 0.1 && fps <= 5 ? { fps } : {}) };
+    const hatAusschnitt = Object.keys(ausschnitt).length > 0;
     const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten];
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
         signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: uri } }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
-      if (!r.ok) { if (r.status === 0) return "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
+      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
-      return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + "), datei: " + datei;
+      return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
     }
-    return "Kein Gemini-Modell erreichbar. Erneut aufrufen mit datei: \"" + datei + "\".";
+    return "Kein Gemini-Modell erreichbar." + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
   }
 
   async function ablage(a, daten) {

@@ -23,6 +23,7 @@ const holen = async (url, opt = {}) => {
   url = String(url);
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
+  if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
   if (url.includes("securetoken.googleapis.com")) return /refresh_token=rt-fabian/.test(opt.body) ? antwortJson({ id_token: "fb-id" }) : antwortJson({ error: "x" }, 400);
   if (url.includes("firestore.googleapis.com")) {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
@@ -141,6 +142,12 @@ const fx = await ruf("ki_frage", { aufgabe: "werkzeug gibtsnicht {}" });
 ok(fx.isError && /unbekannt/.test(fx.content[0].text), "ki_frage: Umweg mit unbekanntem Werkzeug meldet Fehler");
 const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
 ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
+const vy = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Worum geht es?", von: 10, bis: 60 });
+ok(!vy.isError && /Antwort von Gemini/.test(vy.content[0].text) && /YouTube direkt/.test(vy.content[0].text), "video_ansehen: YouTube-Link direkt an Gemini, mit Ausschnitt");
+const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
+ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
+const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
+ok(/Nur öffentliche https/.test(vl.content[0].text), "video_ansehen: lokale Adresse abgelehnt");
 const ts = await ruf("tagesstart", {});
 ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 const m = await ruf("ki_modelle", {});
