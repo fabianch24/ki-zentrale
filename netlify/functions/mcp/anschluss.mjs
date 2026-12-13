@@ -36,7 +36,8 @@ const WERKZEUGE = [
       system: { type: "string", description: "Optionale Rollenanweisung." },
       staerke: { type: "string", enum: ["schnell", "gruendlich"], description: "schnell (Standard) oder gruendlich (stärkeres Modell, dauert länger)." },
       modell: { type: "string", description: "Optional: Kennung aus ki_modelle, z. B. groq-gpt oder gemini-flash." },
-      max_tokens: { type: "integer", minimum: 100, maximum: 8000, description: "Längste Antwort in Tokens (Standard 1500)." } }, required: ["aufgabe"] } },
+      max_tokens: { type: "integer", minimum: 100, maximum: 8000, description: "Längste Antwort in Tokens (Standard 1500)." },
+      pruefen: { type: "boolean", description: "Ein Modell aus einer anderen Familie prüft die Antwort und meldet nur Fehler (kostet keinen Claude-Aufwand, nur einen zweiten Modellaufruf)." } }, required: ["aufgabe"] } },
   { name: "ki_rat", title: "Mehrere Modelle fragen",
     description: "Stellt dieselbe Aufgabe zwei bis vier kostenlosen Modellen aus verschiedenen Familien und gibt alle Antworten nebeneinander zurück. Für Zweitmeinungen und zum Vergleichen.",
     inputSchema: { type: "object", properties: { aufgabe: { type: "string" }, system: { type: "string" }, anzahl: { type: "integer", minimum: 2, maximum: 4 } }, required: ["aufgabe"] } },
@@ -59,13 +60,13 @@ const WERKZEUGE = [
     description: "Sucht in der Doku aller drei Repos: Bauplan und Änderungsprotokoll des Klausurtrainers, Übergaben (Stand, Regeln), LIESMICH und Versionsverlauf des Kraftbuchs, LIESMICH der KI-Zentrale, dazu Kopfkommentare der Klausurtrainer-Quelldateien. Zuerst hier suchen statt ganze Dateien zu lesen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
-    description: "Liest das gemeinsame Gedächtnis von Fabian (alle Projekte und KIs: Klausurtrainer, Kraftbuch, KI-Zentrale, Studium, Privates): Wissensnetz aus Knoten (Entscheidungen, Regeln, Vorlieben, Personen, Ideen, Fallen, Termine …) mit Fakten und Kanten. VOR jeder größeren Aufgabe kurz nach dem Thema oder Projekt suchen, statt Übergaben oder Dateien zu lesen. Mit Suchbegriff: Treffer ausführlich, Nachbarn nach Stärke kurz (voll: true für alles). Ohne: die wichtigsten Knoten. Fakten mit „Achtung:“ stehen zuerst.",
+    description: "Liest das gemeinsame Gedächtnis aller Projekte. Vor größeren Aufgaben nach Projekt oder Thema suchen statt Dateien lesen. Mit suche: Treffer ausführlich, Nachbarn kurz (voll: true = alles); ohne: wichtigste Knoten. „Achtung:“-Fakten zuerst.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 40 }, voll: { type: "boolean", description: "alle Fakten auch der Nachbarn; sonst nur Treffer ausführlich (spart Tokens)" } } } },
   { name: "meldungen_lesen", title: "Gemeldete Aufgaben lesen",
     description: "Aufgaben, die Fabian in der App als falsch oder unklar gemeldet hat (Kennung, Grund, Datum, Anfang der Aufgabe). Sie kommen in der App nicht mehr dran, bis sie korrigiert sind. Korrigieren: Aufgabe in src/inhalt/<fach>/vNN.json bzw. vNN.py ändern oder in src/daten.py unter OHNE aufnehmen. Danach nimmt Fabian die Meldung im Profil zurück.",
     inputSchema: { type: "object", properties: {} } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
-    description: "Ergänzt das gemeinsame Gedächtnis (alle Projekte) um Knoten (Name, Typ wie entscheidung, regel, vorliebe, person, idee, fakt, lektion, frage, termin, aufgabe, projekt, fach, ordner, datei; p = Projekt; Aliase, Fakten) und Kanten (von, zu, Beziehung). Nach jeder Sitzung Entscheidungen, Regeln, Fallen und Offenes festhalten, jeden Knoten an ein Projekt oder Fabian binden. Gleiche Namen und Aliase werden ein Knoten, eine wiederholte Kante wird stärker. Nur Dinge speichern, die Fabian selbst gesagt hat oder die eindeutig sind (Sicherheit EXTRACTED), sonst INFERRED.",
+    description: "Ergänzt das gemeinsame Gedächtnis um Knoten (n, typ, p = Projekt, a = Aliase, f = Fakten) und Kanten (von, zu, rel). Gleiche Namen werden ein Knoten, wiederholte Kanten stärker. Nur Gesagtes oder Eindeutiges (EXTRACTED), sonst INFERRED. Typen z. B. entscheidung, regel, vorliebe, idee, fakt, lektion, frage, aufgabe, termin (Datum JJJJ-MM-TT).",
     inputSchema: { type: "object", properties: {
       knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
@@ -73,7 +74,7 @@ const WERKZEUGE = [
     description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
     inputSchema: { type: "object", properties: { pfad: { type: "array", minItems: 2, maxItems: 8, items: { type: "string" } }, rel: { type: "string" } }, required: ["pfad"] } },
   { name: "gedaechtnis_pflegen", title: "Gedächtnis aufräumen",
-    description: "Räumt das Gedächtnis auf. liste: alle Knoten mit Typ und Zahl der Verbindungen, alle Kanten, lose Knoten und Inseln ohne Weg zu Fabian. loeschen: Knoten samt Kanten. umbenennen: neuer Name (der alte bleibt Alias, außer ohne_alias); gibt es den neuen Namen schon, werden beide zusammengeführt. setzen: Typ, Aliase oder Fakten ersetzen. kanten_weg: alle Verbindungen zwischen zwei Knoten entfernen. Danach mit gedaechtnis_merken sinnvoll verbinden. Nichts erfinden.",
+    description: "Gedächtnis aufräumen: liste (Knoten, Kanten, lose Knoten), loeschen (samt Kanten), umbenennen (alter Name bleibt Alias; gibt es den neuen schon, wird zusammengeführt), setzen (Typ, Aliase, Fakten ersetzen), kanten_weg. Nichts erfinden.",
     inputSchema: { type: "object", properties: {
       liste: { type: "boolean" },
       loeschen: { type: "array", maxItems: 40, items: { type: "string" } },
@@ -109,9 +110,11 @@ WERKZEUGE.push(
   { name: "repo_lesen", title: "Repository: Datei lesen",
     description: "Liest eine Textdatei vom aktuellen Stand auf main, mit Zeilennummern (Format „  12│Text“; beim Ersetzen nur den Text nach │ verwenden). Lange Dateien in Teilen über von/bis. Ohne pfad: Liste aller Dateien mit Größe.",
     inputSchema: { type: "object", properties: { repo: REPO_FELD, pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
-      unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" } } } },
+      unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" },
+      pfade: { type: "array", maxItems: 8, items: { type: "string" }, description: "Optional: bis zu 8 Dateien mit einer gemeinsamen frage (statt einzeln zu lesen)." },
+      frage: { type: "string", description: "Optional, spart Tokens bei langen Dateien: ein kostenloses Modell liest die Datei (bis 60000 Zeichen ab von) und liefert nur die Antwort mit Zeilennummern, nicht den Text. Wichtiges danach mit von/bis nachlesen." } } } },
   { name: "repo_aendern", title: "Repository ändern (Commit auf main)",
-    description: "Ändert Dateien in einem Commit auf main. Pro Datei entweder ersetzen (jedes alt muss genau einmal vorkommen, sonst wird nichts geändert) oder inhalt (ganze Datei, auch neu). loeschen entfernt Dateien. Danach baut, prüft und veröffentlicht GitHub automatisch, nur bei Grün (github_laeufe). Nie Schlüssel oder Passwörter hineinschreiben.",
+    description: "Ändert Dateien in einem Commit auf main: pro Datei ersetzen (jedes alt genau einmal, sonst passiert nichts) oder inhalt (ganze Datei, auch neu); loeschen. GitHub baut und prüft danach (github_laeufe). Nie Schlüssel hineinschreiben.",
     inputSchema: { type: "object", properties: {
       repo: REPO_FELD,
       nachricht: { type: "string", description: "Commit-Nachricht, z. B. „5.18: …“" },
@@ -125,17 +128,18 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { repo: REPO_FELD, suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app (Klausurtrainer) oder src (Kraftbuch)" },
       anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." } }, required: ["suche"] } },
   { name: "lagebericht", title: "Lagebericht in einem Aufruf",
-    description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden mit den wichtigen Protokollzeilen, neue Vorlesungen und Drive-Wissen aus den letzten Commits, Stand der Texterkennung und offene Meldungen aus der App.",
+    description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden, neue Vorlesungen und Drive-Wissen, Stand der Texterkennung, offene App-Meldungen.",
     inputSchema: { type: "object", properties: {} } });
 // Ab 5.53 (weniger Aufrufe, Fabians Wunsch: Aufwand passend zur Anfrage): Einstieg in einem Aufruf und ganze Drive-Dateien lesen
 WERKZEUGE.push(
   { name: "kontext", title: "Einstieg für Studienaufgaben",
-    description: "Ein Aufruf statt drei: die Wege aus dem Gedächtnis zum Fach (Ordner, Abgabe-Hinweise, Regeln) und die besten Stellen aus Folien und Drive-Dateien zur Frage. Für kurze Fragen reicht das allein. Ganze Datei danach mit unterlagen_lesen.",
+    description: "Ein Aufruf statt drei: Wege aus dem Gedächtnis zum Fach (Ordner, Abgabe-Hinweise, Regeln) plus beste Stellen aus Folien und Drive-Dateien zur Frage. Danach ggf. unterlagen_lesen.",
     inputSchema: { type: "object", properties: { frage: { type: "string", description: "Worum es geht, z. B. „Lernziel zur Ribbeck-Ballade“." }, fach: FACH,
       anzahl: { type: "integer", minimum: 1, maximum: 8, description: "Stellen aus den Unterlagen (Standard 4)." } }, required: ["frage"] } },
   { name: "unterlagen_lesen", title: "Drive-Datei ganz lesen",
     description: "Liest eine Datei aus Fabians Drive-Wissen (Text aller Dateien aus Drive › Studium: Aufgabenblätter, Abgabe-Hinweise, Literatur, eigene Abgaben) ganz oder nur bestimmte Seiten. kennung steht bei Treffern von unterlagen_suchen und kontext, sonst name (Teil des Dateinamens, z. B. „Aufgabe 4“ oder „APA“). Passen mehrere Dateien, kommt eine Liste. Spart das Öffnen der PDFs auf dem PC.",
-    inputSchema: { type: "object", properties: { kennung: { type: "string" }, name: { type: "string" }, seiten: { type: "string", description: "Optional: z. B. 3 oder 2-5" } } } });
+    inputSchema: { type: "object", properties: { kennung: { type: "string" }, name: { type: "string" }, seiten: { type: "string", description: "Optional: z. B. 3 oder 2-5" },
+      frage: { type: "string", description: "Optional, spart Tokens bei langen Dateien: ein kostenloses Modell liest die gewählten Seiten und liefert nur die Antwort, nicht den Text." } } } });
 // Ab 08.12.2026 (Fabian: „können wir es nicht so ändern, dass es in Zukunft geht“): Dateien in Dokumente\Claude lesen und ändern, auch wenn der PC aus ist.
 // Weg: Google-Skript „Studium-Abruf“ (werkzeug/abruf/Code.gs, claude_) mit Fabians Firebase-Ausweis; Drive für Desktop bringt die Änderung auf den PC.
 WERKZEUGE.push(
@@ -144,7 +148,7 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { pfad: { type: "string", description: "Ordner unter Dokumente\\Claude, mit / oder \\" } } } },
   { name: "ablage_lesen", title: "Dokumente\\Claude: Datei lesen",
     description: "Liest eine Datei aus Dokumente\\Claude, z. B. „Leitfaden.md“, „Regeln für Claude.md“ oder „Guide.docx“. Textdateien kommen als Text (lange in Teilen über von/bis, Zeilen ab 1), Word-Dateien als nummerierte Absätze für ablage_aendern. Gibt den Stand (Zeit der letzten Änderung) mit, den ablage_aendern als stand nimmt.",
-    inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 } }, required: ["pfad"] } },
+    inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 }, frage: { type: "string", description: "Optional, nur Textdateien: ein kostenloses Modell liest und liefert nur die Antwort (spart Tokens)." } }, required: ["pfad"] } },
   { name: "ablage_aendern", title: "Dokumente\\Claude: Datei ändern",
     description: "Ändert eine Datei in Dokumente\\Claude, auch wenn der PC aus ist; Drive für Desktop bringt die Änderung auf den PC, sobald er online ist, und Drive hebt die alte Fassung auf. Textdateien: ersetzen (jedes alt genau einmal, sonst wird nichts geändert) oder inhalt (ganze Datei; mit neu: true auch eine neue Datei in einem vorhandenen Ordner). Word (.docx): absaetze mit Schritten {op: \"text\", nr, text}, {op: \"weg\", nr}, {op: \"verschieben\", nr, nach} (nach 0 = Anfang), {op: \"neu\", nach, text, wie} (Format wie Absatz wie, sonst wie nach); Nummern wie bei ablage_lesen, jeweils nach den vorigen Schritten gezählt. stand aus ablage_lesen mitgeben: Hat sich die Datei seitdem geändert, wird nichts geschrieben.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
@@ -161,6 +165,9 @@ WERKZEUGE.push(
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
+WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
+  description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
+  inputSchema: { type: "object", properties: { projekt: { type: "string", description: "Optional: nur dieses Projekt (klausurtrainer, kraftbuch, ki-zentrale, studium)." } } } });
 WERKZEUGE.push({ name: "nutzung_melden", title: "Eigene Nutzung in der Konsole melden",
   description: "Meldet, wie viel vom Kontingent einer KI verbraucht ist, damit Fabian es in der Konsole sieht. Nur melden, was du wirklich weißt (z. B. aus einer Limit-Meldung oder von Fabian), sonst prozent weglassen und in hinweis schreiben, was bekannt ist.",
   inputSchema: { type: "object", properties: { ki: { type: "string", enum: ["claude", "codex", "gemini"] }, prozent: { type: "number", minimum: 0, maximum: 100, description: "Verbraucht in Prozent." }, hinweis: { type: "string", description: "z. B. „Wochenlimit, Neustart Mo 9 Uhr“ oder „geschätzt“." } }, required: ["ki"] } });
@@ -168,7 +175,7 @@ const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2h
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
@@ -468,7 +475,11 @@ authM.onAuthStateChanged(auth, zeige);
       + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten)";
   }
   function netzText(N, frage, anzahl, voll) {
-    const ids = Object.keys(N.knoten), grad = {}, staerke = (x) => x.z || 1;
+    const ids = Object.keys(N.knoten), grad = {};
+    // Sanftes Vergessen (ab 13.12.2026): Beim Sortieren verliert eine Kante an Gewicht, je länger sie nicht benutzt wurde (Halbwertszeit 120 Tage).
+    // Nichts wird gelöscht, die Anzeige „Stärke“ bleibt der echte Zähler. Regeln, Entscheidungen, Vorlieben, Personen und Termine bleiben ungedämpft.
+    const FEST = new Set(["regel", "entscheidung", "vorliebe", "person", "termin", "fehler", "lektion"]), nu = jetzt(), fest = (x) => FEST.has((N.knoten[x.von] || {}).typ) || FEST.has((N.knoten[x.zu] || {}).typ);
+    const staerke = (x) => (x.z || 1) * (x.t && !fest(x) ? Math.max(0.2, 0.5 ** (Math.max(0, nu - x.t) / (120 * 864e5))) : 1);
     for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
     const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
     const punkte = (id) => { const x = N.knoten[id], s = [x.n, ...(x.a || []), ...(x.f || []), x.typ].join(" ").toLowerCase(); return woerter.reduce((p, w) => p + (s.includes(w) ? (x.n.toLowerCase().includes(w) ? 3 : 1) : 0), 0); };
@@ -493,6 +504,16 @@ authM.onAuthStateChanged(auth, zeige);
   const FEHLERTEXT = { limit: "Das Tageslimit der kostenlosen Modelle ist gerade erreicht.", zeit: "Das Modell war zu langsam. Kleinere Aufgabe versuchen.", ausfall: "Kein Modell hat geantwortet.", keinmodell: "Kein passendes Modell eingerichtet.", modell: "Dieses Modell gibt es gerade nicht." };
   const meldung = (e) => (e instanceof Fehler ? FEHLERTEXT[e.code] || "Fehler: " + e.code : String((e && e.message) || e).slice(0, 300));
   const herkunft = (r) => "\n\n— " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id) + " (" + r.modell + "), " + (r.ms / 1000).toFixed(1) + " s" + (r.gekuerzt ? ", gekürzt" : "");
+  // Auslagern (ab 13.12.2026): Ein kostenloses Modell liest den langen Text und beantwortet nur die Frage; Claude bekommt die kurze Antwort statt der ganzen Datei.
+  // Fällt das Modell aus, kommt null zurück und der Aufrufer liefert den Text wie bisher.
+  async function auslagern(inhalt, frage, ende) {
+    try {
+      const r = await I.rolle(I.ROLLEN.allgemein, { system: "Du liest einen langen Text für Claude. Beantworte NUR die Frage, knapp und auf Deutsch, in höchstens 15 Zeilen. Nenne bei Code die Zeilennummern (Zahl links vor │) und zitiere wichtige Stellen kurz wörtlich. Steht die Antwort nicht im Text, sage das ausdrücklich. Erfinde nichts.",
+        nachrichten: [{ rolle: "user", text: "Frage: " + text(frage, 800) + "\n\nText:\n" + String(inhalt).slice(0, 60000) }], max: 1200, temperatur: 0.2 }, { ende, wer: "besitzer" });
+      return String(r.text || "").trim() ? r : null;
+    } catch (e) { return null; }
+  }
+  const AUSGELAGERT = "Ausgelagert an ein kostenloses Modell, ungeprüft: Bei wichtigen Stellen die genannten Zeilen bzw. Seiten selbst nachlesen (ohne frage).";
   async function werkzeug(name, arg, a) {
     const ende = jetzt() + 24000, anfrage = (x) => ({ system: text(x.system, 4000) || "Du arbeitest Claude zu. Antworte genau, knapp und auf Deutsch, wenn die Aufgabe nicht anders verlangt. Erfinde nichts.",
       nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
@@ -509,7 +530,18 @@ authM.onAuthStateChanged(auth, zeige);
       const erlaubt = new Set(I.status("besitzer", a).modelle.map((m) => m.id));
       const r = arg.modell && erlaubt.has(arg.modell) ? await I.frageModell(arg.modell, anfrage(arg), ende)
         : await I.rolle(arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende, wer: "besitzer" });
-      return r.text + herkunft(r);
+      if (!arg.pruefen) return r.text + herkunft(r);
+      // Gegenprobe (ab 13.12.2026): ein Modell aus einer anderen Familie prüft die Antwort und nennt nur Fehler, Lücken und Ungenaues.
+      const erste = I.MODELLE[r.id] ? I.MODELLE[r.id].familie : "", andere = I.ROLLEN.stimmen.find((id) => I.MODELLE[id] && I.MODELLE[id].familie !== erste && erlaubt.has(id));
+      let pruef = "(Keine Gegenprobe möglich: kein Modell aus einer anderen Familie eingerichtet.)";
+      if (andere) {
+        try {
+          const p = await I.frageModell(andere, { system: "Du prüfst die Antwort eines anderen Modells. Antworte höchstens in 8 Zeilen auf Deutsch: Zuerst „OK“ oder „ABWEICHUNG“. Dann nur konkrete Fehler, Lücken oder Ungenauigkeiten, die du sicher belegen kannst. Kein Lob, nichts wiederholen, nichts erfinden.",
+            nachrichten: [{ rolle: "user", text: "Aufgabe:\n" + text(arg.aufgabe, 30000) + "\n\nAntwort zum Prüfen:\n" + r.text.slice(0, 20000) }], max: 600, temperatur: 0.1 }, ende);
+          pruef = "Gegenprobe (" + (I.MODELLE[andere].name) + "): " + p.text.trim();
+        } catch (e) { pruef = "(Gegenprobe fehlgeschlagen: " + meldung(e) + ")"; }
+      }
+      return r.text + herkunft(r) + "\n\n" + pruef;
     }
     if (name === "ki_rat") {
       if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
@@ -528,6 +560,18 @@ authM.onAuthStateChanged(auth, zeige);
       if (!idx) return "Nicht verfügbar.";
       const treffer = suche(idx, { frage: text(arg.suche, 500), fach: MODULE.includes(arg.fach) ? arg.fach : undefined, anzahl: Math.min(Math.max(Number(arg.anzahl) || 6, 1), 15), mitDrive: true }); // Claude-Anschluss: nur Fabian, mit Drive-Wissen
       return treffer.length ? treffer.map((s, i) => (i + 1) + ". " + stellenName(s, mat) + kennungText(s) + "\n" + s.t.slice(0, 1200)).join("\n\n") : "Nichts gefunden.";
+    }
+    if (name === "tagesstart") { // ab 13.12.2026
+      const { netz } = await netzLesen(a), heute = new Date(new Date(jetzt()).toISOString().slice(0, 10)).getTime(), proj = text(arg.projekt, 40), knoten = Object.values(netz.knoten || {});
+      const fristen = [];
+      for (const k of knoten) if (k.typ === "termin" && (!proj || !k.p || k.p === proj)) for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); if (t >= heute) fristen.push({ t, n: String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), tage: Math.round((t - heute) / 864e5) }); break; } }
+      fristen.sort((x, y) => x.t - y.t);
+      const punkte = knoten.filter((k) => (k.typ === "frage" || k.typ === "aufgabe") && (!proj || k.p === proj));
+      let auftraege = "";
+      try { auftraege = await werkzeug("auftraege_lesen", {}, a); } catch (e) { auftraege = "(Aufträge nicht lesbar)"; }
+      return "Heute " + new Date(jetzt()).toISOString().slice(0, 10) + (proj ? " · " + proj : "") + "\n\nFristen:\n" + (fristen.length ? fristen.slice(0, 8).map((x) => "- " + new Date(x.t).toISOString().slice(0, 10) + " " + x.n + " (" + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen") + ")").join("\n") : "- keine") +
+        "\n\nOffene Punkte:\n" + (punkte.length ? punkte.slice(0, 15).map((k) => "- " + (k.p ? "[" + k.p + "] " : "") + k.n + (k.f && k.f[0] ? ": " + String(k.f[0]).slice(0, 150) : "")).join("\n") : "- keine") +
+        "\n\nKonsolen-Aufträge:\n" + auftraege.slice(0, 1500);
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40), !!arg.voll); }
     if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
@@ -682,6 +726,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (Array.isArray(j.absaetze)) return kopf + " · Word, " + j.absaetze.length + " Absätze (Nummern für ablage_aendern)\n" + j.absaetze.map((t, i) => String(i + 1).padStart(3) + "│" + String(t).replace(/\n/g, "↵")).join("\n");
       if (typeof j.text === "string") {
         const z = j.text.split("\n"), von = Math.max(1, Number(arg.von) || 1), bis = Math.min(z.length, Number(arg.bis) || z.length), teil = z.slice(von - 1, bis).join("\n");
+        if (text(arg.frage, 800) && teil.trim()) { const r = await auslagern(z.slice(von - 1, bis).map((t, i) => String(von + i).padStart(5) + "│" + t).join("\n"), arg.frage, jetzt() + 24000); if (r) return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r); }
         return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 60000 ? teil.slice(0, 60000) + "\n[gekürzt, weiter mit von/bis]" : teil);
       }
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
@@ -814,7 +859,9 @@ authM.onAuthStateChanged(auth, zeige);
     const gesamt = Math.max(0, ...abschnitte.map(nr));
     let aus = "", letzte = 0, gekuerzt = false;
     for (const x of gewaehlt) { if (aus.length + x.length > 40000) { gekuerzt = true; if (!aus) { aus = x.slice(0, 40000); letzte = nr(x); } break; } aus += x; letzte = nr(x) || letzte; }
-    return (kopf ? kopf[1] + " (" + kopf[2] + ")" : passt[0].path) + " · " + (gesamt ? gesamt + " Abschnitte" : "ohne Abschnitte") + (m ? ", gezeigt " + von + (bis !== von ? "–" + Math.min(bis, gesamt || bis) : "") : "")
+    const titel = (kopf ? kopf[1] + " (" + kopf[2] + ")" : passt[0].path) + " · " + (gesamt ? gesamt + " Abschnitte" : "ohne Abschnitte") + (m ? ", gezeigt " + von + (bis !== von ? "–" + Math.min(bis, gesamt || bis) : "") : "");
+    if (text(arg.frage, 800) && aus.trim()) { const r = await auslagern(aus, arg.frage, ende); if (r) return titel + "\n" + AUSGELAGERT + (gekuerzt && letzte < gesamt ? " (Nur bis Abschnitt " + letzte + " gelesen.)" : "") + "\n\n" + r.text.trim() + herkunft(r); }
+    return titel
       + "\n\n" + (aus.trim() || "Diese Seiten gibt es nicht.") + (gekuerzt && letzte < gesamt ? "\n\n(gekürzt, weiter mit seiten: " + (letzte + 1) + "-" + gesamt + ")" : gekuerzt ? "\n\n(gekürzt)" : "");
   }
   async function repoWerkzeug(name, arg, ende) {
@@ -854,6 +901,14 @@ authM.onAuthStateChanged(auth, zeige);
       return aus.join("\n") || "Keine Commits gefunden.";
     }
     if (name === "repo_lesen") {
+      if (Array.isArray(arg.pfade) && arg.pfade.length) { // mehrere Dateien mit einer Frage (ab 13.12.2026)
+        if (!text(arg.frage, 800)) throw new Error("pfade geht nur zusammen mit frage.");
+        const pfade = arg.pfade.slice(0, 8); if (!pfade.every(repoPfadOk)) throw new Error("Ungültiger Pfad.");
+        const teile = await Promise.all(pfade.map(async (q) => "=== " + q + " ===\n" + String(await L(q, "main", ende)).split("\n").map((z, i) => String(i + 1).padStart(5) + "│" + z).join("\n").slice(0, Math.floor(60000 / pfade.length))));
+        const r = await auslagern(teile.join("\n\n"), arg.frage, ende);
+        if (!r) throw new Error("Kein Modell erreichbar; die Dateien einzeln mit pfad lesen.");
+        return pfade.length + " Dateien (" + pfade.join(", ") + ")\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r);
+      }
       if (!arg.pfad) {
         const baum = await g("/git/trees/main?recursive=1", ende, INHALT), unter = text(arg.unter, 200).replace(/\/+$/, "");
         const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && (!unter || x.path.startsWith(unter + "/")));
@@ -861,10 +916,12 @@ authM.onAuthStateChanged(auth, zeige);
       }
       if (!repoPfadOk(arg.pfad)) throw new Error("Ungültiger Pfad.");
       const zeilen = String(await L(arg.pfad, "main", ende)).split("\n"), n = zeilen.length;
-      const von = Math.min(Math.max(Number(arg.von) || 1, 1), n), bis = Math.min(Math.max(Number(arg.bis) || von + 799, von), n);
+      const von = Math.min(Math.max(Number(arg.von) || 1, 1), n), bis = Math.min(Math.max(Number(arg.bis) || (arg.frage ? n : von + 799), von), n);
       let aus = [], laenge = 0, ende2 = von - 1;
       for (let i = von - 1; i < bis; i++) { const z = String(i + 1).padStart(5) + "│" + zeilen[i]; if (laenge + z.length > 60000) break; aus.push(z); laenge += z.length + 1; ende2 = i + 1; }
-      return arg.pfad + " · Zeilen " + von + "–" + ende2 + " von " + n + (ende2 < n ? " (weiter mit von: " + (ende2 + 1) + ")" : "") + "\n" + aus.join("\n");
+      const kopf = arg.pfad + " · Zeilen " + von + "–" + ende2 + " von " + n + (ende2 < n ? " (weiter mit von: " + (ende2 + 1) + ")" : "");
+      if (text(arg.frage, 800)) { const r = await auslagern(aus.join("\n"), arg.frage, ende); if (r) return kopf + "\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r); }
+      return kopf + "\n" + aus.join("\n");
     }
     if (name === "repo_aendern") {
       const nachricht = text(arg.nachricht, 300), dateien = Array.isArray(arg.dateien) ? arg.dateien.slice(0, 40) : [], loeschen = Array.isArray(arg.loeschen) ? arg.loeschen.slice(0, 40) : [];
@@ -959,7 +1016,7 @@ authM.onAuthStateChanged(auth, zeige);
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" },
-        instructions: "KI-Zentrale für Fabian: gemeinsames Gedächtnis aller Projekte und KIs (Klausurtrainer, Kraftbuch, KI-Zentrale, Studium, Privates), Aufträge, Unterlagen, kostenlose Modelle. Zu Beginn einer Sitzung oder Aufgabe zuerst gedaechtnis_suchen (Projekt oder Thema) statt viele Dateien zu lesen; am Ende Entscheidungen, Regeln, Fallen und Offenes mit gedaechtnis_merken festhalten (Knoten mit p = Projekt, an Fabian oder das Projekt binden). Aufwand nach Anfrage: Eine kurze Studienfrage oder ein, zwei Sätze für eine Aufgabe mit einem einzigen Aufruf (kontext, sonst unterlagen_suchen) beantworten, ohne weitere Suche. Für eine ganze Abgabe: kontext mit dem Fach, dann unterlagen_lesen für Aufgabenblatt und Hinweise (kennung aus den Treffern), am Ende gedaechtnis_weg für den gegangenen Weg. Massenarbeit (Entwürfe, viele Fragen, Übersetzungen, lange Texte zusammenfassen) an ki_frage oder ki_rat geben und gegenlesen. Code liegt in drei Repos (repo: klausurtrainer als Standard, kraftbuch, ki-zentrale für diesen Connector): zuerst lagebericht, dann repo_suchen und repo_lesen in Teilen statt ganzer Dateien, Änderungen mit repo_aendern. Gedächtnis: nur speichern, was Fabian selbst gesagt hat oder eindeutig ist, keine Beispielwörter, einmaligen Chatfragen oder Geheimnisse (Schlüssel, Passwörter)." });
+        instructions: "KI-Zentrale für Fabian (Projekte Klausurtrainer, Kraftbuch, KI-Zentrale, Studium). Zuerst gedaechtnis_suchen (Projekt/Thema), statt Dateien zu lesen; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes oder Eindeutiges, nie Geheimnisse). Kurze Studienfrage: ein Aufruf (kontext oder unterlagen_suchen). Abgabe: kontext, dann unterlagen_lesen. Code (repo: klausurtrainer | kraftbuch | ki-zentrale): lagebericht, repo_suchen, repo_lesen in Teilen; bei langen Dateien oder Unterlagen mit frage (ein kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
