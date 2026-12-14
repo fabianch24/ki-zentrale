@@ -33,7 +33,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Überblick ---- */
   function fristen() {
     const heute = new Date(new Date().toDateString()).getTime(), l = [];
-    for (const k of Object.values(D.netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = new Date(+m[1], +m[2] - 1, +m[3]).getTime(); if (t >= heute) l.push({ t, n: k.n, tage: Math.round((t - heute) / 864e5) }); break; } }
+    for (const k of Object.values(D.netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = new Date(+m[1], +m[2] - 1, +m[3]).getTime(); if (t >= heute) l.push({ t, id: Object.keys(D.netz.knoten).find((i) => D.netz.knoten[i] === k), n: k.n, tage: Math.round((t - heute) / 864e5) }); break; } }
     return l.sort((a, b) => a.t - b.t);
   }
   const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
@@ -94,8 +94,15 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const x of l) {
       const k = knoten.find((y) => y.n === x.n), info = k && (k.f || []).find((f) => !/^\d{4}-\d{2}-\d{2}$/.test(String(f).trim())), r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : ""));
       r.append(el("span", new Date(x.t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" }) + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim() + " · " + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen")));
+      if (x.id) { const ok = el("button", "erledigt", "ghost"); ok.type = "button"; ok.onclick = () => fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", x.id, "typ"), "erledigt").catch(() => {}); r.append(document.createTextNode(" "), ok); } // ab 14.12.2026: Frist abhaken (Knoten bleibt, zählt nicht mehr als Frist)
       p.append(r); if (info) p.append(el("p", info, "leise"));
     }
+    // ab 14.12.2026: Frist direkt eintragen (Gedächtnisknoten typ termin, p studium)
+    const nf = el("form", "", "neu-frist"), fn = el("input", "", "", { placeholder: "Neue Frist, z. B. Sb1 Abgabe 5", maxlength: "60" }), fd = el("input", "", "", { type: "date" }), fk = el("button", "Eintragen"); fk.type = "submit";
+    nf.onsubmit = async (ev) => { ev.preventDefault(); const nm = fn.value.trim(), d = fd.value; if (!nm || !d) return;
+      const id = nm.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "frist";
+      try { await fs.setDoc(ref("ki-gedaechtnis"), { knoten: { [id]: { n: nm + " " + d, typ: "termin", p: "studium", a: [], f: [d], z: 1, t: Date.now(), w: "fabian" } }, t: Date.now() }, { merge: true }); fn.value = ""; } catch (x) { fn.placeholder = "Nicht gespeichert: " + x.code; } };
+    nf.append(fn, fd, fk); p.append(nf);
     const pf = el("div", "", "panel"); pf.append(el("h4", "Pflichten"));
     const pflichten = knoten.filter((k) => k.typ === "pflicht");
     for (const k of pflichten) { pf.append(el("p", k.n.replace(/^Pflicht\s*/, ""), "mono")); for (const f of (k.f || []).slice(0, 4)) pf.append(el("p", "• " + f)); }
