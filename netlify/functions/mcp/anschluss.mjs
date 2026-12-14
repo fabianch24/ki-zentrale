@@ -699,7 +699,23 @@ authM.onAuthStateChanged(auth, zeige);
       const f = (l.files || []).filter((x) => /^(video|image)\//.test(x.mimeType || ""));
       return f.length ? f.length + " Dateien bei Gemini (Videos und Bilder):\n" + f.map((x) => "- " + x.name + " · " + (x.displayName || "") + " · " + (x.state || "") + " · " + Math.round((x.sizeBytes || 0) / 1e6) + " MB · gültig bis " + String(x.expirationTime || "").slice(0, 16).replace("T", " ") + " UTC").join("\n") : "Keine Videos bei Gemini (hochgeladene Dateien verfallen nach 48 Stunden). Hochladen: Konsole › Videos.";
     }
-    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "";
+    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "", mp4 = null, titelInfo = "";
+    const ersatz = async (grund, ende) => {
+    // Rückfall ohne Gemini (ab 14.12.2026): Ton per Groq-Whisper (kostenlos) abschreiben, wenn wir die MP4-Datei haben (bis 25 MB).
+    if (mp4 && mp4.daten.length <= 25e6 && env("GROQ_API_KEY") && jetzt() < ende - 2000) {
+      try {
+        const fd = new FormData(); fd.append("model", "whisper-large-v3-turbo"); fd.append("response_format", "verbose_json"); fd.append("file", new Blob([mp4.daten], { type: mp4.typ }), "video.mp4");
+        const w = await holen("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer " + env("GROQ_API_KEY") }, body: fd, signal: AbortSignal.timeout(Math.max(ende - jetzt(), 2000)) });
+        if (w.ok) {
+          const wj = await w.json(), mm = (t) => String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+          const zeilen = (wj.segments || []).map((g) => "[" + mm(g.start) + "] " + String(g.text || "").trim()).join("\n") || wj.text || "(keine Sprache erkannt)";
+          return "Gemini ist gerade ausgelastet (" + grund + "). Ersatz ohne Bild: Transkript des Tons (Groq Whisper)." + (titelInfo ? "\nBeschreibung des Videos: " + titelInfo : "") + "\n\n" + zeilen.slice(0, 12000) + "\n\n— Groq whisper-large-v3-turbo, nur Ton; Bildinhalt nicht gesehen." + (datei ? " Für Bild später erneut aufrufen mit datei: \"" + datei + "\"." : "");
+        }
+        /* weiter */ grund += ", Groq HTTP " + w.status;
+      } catch (e) { grund += ", Groq: " + meldung(e); }
+    }
+    return null;
+    };
     // YouTube (ab 13.12.2026): Gemini nimmt öffentliche YouTube-Adressen direkt (kein Upload nötig, Bild und Ton). Höchstens etwa 8 Stunden Video am Tag kostenlos.
     const yt = !datei && /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{6,20})/i.exec(String(arg.url || "").trim());
     if (yt) { direkt = "https://www.youtube.com/watch?v=" + yt[1]; quelle = "YouTube"; }
@@ -708,7 +724,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (!datei && !yt && /^https?:\/\/(?:[\w-]+\.)?tiktok\.com\//i.test(String(arg.url || "").trim())) {
       try {
         const aufl = await (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
-        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || "";
+        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || ""; titelInfo = String((aufl && aufl.data && aufl.data.title) || "").slice(0, 500);
       } catch (e) { /* unten Hinweis */ }
       if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
       quelle = "TikTok";
@@ -721,11 +737,12 @@ authM.onAuthStateChanged(auth, zeige);
       const typ = (r.headers.get("content-type") || "video/mp4").split(";")[0];
       const daten = new Uint8Array(await r.arrayBuffer());
       if (daten.length > 200e6) return "Video zu groß (" + Math.round(daten.length / 1e6) + " MB).";
+      mp4 = { daten, typ };
       const start = await holen(G + "/upload/v1beta/files", { method: "POST", headers: { "x-goog-api-key": k, "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
         "X-Goog-Upload-Header-Content-Length": String(daten.length), "X-Goog-Upload-Header-Content-Type": typ, "content-type": "application/json" },
         body: JSON.stringify({ file: { display_name: u.pathname.split("/").pop().slice(0, 100) } }) });
       const ziel = start.headers.get("x-goog-upload-url");
-      if (!ziel) return "Gemini-Upload abgelehnt (HTTP " + start.status + "): " + (await start.text()).slice(0, 300);
+      if (!ziel) { const t = (await start.text()).slice(0, 300); return (await ersatz("Upload HTTP " + start.status, ende)) || "Gemini-Upload abgelehnt (HTTP " + start.status + "): " + t; }
       const hoch = await holen(ziel, { method: "POST", headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize", "content-length": String(daten.length) }, body: daten });
       const j = await hoch.json().catch(() => ({}));
       if (!j.file || !j.file.name) return "Gemini-Upload fehlgeschlagen (HTTP " + hoch.status + "): " + JSON.stringify(j).slice(0, 300);
@@ -746,18 +763,22 @@ authM.onAuthStateChanged(auth, zeige);
     const sek = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; }, v0 = sek(arg.von), v1 = sek(arg.bis), fps = Number(arg.bilder_pro_sekunde);
     const ausschnitt = { ...(v0 != null ? { start_offset: v0 + "s" } : {}), ...(v1 != null && v1 > (v0 || 0) ? { end_offset: v1 + "s" } : {}), ...(fps >= 0.1 && fps <= 5 ? { fps } : {}) };
     const hatAusschnitt = Object.keys(ausschnitt).length > 0;
-    const kandidaten = [...I.MODELLE[arg.schnell ? "gemini-lite" : "gemini-flash"].kandidaten];
+    // Ausweich (ab 14.12.2026): jedes Gemini-Modell hat sein eigenes Gratis-Kontingent. Bei 429/500/503 kommt das nächste Modell, erst Flash, dann Flash-Lite (oder umgekehrt bei schnell).
+    const reihe = arg.schnell ? ["gemini-lite", "gemini-flash"] : ["gemini-flash", "gemini-lite"];
+    const kandidaten = [...new Set(reihe.flatMap((m) => I.MODELLE[m].kandidaten))];
+    let letzterFehler = "";
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
         signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
-      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "HTTP " + r.status; continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
       return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
     }
-    return "Kein Gemini-Modell erreichbar." + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
+    { const e = await ersatz(letzterFehler, ende); if (e) return e; }
+    return "Kein Gemini-Modell erreichbar" + (letzterFehler ? " (" + letzterFehler + ")" : "") + "." + (titelInfo ? " Beschreibung des Videos: " + titelInfo + "." : "") + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
   }
 
   // Webseite oder PDF lesen lassen (ab 13.12.2026): Ein kostenloses Modell liest, Claude bekommt nur die Antwort.
