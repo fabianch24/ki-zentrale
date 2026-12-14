@@ -16,19 +16,14 @@ const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ?
 
 export function starte(box, { fs, db, uid, email, idToken }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
-  let aktiv = "ueberblick", netzAb = null, brettBox = null;
-  const wf = el("div", "", "wf"), bar = el("div", "", "wf-bar"), koerper = el("div", "", "wf-body"), nav = el("nav", "", "wf-nav"), inhalt = el("div", "", "wf-main");
-  koerper.append(nav, inhalt); wf.append(bar, koerper); box.replaceChildren(wf);
-  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["videos", "Videos"], ["nutzung", "Nutzung"]];
-  for (const [id, n] of REITER) { const b = el("button", n); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
-  const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts")); };
-  function zeige(id) {
-    aktiv = id; for (const b of nav.children) b.classList.toggle("an", b.dataset.r === id); kopfZeile();
-    if (netzAb) { netzAb(); netzAb = null; }
-    inhalt.replaceChildren(); if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
-    if (id === "gedaechtnis") netzAb = zeigeNetz(inhalt, { fs, db, uid }); else ansichten[id]();
-  }
-  const neu = () => { kopfZeile(); if (aktiv === "auftraege" && brettBox && brettBox.isConnected) { brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); return; } if (aktiv !== "gedaechtnis") { const y = scrollY; inhalt.replaceChildren(); ansichten[aktiv](); scrollTo(0, y); } };
+  let netzAb = null, brettBox = null;
+  const wf = el("div", "", "wf neo"), bar = el("div", "", "wf-bar"), inhalt0 = el("div", "", "wf-main"); let inhalt = inhalt0;
+  wf.append(bar, inhalt0); box.replaceChildren(wf);
+  const sekt = {}, mk = (id, cls) => (sekt[id] = el("div", "", "sek s-" + id + (cls ? " " + cls : "")));
+  const uhr = el("span", "", "rechts uhr"), tick = () => { uhr.textContent = new Date().toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }; tick(); const uhrId = setInterval(tick, 1000);
+  const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts"), uhr); };
+  const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
+  const neu = () => { kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); bau("hintergrund"); };
 
   /* ---- Überblick ---- */
   const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
@@ -41,24 +36,11 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
   }
-  ansichten.ueberblick = () => {
-    const jetzt = Date.now(), offenAuf = D.auf.filter((x) => x.s !== "erledigt");
-    const k = el("div", "", "tiles");
-    for (const p of PROJEKTE) {
-      const ev = D.log.filter((e) => e.p === p.id), woche = ev.filter((e) => jetzt - e.t < WOCHE), auf = offenAuf.filter((x) => x.p === p.id), t = el("div", "", "tile"), h = el("h4", p.name);
-      const rot = D.auf.some((x) => x.p === p.id && x.s === "frage"); h.append(el("span", rot ? "Frage" : auf.length ? auf.length + " offen" : ev[0] && jetzt - ev[0].t < 864e5 ? "aktiv" : "ruhig", "pill" + (rot ? " w" : auf.length ? "" : " o")));
-      t.append(h, el("span", p.text, "mono"), el("span", "Zuletzt: " + (ev[0] ? vor(ev[0].t) + " · " + ev[0].wer : "nichts aufgezeichnet"), "mono"), el("span", woche.length + " Aufrufe in 7 Tagen", "mono"));
-      const z = el("span", "", "mono"); if (p.seite) z.append(el("a", "Seite", "", { href: p.seite, target: "_blank", rel: "noopener" }), document.createTextNode(" "));
-      if (p.repo) z.append(el("a", "Code", "", { href: "https://github.com/" + p.repo, target: "_blank", rel: "noopener" })); t.append(z); k.append(t);
-    }
-    const zwei = el("div", "", "two"), feed = el("div", "", "panel"), br = el("div", "", "panel"), ul = el("ul", "", "feed");
-    feed.append(el("h4", "Hintergrund (live)"), ul); for (const e of D.log.slice(0, 8)) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", new Date(e.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : ""))); ul.append(li); }
-    if (!D.log.length) ul.append(el("li", "noch nichts aufgezeichnet"));
-    br.append(el("h4", "Auftragsbrett"), brett(true)); zwei.append(feed, br);
+  ansichten.ki = () => {
+    const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
-    const zwei2 = el("div", "", "two"); zwei2.append(kis);
-    inhalt.append(k, zwei, zwei2);
+    inhalt.append(kis); ansichten.nutzung();
   };
   ansichten.nutzung = () => {
     const p = el("div", "", "panel"); p.append(el("h4", "Nutzung (gemeldet, nicht gemessen)"));
@@ -130,6 +112,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
-  zeige((location.hash || "").slice(1) in ansichten || location.hash === "#gedaechtnis" ? location.hash.slice(1) : "ueberblick");
-  return () => { abos.forEach((a) => a()); if (netzAb) netzAb(); };
+  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("auftraege"), mk("hintergrund"), mk("videos"));
+  bau("ki"); bau("auftraege"); bau("hintergrund"); bau("videos"); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
+  return () => { clearInterval(uhrId); abos.forEach((a) => a()); if (netzAb) netzAb(); };
 }

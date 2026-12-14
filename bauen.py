@@ -77,6 +77,9 @@ def website():
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
     for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
+    # Als App am PC installierbar (Chrome/Edge: Adressleiste › Installieren): eigenes Fenster ohne Browserleiste
+    open(os.path.join(ZIEL, "konsole.webmanifest"), "w", encoding="utf-8").write('{"name":"KI-Zentrale Konsole","short_name":"Konsole","start_url":"/konsole","scope":"/","display":"standalone","display_override":["window-controls-overlay","standalone"],"background_color":"#04060c","theme_color":"#04060c","icons":[{"src":"/konsole-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}\n')
+    open(os.path.join(ZIEL, "konsole-icon.svg"), "w", encoding="utf-8").write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#04060c"/><g stroke="#27e0ff" stroke-width="3" fill="none" opacity=".8"><path d="M64 28 32 84M64 28l34 52M32 84h66M64 28v30M64 58 32 84M64 58l34 22"/></g><g fill="#27e0ff"><circle cx="64" cy="28" r="9"/><circle cx="32" cy="84" r="9"/><circle cx="98" cy="80" r="9"/><circle cx="64" cy="58" r="7" fill="#8c5aff"/></g></svg>\n')
     open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     print("Website gebaut: index.html, _headers, firebase/" + FIREBASE_VERSION)
 

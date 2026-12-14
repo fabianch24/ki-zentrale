@@ -27,7 +27,7 @@ function farben(N, ids, kanten) { // Farbe = Projekt (Feld p); Knoten ohne p erb
     for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [projektVon(N.knoten[f]), x]]); }
   for (const id of ids) { const own = projektVon(N.knoten[id]); if (own) { zu.set(id, own); continue; } const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1] || l[0][0] === l[1][0])) zu.set(id, l[0][0]); }
   const benutzt = [...new Set([...zu.values()])];
-  return { faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? getComputedStyle(document.body).color : "#8a93a6") };
+  return { faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#dff6ff" : "#8a93a6") };
 }
 function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
   const n = ids.length, pos = new Map(), k = 2.4 / Math.cbrt(Math.max(1, n)), gold = Math.PI * (3 - Math.sqrt(5));
@@ -82,7 +82,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const bild = teile(N, new Set(alle.filter((id) => haupt.has(id) && (Z.ordner || !ARBEIT.has(N.knoten[id].typ)))));
     const ids = [...bild].sort((a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0)).slice(0, 120), drin = new Set(ids);
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
-    const B = Math.max(280, Math.min(640, (wurzel.clientWidth || 640) - 28)), H = B < 500 ? 440 : 400, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
+    const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...ids.slice(0, B < 500 ? 8 : 20), ...(sel ? [sel] : [])]), B, H));
     info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
@@ -108,22 +108,25 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const N = Z.N, sig = ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1);
     if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, kanten) };
     const pos = Z.lage.pos, c = el("canvas", "", "", { role: "img", "aria-label": "Netz mit " + ids.length + " Knoten, drehbar" });
-    c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:12px";
+    c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:14px";
     const pfad = Z.pfad.filter((id) => N.knoten[id]), pk = new Set(); for (let i = 1; i < pfad.length; i++) { pk.add(pfad[i - 1] + ">" + pfad[i]); pk.add(pfad[i] + ">" + pfad[i - 1]); }
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
-    const css = getComputedStyle(document.body), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: v("--line", "#b9b2a3"), blau: v("--acc", "#0b6e6e"), tinte: v("--ink", "#1a2330"), papier: v("--card", "#fff") };
-    c.style.background = v("--bg", "#f3f4f1"); let proj = new Map();
+    const css = getComputedStyle(wurzel), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: "rgba(80,200,255,.55)", blau: v("--acc", "#27e0ff"), tinte: v("--ink", "#dff6ff"), papier: "#04060c" };
+    c.style.background = "#04060c"; let proj = new Map();
     const zeichne = () => {
-      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, B, H);
-      const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.4, D = 3.4; proj = new Map();
+      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.clearRect(0, 0, B, H);
+      { const g = ctx.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.65); g.addColorStop(0, "#0b1d33"); g.addColorStop(0.55, "#060d1a"); g.addColorStop(1, "#02040a"); ctx.fillStyle = g; ctx.fillRect(0, 0, B, H);
+        ctx.strokeStyle = "rgba(80,200,255,.07)"; ctx.lineWidth = 1; ctx.beginPath(); for (let x = (blick.yaw * 40) % 48; x < B; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = 0; y < H; y += 48) { ctx.moveTo(0, y); ctx.lineTo(B, y); } ctx.stroke(); }
+      const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.46, D = 3.4; proj = new Map();
       for (const id of ids) { const p = pos.get(id), x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); proj.set(id, { x: B / 2 + x1 * R * f, y: H / 2 + y2 * R * f, f, z: z2, r: 0 }); }
       const tiefe = (z) => Math.min(1, Math.max(0, (z + 1) / 2));
       for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel));
         ctx.globalAlpha = an ? 1 : 0.25 + 0.45 * tiefe((a.z + b.z) / 2); ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 3.2 : an ? 2.2 : 1.2) + Math.min(2, Math.log2(e.z || 1) * 0.5);
-        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+        ctx.globalCompositeOperation = "lighter"; ctx.shadowColor = T.blau; ctx.shadowBlur = an ? 12 : 4; ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = "source-over"; }
       ctx.setLineDash([]);
       for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f;
-        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
+        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); ctx.shadowColor = farbe(id); ctx.shadowBlur = (id === sel ? 30 : 16) * q.f; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill(); ctx.shadowBlur = 0;
+        if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = farbe(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }
         ctx.lineWidth = id === sel ? 3 : 1.5; ctx.strokeStyle = id === sel ? T.tinte : T.papier; ctx.stroke(); }
       ctx.globalAlpha = 1; ctx.font = "600 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.lineJoin = "round";
       const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [];
@@ -149,5 +152,6 @@ export function zeigeNetz(box, { fs, db, uid }) {
   const ab = fs.onSnapshot(ref, (d) => { const x = d.exists() ? d.data() : {}; Z.N = { knoten: x.knoten || {}, kanten: Array.isArray(x.kanten) ? x.kanten : [], t: x.t || 0 }; zeichneAlles(); },
     (e) => { wurzel.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + e.code, "leise")); });
   zeichneAlles();
-  return () => { ab(); wurzel.remove(); };
+  let rz = 0; const neuGroesse = () => { clearTimeout(rz); rz = setTimeout(() => { if (wurzel.isConnected) zeichneAlles(); }, 200); }; window.addEventListener("resize", neuGroesse);
+  return () => { ab(); window.removeEventListener("resize", neuGroesse); wurzel.remove(); };
 }
