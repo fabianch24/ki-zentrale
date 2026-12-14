@@ -699,8 +699,17 @@ authM.onAuthStateChanged(auth, zeige);
       const f = (l.files || []).filter((x) => /^(video|image)\//.test(x.mimeType || ""));
       return f.length ? f.length + " Dateien bei Gemini (Videos und Bilder):\n" + f.map((x) => "- " + x.name + " · " + (x.displayName || "") + " · " + (x.state || "") + " · " + Math.round((x.sizeBytes || 0) / 1e6) + " MB · gültig bis " + String(x.expirationTime || "").slice(0, 16).replace("T", " ") + " UTC").join("\n") : "Keine Videos bei Gemini (hochgeladene Dateien verfallen nach 48 Stunden). Hochladen: Konsole › Videos.";
     }
-    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "", mp4 = null, titelInfo = "";
+    let datei = /^files\/[\w-]{1,100}$/.test(String(arg.datei || "")) ? arg.datei : "", direkt = "", quelle = "", mp4 = null, titelInfo = "", coverUrl = "";
     const ersatz = async (grund, ende) => {
+      // Bildhinweis: Titelbild des Videos von Cloudflare Llama 4 Scout beschreiben lassen (kostenlos, bis zum Tageskontingent)
+      let bild = "";
+      if (/^https:\/\//.test(coverUrl) && env("CLOUDFLARE_API_TOKEN") && env("CLOUDFLARE_ACCOUNT_ID") && jetzt() < ende - 6000) {
+        try {
+          const b = await holen("https://api.cloudflare.com/client/v4/accounts/" + env("CLOUDFLARE_ACCOUNT_ID") + "/ai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env("CLOUDFLARE_API_TOKEN"), "content-type": "application/json" }, signal: AbortSignal.timeout(7000),
+            body: JSON.stringify({ model: "@cf/meta/llama-4-scout-17b-16e-instruct", max_tokens: 300, messages: [{ role: "user", content: [{ type: "text", text: "Beschreibe dieses Titelbild eines Videos auf Deutsch in 2 bis 3 Sätzen; lies sichtbaren Text wörtlich ab. Nichts erfinden." }, { type: "image_url", image_url: { url: coverUrl } }] }] }) });
+          if (b.ok) bild = String((((await b.json()).choices || [])[0] || { message: {} }).message.content || "").trim().slice(0, 800);
+        } catch (e) { /* ohne Bildhinweis */ }
+      }
     // Rückfall ohne Gemini (ab 14.12.2026): Ton per Groq-Whisper (kostenlos) abschreiben, wenn wir die MP4-Datei haben (bis 25 MB).
     if (mp4 && mp4.daten.length <= 25e6 && env("GROQ_API_KEY") && jetzt() < ende - 2000) {
       try {
@@ -709,7 +718,7 @@ authM.onAuthStateChanged(auth, zeige);
         if (w.ok) {
           const wj = await w.json(), mm = (t) => String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0");
           const zeilen = (wj.segments || []).map((g) => "[" + mm(g.start) + "] " + String(g.text || "").trim()).join("\n") || wj.text || "(keine Sprache erkannt)";
-          return "Gemini ist gerade ausgelastet (" + grund + "). Ersatz ohne Bild: Transkript des Tons (Groq Whisper)." + (titelInfo ? "\nBeschreibung des Videos: " + titelInfo : "") + "\n\n" + zeilen.slice(0, 12000) + "\n\n— Groq whisper-large-v3-turbo, nur Ton; Bildinhalt nicht gesehen." + (datei ? " Für Bild später erneut aufrufen mit datei: \"" + datei + "\"." : "");
+          return "Gemini ist gerade ausgelastet (" + grund + "). Ersatz ohne Bild: Transkript des Tons (Groq Whisper)." + (titelInfo ? "\nBeschreibung des Videos: " + titelInfo : "") + (bild ? "\nTitelbild (Cloudflare Llama 4 Scout): " + bild : "") + "\n\n" + zeilen.slice(0, 12000) + "\n\n— Groq whisper-large-v3-turbo, nur Ton; Bildinhalt nicht gesehen." + (datei ? " Für Bild später erneut aufrufen mit datei: \"" + datei + "\"." : "");
         }
         /* weiter */ grund += ", Groq HTTP " + w.status;
       } catch (e) { grund += ", Groq: " + meldung(e); }
@@ -724,7 +733,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (!datei && !yt && /^https?:\/\/(?:[\w-]+\.)?tiktok\.com\//i.test(String(arg.url || "").trim())) {
       try {
         const aufl = await (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
-        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || ""; titelInfo = String((aufl && aufl.data && aufl.data.title) || "").slice(0, 500);
+        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || ""; titelInfo = String((aufl && aufl.data && aufl.data.title) || "").slice(0, 500); coverUrl = String((aufl && aufl.data && (aufl.data.origin_cover || aufl.data.cover)) || "");
       } catch (e) { /* unten Hinweis */ }
       if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
       quelle = "TikTok";
