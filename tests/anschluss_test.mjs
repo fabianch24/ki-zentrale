@@ -88,7 +88,7 @@ const post = (pfad, body, kopf = {}) => anfrage(pfad, { method: "POST", headers:
 
 // Grundlagen
 ok(JSON.stringify(FIREBASE) === JSON.stringify(JSON.parse(readFileSync(new URL("../cloud.json", import.meta.url), "utf8"))), "Firebase-Kennung im Anschluss = cloud.json");
-ok(rueckrufErlaubt(RUECK) && rueckrufErlaubt("http://localhost:33418/callback") && !rueckrufErlaubt("https://claude.ai.boese.de/cb") && !rueckrufErlaubt("https://example.com/cb"), "Nur Rückrufe zu Claude und localhost");
+ok(rueckrufErlaubt(RUECK) && rueckrufErlaubt("http://localhost:33418/callback") && !rueckrufErlaubt("https://claude.ai.boese.de/cb") && !rueckrufErlaubt("https://example.com/cb") && rueckrufErlaubt("https://antigravity.google/oauth-callback") && !rueckrufErlaubt("https://antigravity.google/anderer-pfad") && !rueckrufErlaubt("https://antigravity.google.boese.de/oauth-callback"), "Nur Rückrufe zu Claude, Antigravity und localhost");
 const roh = { v: 1, knoten: { fabian: { n: "Fabian", typ: "person", a: ["ich"], f: ["studiert Grundschullehramt"], z: 2, t: 1.5 } }, kanten: [{ von: "fabian", zu: "fw1", rel: "lernt", k: "EXTRACTED" }], t: 3 };
 ok(JSON.stringify(vonFirestore(zuFirestore(roh))) === JSON.stringify(roh), "Firestore-Format hin und zurück");
 

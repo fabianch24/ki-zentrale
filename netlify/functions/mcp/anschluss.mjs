@@ -26,6 +26,8 @@ export function rueckrufErlaubt(u) {
   try {
     const x = new URL(u);
     if (x.protocol === "https:" && ["claude.ai", "www.claude.ai", "claude.com", "www.claude.com"].includes(x.hostname)) return true;
+    // Antigravity CLI (Google): genau diese eine Adresse, kein anderer Pfad.
+    if (x.protocol === "https:" && x.hostname === "antigravity.google" && x.pathname === "/oauth-callback" && !x.port && !x.username && !x.password) return true;
     return x.protocol === "http:" && ["localhost", "127.0.0.1"].includes(x.hostname);
   } catch (e) { return false; }
 }
@@ -285,7 +287,7 @@ export function erstelleAnschluss({ env, holen, zentrale, material, projekt, fir
   async function registrieren(req) {
     let d; try { d = await req.json(); } catch (e) { d = null; }
     const uris = d && Array.isArray(d.redirect_uris) ? d.redirect_uris.filter((u) => typeof u === "string").slice(0, 5) : [];
-    if (!uris.length || !uris.every(rueckrufErlaubt)) return json(400, { error: "invalid_redirect_uri", error_description: "Nur Claude (claude.ai, claude.com) und localhost." });
+    if (!uris.length || !uris.every(rueckrufErlaubt)) return json(400, { error: "invalid_redirect_uri", error_description: "Nur Claude (claude.ai, claude.com), Antigravity und localhost." });
     const name = text(d.client_name, 80) || "Claude";
     const client_id = await verpacke({ t: "client", r: uris, n: name });
     return json(201, { client_id, client_id_issued_at: Math.floor(jetzt() / 1000), client_name: name, redirect_uris: uris, token_endpoint_auth_method: "none",
