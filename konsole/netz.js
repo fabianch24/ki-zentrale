@@ -94,7 +94,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
     const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
-    info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
+    info.append(el("p", "Mausrad zoomt zum Zeiger · Ziehen dreht · Umschalt+Ziehen verschiebt · Doppelklick setzt zurück · Antippen wählt einen Knoten", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
     if (sel) {
@@ -121,43 +121,65 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
     const css = getComputedStyle(wurzel), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: "rgba(80,200,255,.55)", blau: v("--acc", "#27e0ff"), tinte: v("--ink", "#dff6ff"), papier: "#04060c" };
     c.style.background = "#04060c"; let proj = new Map();
+    blick.zoom = blick.zoom || 1; blick.px = blick.px || 0; blick.py = blick.py || 0;
     const bgC = document.createElement("canvas"); bgC.width = Math.round(B * dpr); bgC.height = Math.round(H * dpr);
-    { const g2 = bgC.getContext("2d"); g2.scale(dpr, dpr); const g = g2.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.65); g.addColorStop(0, "#0b1d33"); g.addColorStop(0.55, "#060d1a"); g.addColorStop(1, "#02040a"); g2.fillStyle = g; g2.fillRect(0, 0, B, H);
-      g2.strokeStyle = "rgba(80,200,255,.07)"; g2.lineWidth = 1; g2.beginPath(); for (let x = 0; x < B; x += 48) { g2.moveTo(x, 0); g2.lineTo(x, H); } for (let y = 0; y < H; y += 48) { g2.moveTo(0, y); g2.lineTo(B, y); } g2.stroke(); }
+    { const g2 = bgC.getContext("2d"); g2.scale(dpr, dpr); const g = g2.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.7); g.addColorStop(0, "#0a2038"); g.addColorStop(0.5, "#050c18"); g.addColorStop(1, "#010308"); g2.fillStyle = g; g2.fillRect(0, 0, B, H);
+      g2.strokeStyle = "rgba(80,200,255,.06)"; g2.lineWidth = 1; g2.beginPath(); for (let x = 0; x < B; x += 48) { g2.moveTo(x, 0); g2.lineTo(x, H); } for (let y = 0; y < H; y += 48) { g2.moveTo(0, y); g2.lineTo(B, y); } g2.stroke();
+      let z = 7; const zuf = () => { z = (z * 16807) % 2147483647; return z / 2147483647; }; for (let i = 0; i < 90; i++) { g2.fillStyle = "rgba(160,230,255," + (0.15 + zuf() * 0.45).toFixed(2) + ")"; g2.fillRect(zuf() * B, zuf() * H, 1.2, 1.2); }
+      g2.fillStyle = "rgba(0,0,0,.16)"; for (let y = 0; y < H; y += 3) g2.fillRect(0, y, B, 1);
+      g2.strokeStyle = "rgba(39,224,255,.7)"; g2.lineWidth = 1.5; const L = 16, m = 8; for (const [x, y, dx, dy] of [[m, m, 1, 1], [B - m, m, -1, 1], [m, H - m, 1, -1], [B - m, H - m, -1, -1]]) { g2.beginPath(); g2.moveTo(x, y + dy * L); g2.lineTo(x, y); g2.lineTo(x + dx * L, y); g2.stroke(); } }
     const sprites = new Map(), glow = (farbe) => { let sp = sprites.get(farbe); if (!sp) { sp = document.createElement("canvas"); sp.width = sp.height = 64; const g = sp.getContext("2d"), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, farbe); r.addColorStop(0.35, farbe + "55"); r.addColorStop(1, farbe + "00"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); sprites.set(farbe, sp); } return sp; };
+    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const zeichne = () => {
       const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.clearRect(0, 0, B, H);
       ctx.drawImage(bgC, 0, 0, B, H);
-      const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.46, D = 3.4; proj = new Map();
-      for (const id of ids) { const p = pos.get(id), x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); proj.set(id, { x: B / 2 + x1 * R * f, y: H / 2 + y2 * R * f, f, z: z2, r: 0 }); }
+      const zt = still ? 0 : Date.now() / 1000, cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.46 * blick.zoom, D = 3.4, mx = B / 2 + blick.px, my = H / 2 + blick.py; proj = new Map();
+      const abb = (p) => { const x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); return { x: mx + x1 * R * f, y: my + y2 * R * f, f, z: z2, r: 0 }; };
+      for (const id of ids) proj.set(id, abb(pos.get(id)));
       const tiefe = (z) => Math.min(1, Math.max(0, (z + 1) / 2));
-      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel));
-        ctx.globalAlpha = an ? 1 : 0.25 + 0.45 * tiefe((a.z + b.z) / 2); ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 3.2 : an ? 2.2 : 1.2) + Math.min(2, Math.log2(e.z || 1) * 0.5);
-        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      // holografische Ringe (Tiefenwirkung)
+      ctx.lineWidth = 1; for (const [r0, ebene, al] of [[0.62, 0, 0.14], [1.0, 0, 0.1], [0.8, 1, 0.1]]) { ctx.strokeStyle = "rgba(39,224,255," + al + ")"; ctx.setLineDash(ebene ? [3, 6] : []); ctx.beginPath(); for (let k = 0; k <= 72; k++) { const w = (k / 72) * 2 * Math.PI, q = abb(ebene ? { x: 0, y: Math.cos(w) * r0, z: Math.sin(w) * r0 } : { x: Math.cos(w) * r0, y: 0, z: Math.sin(w) * r0 }); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); } ctx.stroke(); } ctx.setLineDash([]);
+      let ei = 0;
+      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel)), t = tiefe((a.z + b.z) / 2);
+        ctx.globalAlpha = an ? 1 : 0.22 + 0.4 * t; ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 2.6 : an ? 1.9 : 1) + Math.min(1.5, Math.log2(e.z || 1) * 0.4);
+        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 5] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+        // Datenstrom: Lichtpunkt wandert entlang der Verbindung
+        if (!still && (ei < 160 || an)) { const u = (zt * (an ? 0.5 : 0.22) + ((ei * 0.6180339) % 1)) % 1, gx = a.x + (b.x - a.x) * u, gy = a.y + (b.y - a.y) * u, gr = (an ? 11 : 7) * (0.6 + t * 0.6); ctx.globalAlpha = (an ? 1 : 0.35 + 0.5 * t); ctx.drawImage(glow("#27e0ff"), gx - gr, gy - gr, gr * 2, gr * 2); }
+        ei++; }
       ctx.setLineDash([]);
-      for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f;
-        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); { const fc = farbe(id); if (/^#[0-9a-f]{6}$/i.test(fc)) { const gr = q.r * (id === sel ? 5 : 3.2); ctx.drawImage(glow(fc), q.x - gr, q.y - gr, gr * 2, gr * 2); } } ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
-        if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = farbe(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }
-        ctx.lineWidth = id === sel ? 3 : 1.5; ctx.strokeStyle = id === sel ? T.tinte : T.papier; ctx.stroke(); }
-      ctx.globalAlpha = 1; ctx.font = "600 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.lineJoin = "round";
-      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [];
-      for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
-        const q = proj.get(id), name = N.knoten[id].n, t = name.length > 20 ? name.slice(0, 19) + "…" : name, w = ctx.measureText(t).width;
-        const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 5), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
+      let ni = 0;
+      for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id), puls = still ? 1 : 1 + 0.06 * Math.sin(zt * 2.2 + ni++); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f * Math.sqrt(blick.zoom) * puls;
+        const fc = farbe(id), hex = /^#[0-9a-f]{6}$/i.test(fc); ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z);
+        if (hex) { const gr = q.r * (id === sel ? 5 : 3.4); ctx.drawImage(glow(fc), q.x - gr, q.y - gr, gr * 2, gr * 2); }
+        ctx.fillStyle = fc; ctx.globalAlpha *= 0.28; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
+        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.5 + 0.5 * tiefe(q.z); ctx.lineWidth = id === sel ? 2.6 : 1.6; ctx.strokeStyle = id === sel ? "#ffffff" : fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.stroke();
+        ctx.fillStyle = "#eafcff"; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.4, q.r * 0.34), 0, 2 * Math.PI); ctx.fill();
+        if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; } }
+      ctx.globalAlpha = 1; ctx.font = "600 11px 'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace"; ctx.textAlign = "center"; ctx.lineJoin = "round";
+      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [], ZOOMNAH = blick.zoom > 1.8;
+      for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i) || (ZOOMNAH && proj.get(i).z > -0.2)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
+        const q = proj.get(id), name = N.knoten[id].n, t = name.length > 22 ? name.slice(0, 21) + "…" : name, w = ctx.measureText(t).width;
+        const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 6), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
         if (id !== sel && belegt.some((b) => bx.l < b.r && bx.r > b.l && bx.o < b.u && bx.u > b.o)) continue; belegt.push(bx);
-        ctx.lineWidth = 3; ctx.strokeStyle = T.papier; ctx.strokeText(t, x, y); ctx.fillStyle = T.tinte; ctx.fillText(t, x, y); }
+        ctx.lineWidth = 3; ctx.strokeStyle = "#02060d"; ctx.strokeText(t, x, y); ctx.fillStyle = T.tinte; ctx.fillText(t, x, y); }
+      ctx.textAlign = "left"; ctx.fillStyle = "rgba(39,224,255,.75)"; ctx.fillText("ZOOM " + blick.zoom.toFixed(1) + "×", 18, H - 16);
     };
-    let zug = null; const ruhe = () => { Z.ruhe = Date.now() + 5000; };
-    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, yaw: blick.yaw, pitch: blick.pitch, weit: false }; ruhe(); });
+    const ruhe = () => { Z.ruhe = Date.now() + 5000; };
+    let zug = null;
+    const lokal = (ev) => { const r = c.getBoundingClientRect(); return { x: ((ev.clientX - r.left) * B) / r.width, y: ((ev.clientY - r.top) * H) / r.height }; };
+    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, yaw: blick.yaw, pitch: blick.pitch, px: blick.px, py: blick.py, weit: false, schieb: ev.shiftKey || ev.button === 1 || ev.button === 2 }; try { c.setPointerCapture(ev.pointerId); } catch (e) { /* egal */ } ruhe(); });
     c.addEventListener("pointermove", (ev) => { if (!zug) return; const dx = ev.clientX - zug.x, dy = ev.clientY - zug.y; if (Math.abs(dx) + Math.abs(dy) > 5) zug.weit = true;
-      blick.yaw = zug.yaw + dx * 0.01; if (ev.pointerType === "mouse") blick.pitch = Math.max(-1.3, Math.min(1.3, zug.pitch + dy * 0.01)); ruhe(); zeichne(); });
+      if (zug.schieb) { blick.px = zug.px + dx; blick.py = zug.py + dy; } else { blick.yaw = zug.yaw + dx * 0.01; if (ev.pointerType === "mouse") blick.pitch = Math.max(-1.3, Math.min(1.3, zug.pitch + dy * 0.01)); } ruhe(); zeichne(); });
     c.addEventListener("pointercancel", () => { zug = null; });
-    c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const r = c.getBoundingClientRect(), x = ((ev.clientX - r.left) * B) / r.width, y = ((ev.clientY - r.top) * H) / r.height;
+    c.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    c.addEventListener("wheel", (ev) => { ev.preventDefault(); const z0 = blick.zoom, z1 = Math.max(0.4, Math.min(8, z0 * Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0016)))), m = lokal(ev), k = z1 / z0;
+      blick.px = (m.x - B / 2) - (m.x - B / 2 - blick.px) * k; blick.py = (m.y - H / 2) - (m.y - H / 2 - blick.py) * k; blick.zoom = z1; ruhe(); zeichne(); }, { passive: false });
+    c.addEventListener("dblclick", () => { blick.zoom = 1; blick.px = 0; blick.py = 0; ruhe(); zeichne(); });
+    c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const m = lokal(ev), x = m.x, y = m.y;
       let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(16, q.r + 6) && d < bd) { bd = d; best = id; } } waehle(best === Z.sel ? null : best, false); });
     zeichne();
-    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let letzte = 0, sichtbar = true; if (window.IntersectionObserver) new IntersectionObserver((e) => { sichtbar = e[0].isIntersecting; }).observe(c);
-    const schritt = (zt) => { if (!c.isConnected) return; if (!still && !zug && sichtbar && zt - letzte > 33 && Date.now() > Z.ruhe && document.visibilityState === "visible") { letzte = zt; blick.yaw += 0.005; zeichne(); } requestAnimationFrame(schritt); };
+    const schritt = (zt) => { if (!c.isConnected) return; if (!still && !zug && sichtbar && zt - letzte > 33 && document.visibilityState === "visible") { letzte = zt; if (Date.now() > Z.ruhe && blick.zoom < 1.15 && !sel) blick.yaw += 0.004; zeichne(); } requestAnimationFrame(schritt); };
     requestAnimationFrame(schritt);
     return c;
   }

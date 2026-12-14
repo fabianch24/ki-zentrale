@@ -1261,6 +1261,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-auftraege{grid-area:auf}.neo .s-hintergrund{grid-area:hg}.neo .s-videos{grid-area:vid}
 .neo .sek{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(39,224,255,.4) transparent}.neo .sek{display:flex;flex-direction:column;gap:12px}.neo .sek>*{flex:none}.neo .netz-sek>.panel{min-height:100%}
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}}
+.wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
+.neo .einbett{position:absolute;left:0;right:0;bottom:0;top:34px;z-index:5;display:flex;flex-direction:column;background:#04060c}.neo .einbett-kopf{display:flex;gap:14px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font:.8rem var(--font-mono)}.neo .einbett-kopf button{margin-left:auto}.neo .einbett iframe{flex:1;border:0;width:100%;background:#fff}
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
 .neo .netz-sek canvas{border:1px solid var(--line)}
 
