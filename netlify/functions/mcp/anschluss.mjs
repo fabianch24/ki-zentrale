@@ -675,6 +675,45 @@ authM.onAuthStateChanged(auth, zeige);
 
   /* --- Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis (dieselbe Prüfung wie „Mein Tag“) --- */
   // Video mit Gemini ansehen: Datei über die Files-API hochladen (resumable), warten bis ACTIVE, dann generateContent mit file_data.
+  // TikTok-Adresse zur MP4 auflösen (ab 14.12.2026): Kurzlinks (vm./vt.tiktok.com) erst von Hand weiterleiten, dann mehrere kostenlose Auflöser nacheinander
+  // (der Auflöser tikwm erlaubt nur eine Anfrage je Sekunde, deshalb ein zweiter Versuch). Liefert { mp4, grund, info }.
+  async function tiktokAufloesen(roh) {
+    const UA = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" };
+    const gründe = []; let url = roh, info = "";
+    try { // Kurzlink: Weiterleitung selbst verfolgen (höchstens 4 Schritte), nur innerhalb von tiktok.com
+      for (let n = 0; n < 4 && /^https:\/\/(?:vm|vt|www|m)\.tiktok\.com\/(?!@[^/]+\/video\/)/i.test(url); n++) {
+        const r = await holen(url, { redirect: "manual", headers: UA, signal: AbortSignal.timeout(6000) }), l = r.headers.get("location");
+        if (!l || r.status < 300 || r.status > 399) break;
+        const nx = new URL(l, url).toString(); if (!/^https:\/\/[\w.-]*tiktok\.com\//i.test(nx)) break; url = nx;
+      }
+      url = url.replace(/[?#].*$/, "") || roh;
+    } catch (e) { gründe.push("Kurzlink nicht auflösbar"); url = roh; }
+    const rel = (u) => (u && u.startsWith("/") ? "https://www.tikwm.com" + u : u);
+    const versuche = [
+      () => holen("https://www.tikwm.com/api/?hd=1&url=" + encodeURIComponent(url), { headers: UA, signal: AbortSignal.timeout(8000) }),
+      () => holen("https://www.tikwm.com/api/", { method: "POST", headers: { ...UA, "content-type": "application/x-www-form-urlencoded" }, body: "hd=1&url=" + encodeURIComponent(url), signal: AbortSignal.timeout(8000) }),
+      () => holen("https://tikwm.com/api/?url=" + encodeURIComponent(roh), { headers: UA, signal: AbortSignal.timeout(8000) }),
+      () => holen("https://api.tiklydown.eu.org/api/download/v3?url=" + encodeURIComponent(url), { headers: UA, signal: AbortSignal.timeout(8000) }), // anderes Format: video.noWatermark
+    ];
+    for (let i = 0; i < versuche.length; i++) {
+      for (let wieder = 0; wieder < 2; wieder++) {
+        try {
+          const j = await (await versuche[i]()).json(), d = j && (j.data || j);
+          const mp4 = d && rel(d.hdplay || d.play || d.wmplay || (d.video && (d.video.noWatermark || d.video.watermark)) || (d.video_data && d.video_data.nwm_video_url_HQ));
+          if (d && d.title) info = String(d.title).slice(0, 300) + (d.author && d.author.unique_id ? " (@" + d.author.unique_id + ")" : "");
+          if (mp4 && /^https:\/\//.test(mp4)) return { mp4, grund: "", info };
+          const m = String((j && j.msg) || ""); gründe.push("Auflöser " + (i + 1) + ": " + (m.slice(0, 80) || "keine Adresse"));
+          if (!/limit|second|frequen/i.test(m)) break; // nur bei Ratenbegrenzung nochmal
+        } catch (e) { gründe.push("Auflöser " + (i + 1) + " nicht erreichbar"); break; }
+        await new Promise((ok) => setTimeout(ok, 1300));
+      }
+    }
+    try { // wenigstens Titel und Autor aus der offiziellen Vorschau
+      const o = await (await holen("https://www.tiktok.com/oembed?url=" + encodeURIComponent(url), { headers: UA, signal: AbortSignal.timeout(5000) })).json();
+      if (o && o.title) info = o.title.slice(0, 300) + (o.author_name ? " (" + o.author_name + ")" : "");
+    } catch (e) { /* ohne Vorschau */ }
+    return { mp4: "", grund: [...new Set(gründe)].join("; ") || "kein Auflöser antwortete", info };
+  }
   async function videoAnsehen(arg, ende) {
     const k = env("GEMINI_API_KEY");
     if (!k) return "Gemini ist nicht eingerichtet (GEMINI_API_KEY fehlt).";
@@ -691,17 +730,15 @@ authM.onAuthStateChanged(auth, zeige);
     // TikTok (ab 13.12.2026): TikTok-Seiten sind für Gemini nicht lesbar. Best-Effort: ein öffentlicher Auflöser liefert die MP4-Adresse; klappt das nicht, bitte die Videodatei als Adresse geben.
     let tiktokUrl = "";
     if (!datei && !yt && /^https?:\/\/(?:[\w-]+\.)?tiktok\.com\//i.test(String(arg.url || "").trim())) {
-      try {
-        const aufl = await (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
-        tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || "";
-      } catch (e) { /* unten Hinweis */ }
-      if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
+      const aufl = await tiktokAufloesen(String(arg.url).trim());
+      tiktokUrl = aufl.mp4;
+      if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (" + aufl.grund + "). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen, in der Konsole unter Videos hochladen oder den Inhalt beschreiben." + (aufl.info ? "\n\nImmerhin bekannt (TikTok-Vorschau): " + aufl.info : "");
       quelle = "TikTok";
     }
     if (!datei && !direkt) {
       let u; try { u = new URL(tiktokUrl || String(arg.url || "")); } catch (e) { return "url oder datei fehlt."; }
       if (u.protocol !== "https:" || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname)) return "Nur öffentliche https-Adressen.";
-      const r = await holen(u.toString(), { signal: AbortSignal.timeout(Math.max(ende - jetzt() - 8000, 3000)) });
+      const r = await holen(u.toString(), { headers: tiktokUrl ? { "user-agent": "Mozilla/5.0", referer: "https://www.tikwm.com/" } : {}, signal: AbortSignal.timeout(Math.max(ende - jetzt() - 8000, 3000)) });
       if (!r.ok) return "Video nicht ladbar (HTTP " + r.status + ").";
       const typ = (r.headers.get("content-type") || "video/mp4").split(";")[0];
       const daten = new Uint8Array(await r.arrayBuffer());

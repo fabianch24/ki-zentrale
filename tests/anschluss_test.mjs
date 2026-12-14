@@ -27,6 +27,9 @@ const holen = async (url, opt = {}) => {
   if (url.startsWith("https://beispiel.test/")) return new Response("<html><head><style>x{}</style></head><body><nav>Menü</nav><h1>Titel</h1><p>Ein Absatz &amp; mehr.</p></body></html>", { headers: { "content-type": "text/html" } });
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
+  if (url.startsWith("https://vm.tiktok.com/KURZ")) return new Response(null, { status: 301, headers: { location: "https://www.tiktok.com/@ok/video/99?_r=1" } });
+  if (url.includes("tikwm.com/api") && url.includes("%40ok%2Fvideo%2F99")) return antwortJson({ code: 0, data: { play: "/video/media/play/99.mp4", title: "Testvideo" } });
+  if (url === "https://www.tikwm.com/video/media/play/99.mp4") return new Response(new Uint8Array([0, 0, 0, 24]), { headers: { "content-type": "video/mp4" } });
   if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
   if (url.includes("securetoken.googleapis.com")) return /refresh_token=rt-fabian/.test(opt.body) ? antwortJson({ id_token: "fb-id" }) : antwortJson({ error: "x" }, 400);
   if (url.includes("firestore.googleapis.com")) {
@@ -150,6 +153,8 @@ const vy = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", fra
 ok(!vy.isError && /Antwort von Gemini/.test(vy.content[0].text) && /YouTube direkt/.test(vy.content[0].text), "video_ansehen: YouTube-Link direkt an Gemini, mit Ausschnitt");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
+const vk = await ruf("video_ansehen", { url: "https://vm.tiktok.com/KURZ/" });
+ok(!vk.isError && /Hochgeladen/.test(vk.content[0].text) && !/nicht auflösbar/.test(vk.content[0].text), "video_ansehen: TikTok-Kurzlink wird weitergeleitet, Auflöser mit relativer Adresse, Video geladen");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
 ok(/Nur öffentliche https/.test(vl.content[0].text), "video_ansehen: lokale Adresse abgelehnt");
 const wl = await ruf("web_lesen", { url: "https://beispiel.test/seite", frage: "Was steht da?" });
