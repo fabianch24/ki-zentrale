@@ -1,5 +1,5 @@
 // Test Uni-Mail: Nachbau des IMAP-Clients, kein Netz.
-import { mailSuchen, mailLesen, konfig } from "../netlify/functions/mcp/unimail.mjs";
+import { mailSuchen, mailLesen, mailFristen, datumSaetze, konfig } from "../netlify/functions/mcp/unimail.mjs";
 let fehler = 0; const ok = (b, t) => { if (!b) { fehler++; console.log("FEHLER " + t); } };
 const ENV = { UNI_MAIL_BENUTZER: "s1234567", UNI_MAIL_PASSWORT: "geheim.pw" };
 const env = (k) => ENV[k];
@@ -26,4 +26,7 @@ r = await mailSuchen({}, () => "", nachbau);
 ok(/nicht eingerichtet/.test(r), "ohne Variablen");
 ok((await mailLesen({}, env, nachbau)).includes("uid fehlt"), "uid fehlt");
 ok(konfig(env).host === "imap.server.uni-frankfurt.de" && konfig(env).port === 993, "Standard-Server");
+r = await mailFristen({}, env, (cfg) => ({ ...nachbau(cfg), async *fetch() { yield { uid: 9, envelope: {}, source: Buffer.from("From: a@b.de\r\nSubject: Abgabe\r\nDate: Mon, 14 Dec 2026 10:00:00 +0000\r\nContent-Type: text/plain\r\n\r\nBitte laden Sie Blatt 6 bis zum 19.12.2026 hoch.\r\nHallo zusammen.") }; } }));
+ok(/uid 9/.test(r) && /19\.12\.2026/.test(r) && !/Hallo zusammen/.test(r), "Fristen: " + r);
+ok(datumSaetze("Nichts hier").length === 0, "ohne Datum");
 console.log(fehler ? fehler + " Fehler" : "unimail_test: alles ok"); process.exit(fehler ? 1 : 0);
