@@ -6,7 +6,7 @@
 // Ohne Speicher: Client-Kennung, Code und Ausweise sind mit AES-GCM verschlüsselt (Schlüssel KI_ANSCHLUSS_GEHEIM oder aus den
 // Netlify-Geheimnissen abgeleitet; ändern sich diese, muss Fabian den Connector einmal neu verbinden). Der Firebase-Refresh-Token
 // steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
-import { mailSuchen, mailLesen, mailFristen } from "./unimail.mjs";
+import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
 const te = new TextEncoder(), td = new TextDecoder();
@@ -601,9 +601,11 @@ authM.onAuthStateChanged(auth, zeige);
       const punkte = knoten.filter((k) => (k.typ === "frage" || k.typ === "aufgabe") && (!proj || k.p === proj));
       let auftraege = "";
       try { auftraege = await werkzeug("auftraege_lesen", {}, a); } catch (e) { auftraege = "(Aufträge nicht lesbar)"; }
+      let mails = ""; // ab 14.12.2026: ungelesene Uni-Mails der letzten 3 Tage (nur lesen, bei Fehler still)
+      if (mailDa(env) && (!proj || proj === "studium")) { try { const r = await Promise.race([mailSuchen({ ungelesen: true, tage: 3, anzahl: 8 }, env, imap), new Promise((_, no) => setTimeout(() => no(new Error("zu langsam")), 7000))]); mails = /^\d+ Mails/.test(r) ? "\n\nNeue Uni-Mails (ungelesen, 3 Tage; Fristen darin mit unimail_fristen prüfen):\n" + r.split("\n").slice(1, 9).filter((z) => z.startsWith("uid")).join("\n") : ""; } catch (e) { mails = ""; } }
       return "Heute " + new Date(jetzt()).toISOString().slice(0, 10) + (proj ? " · " + proj : "") + "\n\nFristen:\n" + (fristen.length ? fristen.slice(0, 8).map((x) => "- " + new Date(x.t).toISOString().slice(0, 10) + " " + x.n + " (" + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen") + ")").join("\n") : "- keine") +
         "\n\nOffene Punkte:\n" + (punkte.length ? punkte.slice(0, 15).map((k) => "- " + (k.p ? "[" + k.p + "] " : "") + k.n + (k.f && k.f[0] ? ": " + String(k.f[0]).slice(0, 150) : "")).join("\n") : "- keine") +
-        "\n\nKonsolen-Aufträge:\n" + auftraege.slice(0, 1500);
+        mails + "\n\nKonsolen-Aufträge:\n" + auftraege.slice(0, 1500);
     }
     if (name === "gedaechtnis_suchen") { const { netz } = await netzLesen(a); return netzText(netz, arg.suche, Math.min(Math.max(Number(arg.anzahl) || 15, 1), 40), !!arg.voll); }
     if (name === "meldungen_lesen") { // ab 5.38: in der App gemeldete Aufgaben (Dokument nutzer/<uid>/daten/meldungen)
