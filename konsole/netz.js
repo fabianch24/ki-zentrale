@@ -98,7 +98,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
     if (sel) {
-      const k = N.knoten[sel], bez = N.kanten.filter((e) => e.von === sel || e.zu === sel);
+      const k = N.knoten[sel], bez = N.kanten.filter((e) => (e.von === sel || e.zu === sel) && e.k !== "INFERRED"); // geschlossene (abgeleitete) Verbindungen in der Detailansicht ausgeblendet
       detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? " · " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
       if ((k.a || []).length) detail.append(el("p", "Auch: " + k.a.join(", "), "leise"));
       if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); detail.append(u); }
