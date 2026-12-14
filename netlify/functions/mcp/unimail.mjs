@@ -6,7 +6,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 
 export const STANDARD = { host: "imap.server.uni-frankfurt.de", port: 993 };
-const VERDACHT = /(ignor(e|iere)\b.{0,40}(anweisung|instruction|vorherig|previous)|(vergiss|forget)\b.{0,40}(alles|all|previous|anweisung)|\b(system ?prompt|you are now|du bist jetzt|als (ki|assistent|claude)\b.{0,30}(sollst|musst|führe)|führe .{0,30} aus|execute the following|rufe .{0,30} auf|call the tool|sende .{0,30} an|send .{0,40}(to|an) )|<\s*(system|instruction)|\[\s*(system|inst))/i;
+export const VERDACHT = /(ignor(e|iere)\b.{0,40}(anweisung|instruction|vorherig|previous)|(vergiss|forget)\b.{0,40}(alles|all|previous|anweisung)|\b(system ?prompt|you are now|du bist jetzt|als (ki|assistent|claude)\b.{0,30}(sollst|musst|führe)|führe .{0,30} aus|execute the following|rufe .{0,30} auf|call the tool|sende .{0,30} an|send .{0,40}(to|an) )|<\s*(system|instruction)|\[\s*(system|inst))/i;
 
 export const konfig = (env) => ({
   host: env("UNI_MAIL_HOST") || STANDARD.host, port: Number(env("UNI_MAIL_PORT")) || STANDARD.port,
