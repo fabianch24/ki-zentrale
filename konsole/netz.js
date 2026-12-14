@@ -112,7 +112,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     liste();
   }
   function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H, virt) {
-    const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(1.5, window.devicePixelRatio || 1);
     if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, [...kanten, ...(virt || [])]) };
     const pos = Z.lage.pos, c = el("canvas", "", "", { role: "img", "aria-label": "Netz mit " + ids.length + " Knoten, drehbar" });
     c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:14px";
@@ -120,19 +120,22 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
     const css = getComputedStyle(wurzel), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: "rgba(80,200,255,.55)", blau: v("--acc", "#27e0ff"), tinte: v("--ink", "#dff6ff"), papier: "#04060c" };
     c.style.background = "#04060c"; let proj = new Map();
+    const bgC = document.createElement("canvas"); bgC.width = Math.round(B * dpr); bgC.height = Math.round(H * dpr);
+    { const g2 = bgC.getContext("2d"); g2.scale(dpr, dpr); const g = g2.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.65); g.addColorStop(0, "#0b1d33"); g.addColorStop(0.55, "#060d1a"); g.addColorStop(1, "#02040a"); g2.fillStyle = g; g2.fillRect(0, 0, B, H);
+      g2.strokeStyle = "rgba(80,200,255,.07)"; g2.lineWidth = 1; g2.beginPath(); for (let x = 0; x < B; x += 48) { g2.moveTo(x, 0); g2.lineTo(x, H); } for (let y = 0; y < H; y += 48) { g2.moveTo(0, y); g2.lineTo(B, y); } g2.stroke(); }
+    const sprites = new Map(), glow = (farbe) => { let sp = sprites.get(farbe); if (!sp) { sp = document.createElement("canvas"); sp.width = sp.height = 64; const g = sp.getContext("2d"), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, farbe); r.addColorStop(0.35, farbe + "55"); r.addColorStop(1, farbe + "00"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); sprites.set(farbe, sp); } return sp; };
     const zeichne = () => {
       const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.clearRect(0, 0, B, H);
-      { const g = ctx.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.65); g.addColorStop(0, "#0b1d33"); g.addColorStop(0.55, "#060d1a"); g.addColorStop(1, "#02040a"); ctx.fillStyle = g; ctx.fillRect(0, 0, B, H);
-        ctx.strokeStyle = "rgba(80,200,255,.07)"; ctx.lineWidth = 1; ctx.beginPath(); for (let x = (blick.yaw * 40) % 48; x < B; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = 0; y < H; y += 48) { ctx.moveTo(0, y); ctx.lineTo(B, y); } ctx.stroke(); }
+      ctx.drawImage(bgC, 0, 0, B, H);
       const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.46, D = 3.4; proj = new Map();
       for (const id of ids) { const p = pos.get(id), x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); proj.set(id, { x: B / 2 + x1 * R * f, y: H / 2 + y2 * R * f, f, z: z2, r: 0 }); }
       const tiefe = (z) => Math.min(1, Math.max(0, (z + 1) / 2));
       for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel));
         ctx.globalAlpha = an ? 1 : 0.25 + 0.45 * tiefe((a.z + b.z) / 2); ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 3.2 : an ? 2.2 : 1.2) + Math.min(2, Math.log2(e.z || 1) * 0.5);
-        ctx.globalCompositeOperation = "lighter"; ctx.shadowColor = T.blau; ctx.shadowBlur = an ? 12 : 4; ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = "source-over"; }
+        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       ctx.setLineDash([]);
       for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f;
-        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); ctx.shadowColor = farbe(id); ctx.shadowBlur = (id === sel ? 30 : 16) * q.f; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); { const fc = farbe(id); if (/^#[0-9a-f]{6}$/i.test(fc)) { const gr = q.r * (id === sel ? 5 : 3.2); ctx.drawImage(glow(fc), q.x - gr, q.y - gr, gr * 2, gr * 2); } } ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
         if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = farbe(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }
         ctx.lineWidth = id === sel ? 3 : 1.5; ctx.strokeStyle = id === sel ? T.tinte : T.papier; ctx.stroke(); }
       ctx.globalAlpha = 1; ctx.font = "600 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.lineJoin = "round";
@@ -152,7 +155,8 @@ export function zeigeNetz(box, { fs, db, uid }) {
       let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(16, q.r + 6) && d < bd) { bd = d; best = id; } } waehle(best === Z.sel ? null : best, false); });
     zeichne();
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const schritt = () => { if (!c.isConnected) return; if (!still && !zug && Date.now() > Z.ruhe && document.visibilityState === "visible") { blick.yaw += 0.0025; zeichne(); } requestAnimationFrame(schritt); };
+    let letzte = 0, sichtbar = true; if (window.IntersectionObserver) new IntersectionObserver((e) => { sichtbar = e[0].isIntersecting; }).observe(c);
+    const schritt = (zt) => { if (!c.isConnected) return; if (!still && !zug && sichtbar && zt - letzte > 33 && Date.now() > Z.ruhe && document.visibilityState === "visible") { letzte = zt; blick.yaw += 0.005; zeichne(); } requestAnimationFrame(schritt); };
     requestAnimationFrame(schritt);
     return c;
   }

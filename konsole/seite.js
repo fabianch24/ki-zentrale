@@ -23,7 +23,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const uhr = el("span", "", "rechts uhr"), tick = () => { uhr.textContent = new Date().toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }; tick(); const uhrId = setInterval(tick, 1000);
   const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
-  const neu = () => { kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); bau("hintergrund"); };
+  let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
+  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); bau("hintergrund"); };
+  const neu = () => { if (!neuZeit) neuZeit = setTimeout(neuJetzt, 400); };
 
   /* ---- Überblick ---- */
   const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
@@ -121,5 +123,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
   inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("auftraege"), mk("hintergrund"), mk("videos"));
   bau("ki"); bau("auftraege"); bau("hintergrund"); bau("videos"); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
-  return () => { clearInterval(uhrId); abos.forEach((a) => a()); if (netzAb) netzAb(); };
+  return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
 }
