@@ -12,7 +12,7 @@ const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ?
 
 export function starte(box, { fs, db, uid, email, idToken }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
-  let netzAb = null, brettBox = null;
+  let netzAb = null;
   const wf = el("div", "", "wf neo"), bar = el("div", "", "wf-bar"), inhalt0 = el("div", "", "wf-main"); let inhalt = inhalt0;
   wf.append(bar, inhalt0); box.replaceChildren(wf);
   const sekt = {}, mk = (id, cls) => (sekt[id] = el("div", "", "sek s-" + id + (cls ? " " + cls : "")));
@@ -42,20 +42,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
-  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); bau("hintergrund"); };
+  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); bau("hintergrund"); };
   const neu = () => { if (!neuZeit) neuZeit = setTimeout(neuJetzt, 400); };
 
   /* ---- Überblick ---- */
-  const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
-  function brett(klein) {
-    const k = el("div", "", "cols");
-    for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, klein ? 4 : 50);
-      for (const x of l) { const c = el("div", "", "card"); if (!klein) { const w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w); }
-        c.append(document.createTextNode((x.x || "").slice(0, klein ? 70 : 600)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : ""), "leise mono"));
-        if (!klein) { if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e, "leise")); if (st === "erledigt") c.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise")); if (x.u) c.append(el("p", "Übergabe: " + x.u, "leise")); if (x.r) c.append(el("p", x.r, "leise")); } sp.append(c); }
-      if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
-    return k;
-  }
   ansichten.ki = () => {
     const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
@@ -66,36 +56,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Hintergrund ---- */
   const F = { wer: "", p: "" };
-  /* ---- Videos (ab 13.12.2026): MP4 an die Gemini-Dateischnittstelle geben, Claude sieht sie mit video_ansehen (datei) oder video_lernzettel ---- */
-  const hochgeladen = [];
-  ansichten.videos = () => {
-    const p = el("div", "", "panel"), f = el("input", "", "", { type: "file", accept: "video/*,image/*,.mp4,.mov,.m4v,.webm" }), st = el("p", "", "leise"), bar = el("div", "", "bar"), balken = el("i"), liste = el("div");
-    bar.append(balken); bar.style.display = "none";
-    p.append(el("h4", "Video oder Bild hochladen"), el("p", "Für Videos und Bilder ohne öffentliche Adresse (bis 500 MB). Gemini behält die Datei 48 Stunden. Danach zu Claude sagen: „Sieh dir das Video (oder Bild) files/… an“ oder „Mach daraus einen Lernzettel“.", "leise"), f, bar, st);
-    const zeigeListe = () => { liste.replaceChildren(); for (const v of hochgeladen) { const r = el("p"); r.append(el("span", v.name + " · ", "mono"), el("code", v.datei), document.createTextNode(" · gültig bis " + String(v.bis).slice(0, 16).replace("T", " ") + " UTC")); liste.append(r); } };
-    f.onchange = async () => {
-      const d = f.files && f.files[0]; if (!d) return;
-      if (d.size > 500e6) { st.textContent = "Zu groß (höchstens 500 MB)."; return; }
-      const kopf = async () => ({ authorization: "Bearer " + await idToken() });
-      try {
-        bar.style.display = ""; balken.style.width = "0%"; st.textContent = "Starte …";
-        const s0 = await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: d.name, groesse: d.size, typ: d.type || (/\.(jpe?g|png|webp|gif|heic)$/i.test(d.name) ? "image/jpeg" : "video/mp4") }) });
-        const j0 = await s0.json(); if (!s0.ok) throw new Error(j0.meldung || s0.status);
-        const STUECK = 4 * 1024 * 1024; let off = 0, ergebnis = null;
-        while (off < d.size) {
-          const ende = Math.min(off + STUECK, d.size), letzte = ende >= d.size, blob = d.slice(off, ende);
-          let r, versuch = 0;
-          for (;;) { r = await fetch("/api/video/chunk?offset=" + off + "&ende=" + (letzte ? 1 : 0) + "&ziel=" + encodeURIComponent(j0.ziel), { method: "POST", headers: await kopf(), body: blob }); if (r.ok || ++versuch >= 3) break; await new Promise((ok) => setTimeout(ok, 1500 * versuch)); }
-          const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || r.status);
-          if (letzte) ergebnis = j; off = ende; balken.style.width = Math.round(off / d.size * 100) + "%"; st.textContent = Math.round(off / 1e6) + " von " + Math.round(d.size / 1e6) + " MB";
-        }
-        hochgeladen.unshift({ name: d.name, datei: ergebnis.datei, bis: ergebnis.bis || "" }); st.textContent = "Fertig: " + ergebnis.datei; zeigeListe();
-      } catch (e) { st.textContent = "Fehlgeschlagen: " + (e && e.message ? e.message : e); }
-      f.value = "";
-    };
-    inhalt.append(p, liste); zeigeListe();
-  };
-  ansichten.hintergrund = () => {
+  /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
+    ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
     const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p));
@@ -104,17 +66,20 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     inhalt.append(fz, liste);
   };
 
-  /* ---- Aufträge ---- */
-  ansichten.auftraege = () => {
-    const t = el("textarea"); t.placeholder = "Was soll erledigt werden? z. B. „Im Kraftbuch die Pausen-Uhr größer machen“";
-    const an = el("select"), pr = el("select"); for (const [w, n] of [["egal", "Für: egal wer"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos, ohne PC)"], ["auto", "Für: automatisch (Router)"]]) an.append(new Option(n, w));
-    pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
-    const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, los); const fehlerZ = el("p", "", "leise");
-    los.onclick = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}) } } }, { merge: true }); t.value = ""; }
-      catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
-    const p = el("div", "", "panel"); p.append(el("h4", "Neuer Auftrag"), t, z, fehlerZ); const b2 = el("div", "", "panel"); brettBox = b2; b2.append(el("h4", "Auftragsbrett"), brett(false));
-    inhalt.append(p, b2);
+  /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert, Status bereit / braucht Schlüssel ---- */
+  let FA = null, FAfehler = "";
+  const faLaden = async () => { try { const r = await fetch("/api/faehigkeiten", { headers: { authorization: "Bearer " + await idToken() } }); const j = await r.json(); if (!r.ok) throw new Error(j.meldung || r.status); FA = j; FAfehler = ""; } catch (e) { FAfehler = e.message || String(e); } bau("faehig"); };
+  ansichten.faehig = () => {
+    const p = el("div", "", "panel fa");
+    p.append(el("h4", "Was die KIs können" + (FA ? " · " + FA.summe + " Werkzeuge" : "")));
+    if (!FA) { p.append(el("p", FAfehler ? "Nicht ladbar: " + FAfehler : "Lädt …", "leise")); inhalt.append(p); return; }
+    for (const g of FA.gruppen) {
+      const k = el("details", "", "fa-gr"); k.open = g.werkzeuge.length <= 6 || g.name === "Videos & Web";
+      const nb = g.werkzeuge.filter((w) => w.bereit).length, sm = el("summary"); sm.append(el("span", g.name), el("span", nb + "/" + g.werkzeuge.length, "fa-z" + (nb < g.werkzeuge.length ? " warn" : ""))); k.append(sm);
+      for (const w of g.werkzeuge) { const z = el("div", "", "fa-w"), kopfz = el("div", "", "fa-k"); kopfz.append(el("span", w.name, "fa-n"), el("span", w.bereit ? "bereit" : "braucht Schlüssel", "fa-s " + (w.bereit ? "ok" : "warn"))); z.append(kopfz, el("p", w.satz)); if (!w.bereit) z.append(el("p", "Fehlt in Netlify: " + w.schluessel, "leise")); k.append(z); }
+      p.append(k);
+    }
+    inhalt.append(p);
   };
 
   /* ---- Daten live ---- */
@@ -122,10 +87,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const abos = [
     fs.onSnapshot(ref("protokoll"), (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
       D.log = ids.map((i) => ({ id: i, ...m[i] })); if (ids.length > 300) fs.updateDoc(ref("protokoll"), ...ids.slice(300).flatMap((i) => [new fs.FieldPath("e", i), fs.deleteField()])).catch(() => {}); neu(); }, fehler),
-    fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
-  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("auftraege"), mk("hintergrund"), mk("videos"));
-  bau("ki"); bau("auftraege"); bau("hintergrund"); bau("videos"); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
+  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
+  bau("ki"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
   return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
 }

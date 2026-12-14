@@ -57,3 +57,5 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Ohne Klon: KI-Zentrale `projekt_suchen` (Bauplan, LIESMICH, Übergaben, Änderungsprotokolle aller drei Repos), dann `repo_lesen` in Teilen.
 - Massenarbeit (Entwürfe, Zusammenfassungen, Übersetzungen, viele Fragen) an `ki_frage`; wichtige Urteile und Gegenproben an `ki_rat`; Ergebnisse immer selbst gegenlesen.
 - Pflege statt Anhängen: Am Ende den Abschnitt „Stand“ hier ersetzen (nicht verlängern), Versionsdetails ins Änderungsprotokoll.
+
+- **Fähigkeiten-Feld (14.12.2026):** Rechte Spalte der Konsole zeigt alle Werkzeuge gruppiert (Satz, Status bereit / braucht Schlüssel), geladen von GET /api/faehigkeiten (nur Fabian, aus WERKZEUGE erzeugt). Neues Werkzeug: Gruppe und Satz in FAEHIG (anschluss.mjs) eintragen, sonst steht es unter „Weitere“; Schlüssel-Prüfung in noetig(). Entfernt auf Fabians Wunsch: Video-/Bild-Upload-Feld, Formular „Neuer Auftrag“ und Auftragsbrett (Aufträge kommen jetzt über den Koordinator; Daten und auftraege_lesen bleiben).

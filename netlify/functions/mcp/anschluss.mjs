@@ -11,6 +11,36 @@ import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./un
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
+// Fähigkeiten-Überblick der Konsole (14.12.2026): wird aus WERKZEUGE erzeugt, damit er immer aktuell ist. Gruppe und Satz stehen hier,
+// ein neues Werkzeug ohne Eintrag landet in „Weitere“ mit dem ersten Satz seiner Beschreibung.
+const FAEHIG = {
+  video_ansehen: ["Videos & Web", "Schaut ein Video an (Adresse oder Datei) und beschreibt, was gesagt und gezeigt wird."],
+  video_lernzettel: ["Videos & Web", "Macht aus einem Vorlesungsvideo einen Lernzettel und legt ihn ab."],
+  bild_ansehen: ["Videos & Web", "Beschreibt ein Bild und liest alle Texte darin."],
+  web_lesen: ["Videos & Web", "Liest eine Webseite oder ein PDF und beantwortet gezielt Fragen dazu."],
+  uebungsvideo: ["Videos & Web", "Erzeugt mit Veo ein Übungsvideo für das Kraftbuch (kostet Geld, nur nach deinem Ja)."],
+  ablage_liste: ["Dateien", "Zeigt den Ordner Dokumente\\Claude ohne PC."], ablage_lesen: ["Dateien", "Liest eine Datei aus dem Claude-Ordner."],
+  ablage_aendern: ["Dateien", "Legt Dateien im Claude-Ordner an oder ändert sie."],
+  datei_lesen: ["Dateien", "Liest eine hochgeladene Datei (z. B. PDF oder Word) als Text."],
+  unterlagen_suchen: ["Dateien", "Durchsucht Vorlesungen, Folien und Bücher nach einem Stichwort."], unterlagen_lesen: ["Dateien", "Liest eine Unterlage gezielt in Teilen."],
+  doku_suchen: ["Dateien", "Sucht in der aktuellen Dokumentation von Programmbibliotheken."], skill_holen: ["Dateien", "Holt eine fertige Arbeitsanleitung (Skill) zum Anwenden."],
+  gedaechtnis_suchen: ["Gedächtnis", "Findet Wissen im gemeinsamen Gedächtnisnetz."], gedaechtnis_merken: ["Gedächtnis", "Merkt sich Entscheidungen, Regeln und Offenes."],
+  gedaechtnis_pflegen: ["Gedächtnis", "Räumt das Netz auf: verbindet, benennt um, löscht."], gedaechtnis_weg: ["Gedächtnis", "Löscht einen Gedächtnisknoten."],
+  meldungen_lesen: ["Gedächtnis", "Liest Meldungen der Server-KIs an Claude."],
+  repo_stand: ["Code & Repos", "Zeigt den Stand eines Projekts (Zweige, letzte Änderungen)."], repo_lesen: ["Code & Repos", "Liest Dateien eines Projekts, auch lange in Teilen."],
+  repo_suchen: ["Code & Repos", "Sucht im Code eines Projekts."], repo_aendern: ["Code & Repos", "Ändert Dateien im Projekt und speichert sie auf einem Zweig."],
+  projekt_suchen: ["Code & Repos", "Durchsucht die Dokumentation aller drei Projekte."],
+  github_laeufe: ["Code & Repos", "Zeigt die letzten GitHub-Abläufe und ob sie geklappt haben."], github_lauf: ["Code & Repos", "Zeigt Einzelheiten und Fehler eines Ablaufs."],
+  github_starten: ["Code & Repos", "Startet einen GitHub-Ablauf."],
+  unimail_suchen: ["Mail", "Sucht in deiner Uni-Mail (nur lesen)."], unimail_lesen: ["Mail", "Liest eine Uni-Mail."], unimail_fristen: ["Mail", "Findet Fristen und Termine in der Uni-Mail."],
+  ki_frage: ["KI-Modelle", "Fragt ein kostenloses Modell (Gemini, Groq …) für Massenarbeit."], ki_rat: ["KI-Modelle", "Lässt mehrere Modelle antworten und vergleicht sie."],
+  ki_modelle: ["KI-Modelle", "Zeigt, welche Modelle gerade eingerichtet sind."],
+  auftraege_lesen: ["Aufträge & Überblick", "Liest die Aufträge aus der Konsole."], auftrag_melden: ["Aufträge & Überblick", "Meldet den Stand eines Auftrags (Arbeit, Frage, erledigt)."],
+  tagesstart: ["Aufträge & Überblick", "Gibt am Morgen Fristen, offene Punkte und neue Mails auf einen Blick."], lagebericht: ["Aufträge & Überblick", "Fasst zusammen, wie es allen Projekten gerade geht."],
+  kontext: ["Aufträge & Überblick", "Holt das Wichtigste zu einer Aufgabe in einem Aufruf."], nutzung_melden: ["Aufträge & Überblick", "Trägt den Nutzungsstand einer KI in die Konsole ein."],
+};
+const FAEHIG_REIHE = ["Videos & Web", "Dateien", "Gedächtnis", "Code & Repos", "Mail", "KI-Modelle", "Aufträge & Überblick", "Weitere"];
+
 const te = new TextEncoder(), td = new TextDecoder();
 const b64u = { an: (u8) => Buffer.from(u8).toString("base64url"), aus: (s) => new Uint8Array(Buffer.from(String(s), "base64url")) };
 const VERSIONEN = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -909,6 +939,24 @@ authM.onAuthStateChanged(auth, zeige);
     try { const j = await ablage(a, { was: "claude-schreiben", pfad, text: kopf + aus, neu: true }); return "Lernzettel gespeichert: Dokumente\\Claude\\" + pfad.replace(/\//g, "\\") + " (stand " + j.geaendert + ")\n\n" + aus.slice(0, 1500) + (aus.length > 1500 ? "\n[…]" : ""); }
     catch (e) { return "Lernzettel erstellt, Speichern nicht möglich (" + meldung(e) + "):\n\n" + kopf + aus; }
   }
+  // Fähigkeiten für die Konsole: nur für Fabian (Anmeldung wie beim Video-Upload). Status aus den Netlify-Variablen, Werte kommen nie heraus.
+  async function faehigkeiten(req) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    const hat = (...k) => k.some((x) => env(x));
+    const noetig = (name) => {
+      if (/^(repo_|github_)/.test(name)) return hat("GITHUB_TOKEN") ? null : "GITHUB_TOKEN";
+      if (/^unimail_/.test(name)) return mailDa(env) ? null : "UNI_MAIL_BENUTZER, UNI_MAIL_PASSWORT";
+      if (name === "uebungsvideo") return hat("GEMINI_VEO_KEY", "GEMINI_API_KEY") ? null : "GEMINI_VEO_KEY";
+      if (["video_ansehen", "video_lernzettel", "bild_ansehen"].includes(name)) return hat("GEMINI_API_KEY") ? null : "GEMINI_API_KEY";
+      if (["ki_frage", "ki_rat", "ki_modelle"].includes(name)) return hat("GEMINI_API_KEY", "GROQ_API_KEY", "CLOUDFLARE_API_TOKEN") ? null : "GEMINI_API_KEY oder GROQ_API_KEY";
+      return null;
+    };
+    const liste = WERKZEUGE.map((w) => { const f = FAEHIG[w.name], k = noetig(w.name), erster = String(w.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
+      return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "" }; });
+    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length }, { "cache-control": "no-store" });
+  }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
@@ -1316,8 +1364,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .sek{min-width:0}
 @media(min-width:1100px){html,body{height:100%;overflow:hidden}main#inhalt{max-width:none;padding:0;height:100vh}
 .neo{height:100vh;display:flex;flex-direction:column;border-radius:0;border:0}
-.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr) minmax(320px,1.1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"ki netz auf" "hg netz auf" "hg netz vid";align-content:stretch}
-.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-auftraege{grid-area:auf}.neo .s-hintergrund{grid-area:hg}.neo .s-videos{grid-area:vid}
+.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr) minmax(320px,1.1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"ki netz fa" "hg netz fa" "hg netz fa";align-content:stretch}
+.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
 .neo .sek{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(39,224,255,.4) transparent}.neo .sek{display:flex;flex-direction:column;gap:12px}.neo .sek>*{flex:none}.neo .netz-sek>.panel{min-height:100%}
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}}
 .wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
@@ -1372,6 +1420,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
+      if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
       return json(404, { error: "not_found" });

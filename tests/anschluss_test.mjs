@@ -173,6 +173,12 @@ ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: 
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const fa0 = await anfrage("/api/faehigkeiten");
+ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
+const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization: "Bearer id-fabian" } })).json();
+const faAlle = fa.gruppen.flatMap((g) => g.werkzeuge);
+ok(fa.summe === faAlle.length && ["skill_holen", "datei_lesen", "doku_suchen", "tagesstart"].every((n) => faAlle.some((w) => w.name === n)) && !faAlle.some((w) => w.gruppe === "Weitere"), "Fähigkeiten: alle Werkzeuge gruppiert, neue enthalten");
+ok(faAlle.every((w) => w.satz && typeof w.bereit === "boolean"), "Fähigkeiten: Satz und Status je Werkzeug");
 const vs0 = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4" }) });
 ok(vs0.status === 401, "Video-Upload: ohne Anmeldung abgelehnt");
 const vs = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer id-fabian" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4", typ: "video/mp4" }) });
