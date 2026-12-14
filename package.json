@@ -5,6 +5,6 @@
   "dependencies": { "@netlify/blobs": "^8.1.0" },
   "scripts": {
     "bauen": "python3 bauen.py",
-    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs"
+    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs"
   }
 }

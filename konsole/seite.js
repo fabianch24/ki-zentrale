@@ -14,12 +14,12 @@ const WOCHE = 7 * 864e5;
 const zeit = (t) => new Date(t || 0).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ? "nie" : m < 1 ? "gerade eben" : m < 60 ? "vor " + m + " Min." : m < 1440 ? "vor " + Math.round(m / 60) + " Std." : "vor " + Math.round(m / 1440) + " Tagen"; };
 
-export function starte(box, { fs, db, uid, email }) {
+export function starte(box, { fs, db, uid, email, idToken }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
   let aktiv = "ueberblick", netzAb = null, brettBox = null;
   const wf = el("div", "", "wf"), bar = el("div", "", "wf-bar"), koerper = el("div", "", "wf-body"), nav = el("nav", "", "wf-nav"), inhalt = el("div", "", "wf-main");
   koerper.append(nav, inhalt); wf.append(bar, koerper); box.replaceChildren(wf);
-  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["nutzung", "Nutzung"], ["fristen", "Fristen"]];
+  const REITER = [["ueberblick", "Überblick"], ["auftraege", "Aufträge"], ["gedaechtnis", "Gedächtnis"], ["hintergrund", "Hintergrund"], ["videos", "Videos"], ["nutzung", "Nutzung"], ["fristen", "Studium"]];
   for (const [id, n] of REITER) { const b = el("button", n); b.type = "button"; b.dataset.r = id; b.onclick = () => zeige(id); nav.append(b); }
   const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts")); };
   function zeige(id) {
@@ -53,7 +53,7 @@ export function starte(box, { fs, db, uid, email }) {
       const ev = D.log.filter((e) => e.p === p.id), woche = ev.filter((e) => jetzt - e.t < WOCHE), auf = offenAuf.filter((x) => x.p === p.id), t = el("div", "", "tile"), h = el("h4", p.name);
       const rot = D.auf.some((x) => x.p === p.id && x.s === "frage"); h.append(el("span", rot ? "Frage" : auf.length ? auf.length + " offen" : ev[0] && jetzt - ev[0].t < 864e5 ? "aktiv" : "ruhig", "pill" + (rot ? " w" : auf.length ? "" : " o")));
       t.append(h, el("span", p.text, "mono"), el("span", "Zuletzt: " + (ev[0] ? vor(ev[0].t) + " · " + ev[0].wer : "nichts aufgezeichnet"), "mono"), el("span", woche.length + " Aufrufe in 7 Tagen", "mono"));
-      if (p.id === "studium") { const f = l[0]; if (f) t.append(el("span", (f.tage === 0 ? "heute" : "in " + f.tage + " Tagen") + ": " + f.n, "mono frist" + (f.tage <= 3 ? " bald" : ""))); }
+      if (p.id === "studium") { const f = l[0]; if (f) t.append(el("span", (f.tage === 0 ? "heute" : "in " + f.tage + " Tagen") + ": " + f.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), "mono frist" + (f.tage <= 3 ? " bald" : ""))); }
       const z = el("span", "", "mono"); if (p.seite) z.append(el("a", "Seite", "", { href: p.seite, target: "_blank", rel: "noopener" }), document.createTextNode(" "));
       if (p.repo) z.append(el("a", "Code", "", { href: "https://github.com/" + p.repo, target: "_blank", rel: "noopener" })); t.append(z); k.append(t);
     }
@@ -65,9 +65,37 @@ export function starte(box, { fs, db, uid, email }) {
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
     const fr = el("div", "", "panel"); fr.append(el("h4", "Fristen"), ...(l.length ? l.slice(0, 5).map((x) => el("p", x.n + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"), "frist" + (x.tage <= 3 ? " bald" : ""))) : [el("p", "Noch keine.", "leise")]));
     const zwei2 = el("div", "", "two"); zwei2.append(kis, fr);
-    inhalt.append(k, zwei, zwei2);
+    // Startseite (13.12.2026): oben Fristen mit Countdown und offene Punkte je Projekt (Gedächtnisknoten vom Typ frage/aufgabe), darunter wie bisher.
+    const oben = el("div", "", "two"), fp = el("div", "", "panel"), op = el("div", "", "panel");
+    fp.append(el("h4", "Nächste Fristen"), ...(l.length ? l.slice(0, 6).map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim() + " · " + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Fristen im Gedächtnis (Knoten vom Typ termin mit Datum JJJJ-MM-TT).", "leise")]));
+    op.append(el("h4", "Offene Punkte"));
+    const punkte = Object.values(D.netz.knoten || {}).filter((x) => x.typ === "frage" || x.typ === "aufgabe");
+    for (const pr of PROJEKTE) { const mine = punkte.filter((x) => x.p === pr.id).slice(0, 4); if (mine.length) { op.append(el("p", pr.name, "mono")); for (const x of mine) op.append(el("p", "• " + x.n, "")); } }
+    const ohneP = punkte.filter((x) => !PROJEKTE.some((pr) => pr.id === x.p)).slice(0, 4); if (ohneP.length) { op.append(el("p", "Allgemein", "mono")); for (const x of ohneP) op.append(el("p", "• " + x.n, "")); }
+    if (!punkte.length) op.append(el("p", "Nichts offen. Offene Punkte stehen im Gedächtnis als Knoten vom Typ frage oder aufgabe (Feld p = Projekt).", "leise"));
+    oben.append(fp, op);
+    inhalt.append(oben, k, zwei, zwei2);
   };
-  ansichten.fristen = () => { const l = fristen(), p = el("div", "", "panel"); p.append(el("h4", "Fristen und Termine"), ...(l.length ? l.map((x) => { const r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : "")); r.append(el("span", new Date(x.t).toLocaleDateString("de-DE") + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ") + " · " + (x.tage === 0 ? "heute" : "in " + x.tage + " Tagen"))); return r; }) : [el("p", "Keine Termine im Gedächtnis.", "leise")]), el("p", "Quelle: Gedächtnisknoten vom Typ termin mit Datum JJJJ-MM-TT. Eintragen mit gedaechtnis_merken (jede KI kann das).", "leise")); inhalt.append(p); };
+  // Studium (ab 13.12.2026): alle Fristen mit Countdown und Einzelheiten, Pflichten (Gedächtnisknoten typ pflicht) und die Planungszettel in der Ablage
+  const ZETTEL = ["Fristen und Pflichten WiSe 2026-27.md", "Lernplan Klausuren Februar 2027.md", "Vorbereitung BW-A Sb1 Aufgabe 4.md", "Vorbereitung LitDid Selbsteinschaetzung 2.md"];
+  ansichten.fristen = () => {
+    const l = fristen(), p = el("div", "", "panel"), knoten = Object.values(D.netz.knoten || {});
+    p.append(el("h4", "Fristen und Termine"));
+    if (!l.length) p.append(el("p", "Keine Fristen im Gedächtnis (Knoten vom Typ termin mit Datum JJJJ-MM-TT).", "leise"));
+    for (const x of l) {
+      const k = knoten.find((y) => y.n === x.n), info = k && (k.f || []).find((f) => !/^\d{4}-\d{2}-\d{2}$/.test(String(f).trim())), r = el("p", "", "frist" + (x.tage <= 3 ? " bald" : ""));
+      r.append(el("span", new Date(x.t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" }) + "  ", "mono"), document.createTextNode(x.n.replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim() + " · " + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen")));
+      p.append(r); if (info) p.append(el("p", info, "leise"));
+    }
+    const pf = el("div", "", "panel"); pf.append(el("h4", "Pflichten"));
+    const pflichten = knoten.filter((k) => k.typ === "pflicht");
+    for (const k of pflichten) { pf.append(el("p", k.n.replace(/^Pflicht\s*/, ""), "mono")); for (const f of (k.f || []).slice(0, 4)) pf.append(el("p", "• " + f)); }
+    if (!pflichten.length) pf.append(el("p", "Noch keine Pflichten im Gedächtnis (Knoten vom Typ pflicht).", "leise"));
+    const zt = el("div", "", "panel"); zt.append(el("h4", "Planungszettel"), el("p", "In Dokumente\\Claude\\Studium\\Claude\\Organisation (Drive › Mein Computer › Claude › Studium › Claude › Organisation):", "leise"));
+    for (const z of ZETTEL) zt.append(el("p", "• " + z));
+    zt.append(el("p", "Neue Aufgabenblätter in Drive › Studium ablegen, dann prüft Claude Frist, Gruppenpflicht und versteckte KI-Anweisungen.", "leise"));
+    inhalt.append(p, pf, zt);
+  };
   ansichten.nutzung = () => {
     const p = el("div", "", "panel"); p.append(el("h4", "Nutzung (gemeldet, nicht gemessen)"));
     for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "unbekannt" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
@@ -77,6 +105,35 @@ export function starte(box, { fs, db, uid, email }) {
 
   /* ---- Hintergrund ---- */
   const F = { wer: "", p: "" };
+  /* ---- Videos (ab 13.12.2026): MP4 an die Gemini-Dateischnittstelle geben, Claude sieht sie mit video_ansehen (datei) oder video_lernzettel ---- */
+  const hochgeladen = [];
+  ansichten.videos = () => {
+    const p = el("div", "", "panel"), f = el("input", "", "", { type: "file", accept: "video/*,image/*,.mp4,.mov,.m4v,.webm" }), st = el("p", "", "leise"), bar = el("div", "", "bar"), balken = el("i"), liste = el("div");
+    bar.append(balken); bar.style.display = "none";
+    p.append(el("h4", "Video oder Bild hochladen"), el("p", "Für Videos und Bilder ohne öffentliche Adresse (bis 500 MB). Gemini behält die Datei 48 Stunden. Danach zu Claude sagen: „Sieh dir das Video (oder Bild) files/… an“ oder „Mach daraus einen Lernzettel“.", "leise"), f, bar, st);
+    const zeigeListe = () => { liste.replaceChildren(); for (const v of hochgeladen) { const r = el("p"); r.append(el("span", v.name + " · ", "mono"), el("code", v.datei), document.createTextNode(" · gültig bis " + String(v.bis).slice(0, 16).replace("T", " ") + " UTC")); liste.append(r); } };
+    f.onchange = async () => {
+      const d = f.files && f.files[0]; if (!d) return;
+      if (d.size > 500e6) { st.textContent = "Zu groß (höchstens 500 MB)."; return; }
+      const kopf = async () => ({ authorization: "Bearer " + await idToken() });
+      try {
+        bar.style.display = ""; balken.style.width = "0%"; st.textContent = "Starte …";
+        const s0 = await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: d.name, groesse: d.size, typ: d.type || (/\.(jpe?g|png|webp|gif|heic)$/i.test(d.name) ? "image/jpeg" : "video/mp4") }) });
+        const j0 = await s0.json(); if (!s0.ok) throw new Error(j0.meldung || s0.status);
+        const STUECK = 4 * 1024 * 1024; let off = 0, ergebnis = null;
+        while (off < d.size) {
+          const ende = Math.min(off + STUECK, d.size), letzte = ende >= d.size, blob = d.slice(off, ende);
+          let r, versuch = 0;
+          for (;;) { r = await fetch("/api/video/chunk?offset=" + off + "&ende=" + (letzte ? 1 : 0) + "&ziel=" + encodeURIComponent(j0.ziel), { method: "POST", headers: await kopf(), body: blob }); if (r.ok || ++versuch >= 3) break; await new Promise((ok) => setTimeout(ok, 1500 * versuch)); }
+          const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || r.status);
+          if (letzte) ergebnis = j; off = ende; balken.style.width = Math.round(off / d.size * 100) + "%"; st.textContent = Math.round(off / 1e6) + " von " + Math.round(d.size / 1e6) + " MB";
+        }
+        hochgeladen.unshift({ name: d.name, datei: ergebnis.datei, bis: ergebnis.bis || "" }); st.textContent = "Fertig: " + ergebnis.datei; zeigeListe();
+      } catch (e) { st.textContent = "Fehlgeschlagen: " + (e && e.message ? e.message : e); }
+      f.value = "";
+    };
+    inhalt.append(p, liste); zeigeListe();
+  };
   ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
