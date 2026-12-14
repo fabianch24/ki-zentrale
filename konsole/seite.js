@@ -43,9 +43,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     inhalt.append(kis); ansichten.nutzung();
   };
   ansichten.nutzung = () => {
-    const p = el("div", "", "panel"); p.append(el("h4", "Nutzung (gemeldet, nicht gemessen)"));
-    for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "unbekannt" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
-    const heute = D.log.filter((e) => Date.now() - e.t < 864e5).length; p.append(el("p", "Werkzeug-Aufrufe in 24 Stunden: " + heute + " (Gemini-Tageslimits zählt die KI-Zentrale noch nicht).", "leise"), el("p", "Abo-Kontingente von Claude und ChatGPT lassen sich von außen nicht abfragen; jede KI meldet mit nutzung_melden.", "leise")); inhalt.append(p);
+    // Ab 14.12.2026 (Fabian: echte Nutzung): oben nur Gezähltes (Aufrufe je KI und je kostenlosem Modell aus dem Protokoll), darunter Gemeldetes (von der KI selbst, nicht gemessen)
+    const p = el("div", "", "panel"), d0 = new Date(new Date().toDateString()).getTime(), n7 = Date.now() - WOCHE;
+    p.append(el("h4", "Nutzung · gezählt"));
+    for (const [w, n] of KIS) { const heute = D.log.filter((e) => e.wer === w && e.t >= d0).length, woche = D.log.filter((e) => e.wer === w && e.t >= n7).length; p.append(el("p", n + ": " + heute + " Aufrufe heute · " + woche + " in 7 Tagen")); }
+    const mod = {}; for (const e of D.log) if (e.m && e.t >= d0) for (const m of String(e.m).split(",")) mod[m] = (mod[m] || 0) + 1;
+    const ml = Object.entries(mod).sort((a, b) => b[1] - a[1]);
+    p.append(el("p", ml.length ? "Kostenlose Modelle heute: " + ml.map(([m, c]) => m + " ×" + c).join(" · ") : "Kostenlose Modelle heute: noch nichts gezählt (zählt ab jetzt mit).", "leise"));
+    p.append(el("h4", "Gemeldet (von der KI selbst)"));
+    for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, alt = u && Date.now() - u.t > 864e5, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "nichts gemeldet" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) + (alt ? " (veraltet)" : "") : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
+    p.append(el("p", "Claude (Abo) und ChatGPT/Codex bieten keine öffentliche Abfrage: genau sehen nur claude.ai › Einstellungen › Nutzung und Codex /status. Die Prozent hier sind Meldungen, keine Messung.", "leise")); inhalt.append(p);
   };
   function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
 

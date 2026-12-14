@@ -1154,11 +1154,11 @@ authM.onAuthStateChanged(auth, zeige);
   // nutzer/<uid>/daten/protokoll, Feld e.<kennung> {t, wer, w (Werkzeug), p (Projekt), ms, ok, n (Antwortgröße), q (kurze Anfrage)}. Nur Metadaten,
   // keine Antworten. Die Konsole liest live und räumt auf über 300 Zeilen auf. Fehler hier stören nie den Aufruf.
   const PROJEKT_VON = (name, arg) => (arg && ["klausurtrainer", "kraftbuch", "ki-zentrale"].includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
-  async function protokoll(a, name, arg, ms, ok, n) {
+  async function protokoll(a, name, arg, ms, ok, n, modelle) {
     if (!a || !a.rt) return;
     try {
       const id = jetzt().toString(36) + Math.random().toString(36).slice(2, 5), q = text(arg && (arg.suche || arg.frage || arg.pfad || arg.name || arg.ziel || arg.x || ""), 80);
-      const w = { t: jetzt(), wer: a.wer || "?", w: name, ms, ok, n, ...(PROJEKT_VON(name, arg) ? { p: PROJEKT_VON(name, arg) } : {}), ...(q ? { q } : {}) };
+      const w = { t: jetzt(), wer: a.wer || "?", w: name, ms, ok, n, ...(PROJEKT_VON(name, arg) ? { p: PROJEKT_VON(name, arg) } : {}), ...(q ? { q } : {}), ...(modelle ? { m: modelle } : {}) };
       const tok = await firebaseIdToken(a.rt);
       await holen(netzUrl(a.uid, "protokoll") + "?updateMask.fieldPaths=e." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
         body: JSON.stringify({ fields: { e: { mapValue: { fields: { [id]: zuFirestore(w) } } } } }), signal: AbortSignal.timeout(3000) });
@@ -1213,7 +1213,7 @@ authM.onAuthStateChanged(auth, zeige);
       const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
       if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
       const t0 = Date.now();
-      try { const text = await werkzeug(name, arg, a); await protokoll(a, name, arg, Date.now() - t0, true, String(text).length); return antwort({ content: [{ type: "text", text }] }); }
+      try { const text = await werkzeug(name, arg, a); await protokoll(a, name, arg, Date.now() - t0, true, String(text).length, [...String(text).matchAll(/\n— .+? \(([^)\n]{2,60})\), [\d.]+ s/g)].map((x) => x[1]).slice(0, 4).join(",")); return antwort({ content: [{ type: "text", text }] }); }
       catch (e) { await protokoll(a, name, arg, Date.now() - t0, false, 0); return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
     }
     return fehler(-32601, "Methode unbekannt");

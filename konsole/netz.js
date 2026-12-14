@@ -59,6 +59,7 @@ function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
 export function zeigeNetz(box, { fs, db, uid }) {
   const ref = fs.doc(db, "nutzer", uid, "daten", "ki-gedaechtnis");
   const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", blick: { yaw: 0.6, pitch: -0.3 }, lage: null, ruhe: 0 };
+  Z.ordner = true; // ab 14.12.2026 (Fabian): Ordner und Dateien standardmäßig sichtbar
   const wurzel = el("section", "", "panel"); box.append(wurzel);
   const kopf = el("div"), rahmen = el("div"), info = el("div"), chips = el("div", "", "chips"), detail = el("div"), suchfeld = el("input", "", "", { type: "search", placeholder: "Im Gedächtnis suchen …" });
   const treffer = el("div", "", "chips"), schalter = el("button", "", "ghost"), lose = el("div");
