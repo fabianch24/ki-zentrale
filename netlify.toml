@@ -6,6 +6,7 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  external_node_modules = ["sharp"]
 
 # Firebase-Anmeldung über die eigene Domain (iPhone-Safari): /__/auth/* kommt von Firebase
 [[redirects]]
