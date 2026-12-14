@@ -95,7 +95,6 @@ export function zeigeNetz(box, { fs, db, uid }) {
     info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
-    for (const id of ids.slice(0, 8)) chips.append(knopfFuer(id));
     if (sel) {
       const k = N.knoten[sel], bez = N.kanten.filter((e) => e.von === sel || e.zu === sel);
       detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? " · " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
