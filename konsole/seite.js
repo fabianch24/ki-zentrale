@@ -3,11 +3,7 @@
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeNetz } from "/konsole-netz.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
-const PROJEKTE = [
-  { id: "klausurtrainer", name: "Klausurtrainer", seite: "https://prufungstrainer.netlify.app", repo: "fabianch24/klausurtrainer", text: "Lern-App fürs Lehramtsstudium" },
-  { id: "kraftbuch", name: "Kraftbuch", seite: "https://fabians-kraftbuch.netlify.app", repo: "fabianch24/kraftbuch", text: "Gym-App fürs iPhone" },
-  { id: "ki-zentrale", name: "KI-Zentrale", seite: "/", repo: "fabianch24/ki-zentrale", text: "Connector, Konsole, Gedächtnis" },
-  { id: "studium", name: "Studium", seite: "", repo: "", text: "Lehramt Grundschule, Goethe-Uni" }];
+const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]];
 const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
 const WOCHE = 7 * 864e5;
@@ -21,7 +17,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   wf.append(bar, inhalt0); box.replaceChildren(wf);
   const sekt = {}, mk = (id, cls) => (sekt[id] = el("div", "", "sek s-" + id + (cls ? " " + cls : "")));
   const uhr = el("span", "", "rechts uhr"), tick = () => { uhr.textContent = new Date().toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }; tick(); const uhrId = setInterval(tick, 1000);
-  const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.map(([w, n]) => { const u = D.nutzung[w]; return n.split("/")[0] + " " + (u && typeof u.p === "number" ? Math.round(u.p) + " %" : "–"); }).join(" · "), ""), el("span", email || "", "rechts"), uhr); };
+  const kopfZeile = () => { bar.replaceChildren(el("b", "KI-Zentrale"), document.createTextNode("/konsole"), el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
   const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(el("h4", "Auftragsbrett"), brett(false)); bau("hintergrund"); };
@@ -52,9 +48,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const mod = {}; for (const e of D.log) if (e.m && e.t >= d0) for (const m of String(e.m).split(",")) mod[m] = (mod[m] || 0) + 1;
     const ml = Object.entries(mod).sort((a, b) => b[1] - a[1]);
     p.append(el("p", ml.length ? "Kostenlose Modelle heute: " + ml.map(([m, c]) => m + " ×" + c).join(" · ") : "Kostenlose Modelle heute: noch nichts gezählt (zählt ab jetzt mit).", "leise"));
-    p.append(el("h4", "Gemeldet (von der KI selbst)"));
-    for (const [w, n] of KIS) { const u = D.nutzung[w], pr = u && typeof u.p === "number" ? Math.min(100, u.p) : null, alt = u && Date.now() - u.t > 864e5, r = el("div"); r.append(el("p", n + ": " + (pr == null ? "nichts gemeldet" : Math.round(pr) + " % verbraucht") + (u && u.h ? " · " + u.h : "") + (u ? " · gemeldet " + vor(u.t) + (alt ? " (veraltet)" : "") : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = (pr || 0) + "%"; bar.append(i); r.append(bar); p.append(r); }
-    p.append(el("p", "Claude (Abo) und ChatGPT/Codex bieten keine öffentliche Abfrage: genau sehen nur claude.ai › Einstellungen › Nutzung und Codex /status. Die Prozent hier sind Meldungen, keine Messung.", "leise")); inhalt.append(p);
+    const gem = KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number");
+    if (gem.length) p.append(el("h4", "Gemeldet (von der KI selbst)"));
+    for (const [w, n] of gem) { const u = D.nutzung[w], pr = Math.min(100, u.p), alt = Date.now() - u.t > 864e5, r = el("div"); r.append(el("p", n + ": " + Math.round(pr) + " % verbraucht" + (u.h ? " · " + u.h : "") + " · gemeldet " + vor(u.t) + (alt ? " (veraltet)" : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = pr + "%"; bar.append(i); r.append(bar); p.append(r); }
+    p.append(el("p", "Claude-Abo und Codex haben keine öffentliche Abfrage: genau sehen nur claude.ai › Einstellungen › Nutzung und Codex /status." + (gem.length ? " Prozent oben = Meldungen der KI, keine Messung." : ""), "leise")); inhalt.append(p);
   };
   function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
 
@@ -95,7 +92,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p)), tage = {}; for (const e of D.log) { const d = new Date(e.t).toLocaleDateString("de-DE"); tage[d] = (tage[d] || 0) + 1; }
     const hoch = {}; for (const e of D.log) hoch[e.w] = (hoch[e.w] || 0) + 1;
     const st = el("div", "", "panel"); st.append(el("h4", D.log.length + " Aufrufe aufgezeichnet"), el("p", "Häufigste Werkzeuge: " + Object.entries(hoch).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => n + " ×" + c).join(" · "), "leise"),
-      el("p", "Pro Tag: " + Object.entries(tage).slice(0, 7).map(([d, c]) => d.slice(0, 6) + " ×" + c).join(" · "), "leise"), el("p", "Aufgezeichnet werden nur Zeit, KI, Werkzeug, Projekt, Dauer und ein kurzer Anfangstext, keine Antworten. Es bleiben die letzten 300.", "leise"));
+      el("p", "Pro Tag: " + Object.entries(tage).slice(0, 7).map(([d, c]) => d.slice(0, 6) + " ×" + c).join(" · "), "leise"));
+    if (!D.log.length) { inhalt.append(el("p", "Noch keine Aufrufe aufgezeichnet.", "leise")); return; }
     const liste = el("div", "", "panel"), ul = el("ul", "", "feed"); liste.append(el("h4", "Aufrufe"), ul); ul.append(...(l.length ? l.slice(0, 150).map(zeile) : [el("li", "Nichts aufgezeichnet.")]));
     inhalt.append(st, fz, liste);
   };

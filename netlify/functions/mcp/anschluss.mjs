@@ -1242,8 +1242,7 @@ authM.onAuthStateChanged(auth, zeige);
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font-body)}main{max-width:1100px;margin:0 auto;padding:14px 12px 60px}h1{font-size:1.3rem;margin:0}a{color:var(--acc)}
 code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute);font-size:.88rem}p{margin:4px 0}
 .wf{background:var(--card);border:1.5px solid var(--ink);border-radius:10px;overflow:hidden}.wf-bar{display:flex;gap:12px;align-items:center;padding:8px 14px;background:var(--ink);color:var(--bg);font:500 .85rem var(--font-mono);flex-wrap:wrap}.wf-bar b{color:var(--acc-soft)}.wf-bar .rechts{margin-left:auto;opacity:.8}
-.wf-body{display:grid;grid-template-columns:160px 1fr;min-width:0}.wf-nav{border-right:1px solid var(--line);padding:10px;font-size:.9rem;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
-.wf-nav button{font:inherit;text-align:left;background:none;color:inherit;border:0;padding:6px 10px;border-radius:6px;cursor:pointer}.wf-nav button.an{background:var(--acc);color:#fff}.wf-nav button:hover:not(.an){background:var(--acc-soft)}
+
 .wf-main{padding:14px;display:grid;gap:14px;min-width:0;align-content:start}.neo{--bg:#04060c;--card:rgba(9,18,32,.78);--ink:#dff6ff;--mute:#7f98b0;--line:rgba(70,200,255,.22);--acc:#27e0ff;--acc-soft:rgba(39,224,255,.13);--warn:#ffb454;--warn-soft:rgba(255,180,84,.13);--ok:#5dffa8;--ok-soft:rgba(93,255,168,.12);--bad:#ff6b8a;color:var(--ink);border:1px solid rgba(39,224,255,.4);border-radius:16px;background:radial-gradient(1200px 600px at 80% -10%,rgba(39,224,255,.10),transparent 60%),radial-gradient(900px 500px at 0% 100%,rgba(140,90,255,.12),transparent 60%),#04060c;box-shadow:0 0 50px rgba(39,224,255,.14),inset 0 0 60px rgba(39,224,255,.04)}
 .neo .wf-bar{background:linear-gradient(90deg,rgba(39,224,255,.22),rgba(140,90,255,.10) 60%,transparent);color:var(--ink);letter-spacing:.06em}.neo .wf-bar b{color:var(--acc);text-shadow:0 0 10px var(--acc)}
 .neo .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 0 22px rgba(39,224,255,.05),0 0 12px rgba(39,224,255,.04)}
@@ -1264,8 +1263,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}}
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
 .neo .netz-sek canvas{border:1px solid var(--line)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.88rem;background:var(--card)}.tile h4{margin:0 0 4px;font-size:1rem;display:flex;justify-content:space-between;gap:6px;align-items:center}.tile .mono{color:var(--mute);display:block;margin-top:2px}
-.pill{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--acc-soft);color:var(--acc);white-space:nowrap}.pill.w{background:var(--warn-soft);color:var(--warn)}.pill.o{background:var(--ok-soft);color:var(--ok)}.pill.b{background:#fbdcd9;color:var(--bad)}
+
+
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.88rem;min-width:0;background:var(--card)}.panel h4{margin:0 0 8px;font-size:.8rem;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
 .feed{list-style:none;padding:0;margin:0;font-family:var(--font-mono);font-size:.78rem}.feed li{display:flex;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}.feed time{color:var(--mute);flex:none}.feed .fehler{color:var(--bad)}
 .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.col{background:var(--bg);border-radius:6px;padding:6px;font-size:.8rem;min-width:0}.col h5{margin:0 0 6px;font-size:.78rem;color:var(--mute)}.card{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:6px 8px;margin-bottom:6px;overflow-wrap:anywhere}.card .x{float:right}.card .mono{display:block;font-size:.72rem}
@@ -1275,7 +1274,7 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 14px;
 button.ak,.ak{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:var(--acc);color:#fff}.ghost{font:inherit;background:none;border:0;color:var(--acc);cursor:pointer;padding:4px 0}.x{background:none;border:0;color:var(--mute);cursor:pointer;font-size:1rem}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{font:inherit;font-weight:600;font-size:.82rem;padding:3px 10px;background:var(--acc-soft);color:var(--acc);border:0;border-radius:99px;cursor:pointer}.chip.an{background:var(--acc);color:#fff}
 .punkt.gruen{color:var(--ok)}.punkt.gelb{color:var(--warn)}.punkt.grau{color:#999}.frist.bald{color:var(--bad);font-weight:700}canvas{display:block;margin:6px auto;max-width:100%;border-radius:8px}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-@media(max-width:700px){.wf-body{grid-template-columns:1fr}.wf-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.two{grid-template-columns:1fr}.cols{grid-template-columns:1fr 1fr}}</style></head>
+@media(max-width:700px){.two{grid-template-columns:1fr}.cols{grid-template-columns:1fr 1fr}}</style></head>
 <body><main id="inhalt"><p>Einen Moment …</p></main>
 <script nonce="${nonce}">/* Fehler sichtbar machen (Handy ohne Konsole): */ const zeigeFehler = (m) => { const p = document.createElement("p"); p.style.cssText = "color:#b3261e;font-size:.85rem;word-break:break-word"; p.textContent = "Fehler: " + m; document.body.append(p); }; addEventListener("error", (e) => zeigeFehler(e.message)); addEventListener("unhandledrejection", (e) => zeigeFehler(String((e.reason && e.reason.message) || e.reason)));</script>
 <script type="module" nonce="${nonce}">

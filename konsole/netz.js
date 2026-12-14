@@ -59,12 +59,11 @@ function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
 export function zeigeNetz(box, { fs, db, uid }) {
   const ref = fs.doc(db, "nutzer", uid, "daten", "ki-gedaechtnis");
   const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", blick: { yaw: 0.6, pitch: -0.3 }, lage: null, ruhe: 0 };
-  Z.ordner = true; // ab 14.12.2026 (Fabian): Ordner und Dateien standardmäßig sichtbar
+  Z.ordner = true; // ab 14.12.2026 (Fabian): Ordner und Dateien immer sichtbar, kein Schalter
   const wurzel = el("section", "", "panel"); box.append(wurzel);
   const kopf = el("div"), rahmen = el("div"), info = el("div"), chips = el("div", "", "chips"), detail = el("div"), suchfeld = el("input", "", "", { type: "search", placeholder: "Im Gedächtnis suchen …" });
-  const treffer = el("div", "", "chips"), schalter = el("button", "", "ghost"), lose = el("div");
-  wurzel.append(kopf, rahmen, info, chips, detail, el("hr"), suchfeld, treffer, lose, schalter);
-  schalter.onclick = () => { Z.ordner = !Z.ordner; zeichneAlles(); };
+  const treffer = el("div", "", "chips"), lose = el("div");
+  wurzel.append(kopf, rahmen, info, chips, detail, el("hr"), suchfeld, treffer, lose);
   suchfeld.oninput = () => { Z.suche = suchfeld.value; liste(); };
   const waehle = (id, weiter) => { if (!id) { Z.sel = null; Z.pfad = []; } else { const i = Z.pfad.indexOf(id); Z.pfad = !weiter ? [id] : i >= 0 ? Z.pfad.slice(0, i + 1) : [...Z.pfad, id].slice(-8); Z.sel = id; } zeichneAlles(); };
   const knopfFuer = (id, cls) => { const b = el("button", Z.N.knoten[id].n, cls || "chip" + (id === Z.sel ? " an" : "")); b.type = "button"; b.onclick = () => waehle(id === Z.sel ? null : id, false); return b; };
@@ -78,7 +77,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const N = Z.N, alle = Object.keys(N.knoten), grad = {}; for (const e of N.kanten) { grad[e.von] = (grad[e.von] || 0) + 1; grad[e.zu] = (grad[e.zu] || 0) + 1; }
     kopf.replaceChildren(el("h4", "Gedächtnis · gemeinsam für alle Projekte und KIs"), el("span", alle.length + " Knoten · " + N.kanten.length + " Verbindungen", "leise"));
     rahmen.replaceChildren(); chips.replaceChildren(); detail.replaceChildren(); lose.replaceChildren(); info.replaceChildren();
-    if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); schalter.hidden = true; return; }
+    if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); return; }
     const haupt = teile(N), arbeit = alle.filter((id) => ARBEIT.has(N.knoten[id].typ)).length;
     const bild = teile(N, new Set(alle.filter((id) => haupt.has(id) && (Z.ordner || !ARBEIT.has(N.knoten[id].typ)))));
     const rangFn = (a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0), sort = [...bild].sort(rangFn);
@@ -111,8 +110,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     }
     const lo = alle.filter((id) => !haupt.has(id)).sort((a, b) => (N.knoten[b].t || 0) - (N.knoten[a].t || 0));
     if (lo.length) { lose.append(el("p", lo.length + " Knoten ohne Verbindung zum Netz (Claude kann sie mit gedaechtnis_pflegen einordnen):", "leise")); const c = el("div", "", "chips"); for (const id of lo.slice(0, 24)) c.append(knopfFuer(id)); lose.append(c); }
-    schalter.hidden = !arbeit; schalter.textContent = (Z.ordner ? "✓ " : "") + "Ordner und Dateien zeigen (" + arbeit + ")"; schalter.type = "button";
-    liste();
+        liste();
   }
   function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H, virt) {
     const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(1.5, window.devicePixelRatio || 1);
