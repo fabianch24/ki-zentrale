@@ -74,7 +74,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const ohneP = punkte.filter((x) => !PROJEKTE.some((pr) => pr.id === x.p)).slice(0, 4); if (ohneP.length) { op.append(el("p", "Allgemein", "mono")); for (const x of ohneP) op.append(el("p", "• " + x.n, "")); }
     if (!punkte.length) op.append(el("p", "Nichts offen. Offene Punkte stehen im Gedächtnis als Knoten vom Typ frage oder aufgabe (Feld p = Projekt).", "leise"));
     oben.append(fp, op);
-    inhalt.append(oben, k, zwei, zwei2);
+    // Abholen (14.12.2026): Stand des automatischen Abrufs (GitHub-Ablauf „Neue Vorlesungen“, Repo öffentlich, ohne Anmeldung lesbar)
+    const ab = el("div", "", "panel"); ab.append(el("h4", "Abholen (OLAT, Moodle)")); const abz = el("p", "Lade …", "leise"); ab.append(abz);
+    fetch("https://api.github.com/repos/fabianch24/klausurtrainer/actions/workflows/vorlesungen.yml/runs?per_page=5").then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((j) => {
+      const l = j.workflow_runs || [], fertig = l.find((x) => x.status === "completed"), laeuft = l.some((x) => x.status !== "completed");
+      if (!fertig) { abz.textContent = "Noch kein Lauf."; return; }
+      const min = Math.round((Date.now() - Date.parse(fertig.updated_at)) / 6e4), t = min < 90 ? "vor " + min + " Min." : min < 2880 ? "vor " + Math.round(min / 60) + " Std." : "vor " + Math.round(min / 1440) + " Tagen";
+      abz.className = fertig.conclusion === "success" && min < 600 ? "" : "frist bald";
+      abz.textContent = "Letzter Lauf " + t + (fertig.conclusion === "success" ? " (grün)" : " (" + (fertig.conclusion || "?") + ")") + (laeuft ? " · ein Lauf ist unterwegs" : "") + ". Die KI-Zentrale startet ihn selbst, wenn er über 3 Stunden fehlt.";
+    }).catch(() => { abz.textContent = "Stand gerade nicht abrufbar."; });
+    inhalt.append(oben, k, zwei, zwei2, ab);
   };
   // Studium (ab 13.12.2026): alle Fristen mit Countdown und Einzelheiten, Pflichten (Gedächtnisknoten typ pflicht) und die Planungszettel in der Ablage
   const ZETTEL = ["Fristen und Pflichten WiSe 2026-27.md", "Lernplan Klausuren Februar 2027.md", "Vorbereitung BW-A Sb1 Aufgabe 4.md", "Vorbereitung LitDid Selbsteinschaetzung 2.md"];
