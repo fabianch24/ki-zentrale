@@ -60,20 +60,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
-    inhalt.append(kis); ansichten.nutzung();
-  };
-  ansichten.nutzung = () => {
-    // Ab 14.12.2026 (Fabian: echte Nutzung): oben nur Gezähltes (Aufrufe je KI und je kostenlosem Modell aus dem Protokoll), darunter Gemeldetes (von der KI selbst, nicht gemessen)
-    const p = el("div", "", "panel"), d0 = new Date(new Date().toDateString()).getTime(), n7 = Date.now() - WOCHE;
-    p.append(el("h4", "Nutzung · gezählt"));
-    for (const [w, n] of KIS) { const heute = D.log.filter((e) => e.wer === w && e.t >= d0).length, woche = D.log.filter((e) => e.wer === w && e.t >= n7).length; p.append(el("p", n + ": " + heute + " Aufrufe heute · " + woche + " in 7 Tagen")); }
-    const mod = {}; for (const e of D.log) if (e.m && e.t >= d0) for (const m of String(e.m).split(",")) mod[m] = (mod[m] || 0) + 1;
-    const ml = Object.entries(mod).sort((a, b) => b[1] - a[1]);
-    p.append(el("p", ml.length ? "Kostenlose Modelle heute: " + ml.map(([m, c]) => m + " ×" + c).join(" · ") : "Kostenlose Modelle heute: noch nichts gezählt (zählt ab jetzt mit).", "leise"));
-    const gem = KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number");
-    if (gem.length) p.append(el("h4", "Gemeldet (von der KI selbst)"));
-    for (const [w, n] of gem) { const u = D.nutzung[w], pr = Math.min(100, u.p), alt = Date.now() - u.t > 864e5, r = el("div"); r.append(el("p", n + ": " + Math.round(pr) + " % verbraucht" + (u.h ? " · " + u.h : "") + " · gemeldet " + vor(u.t) + (alt ? " (veraltet)" : ""))); const bar = el("div", "", "bar"), i = el("i"); i.style.width = pr + "%"; bar.append(i); r.append(bar); p.append(r); }
-    p.append(el("p", "Claude-Abo und Codex haben keine öffentliche Abfrage: genau sehen nur claude.ai › Einstellungen › Nutzung und Codex /status." + (gem.length ? " Prozent oben = Meldungen der KI, keine Messung." : ""), "leise")); inhalt.append(p);
+    inhalt.append(kis);
   };
   function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
 
@@ -111,13 +98,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
-    const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p)), tage = {}; for (const e of D.log) { const d = new Date(e.t).toLocaleDateString("de-DE"); tage[d] = (tage[d] || 0) + 1; }
-    const hoch = {}; for (const e of D.log) hoch[e.w] = (hoch[e.w] || 0) + 1;
-    const st = el("div", "", "panel"); st.append(el("h4", D.log.length + " Aufrufe aufgezeichnet"), el("p", "Häufigste Werkzeuge: " + Object.entries(hoch).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => n + " ×" + c).join(" · "), "leise"),
-      el("p", "Pro Tag: " + Object.entries(tage).slice(0, 7).map(([d, c]) => d.slice(0, 6) + " ×" + c).join(" · "), "leise"));
+    const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p));
     if (!D.log.length) { inhalt.append(el("p", "Noch keine Aufrufe aufgezeichnet.", "leise")); return; }
     const liste = el("div", "", "panel"), ul = el("ul", "", "feed"); liste.append(el("h4", "Aufrufe"), ul); ul.append(...(l.length ? l.slice(0, 150).map(zeile) : [el("li", "Nichts aufgezeichnet.")]));
-    inhalt.append(st, fz, liste);
+    inhalt.append(fz, liste);
   };
 
   /* ---- Aufträge ---- */
