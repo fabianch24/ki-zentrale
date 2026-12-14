@@ -51,7 +51,8 @@ const WERKZEUGE = [
       datei: { type: "string", description: "Kennung files/… aus einem früheren Aufruf oder aus Konsole › Videos, statt url." },
       liste: { type: "boolean", description: "Statt ein Video anzusehen: die bei Gemini liegenden Videos zeigen (in der Konsole hochgeladen, 48 Stunden gültig)." },
       frage: { type: "string", description: "Was Gemini liefern soll. Standard: Zusammenfassung, Ablauf mit Zeitangaben (mm:ss), Sichtbares, Gesagtes, Texteinblendungen." },
-      max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } } } },
+      max_tokens: { type: "integer", minimum: 500, maximum: 16000, description: "Längste Antwort (Standard 8000)." } },
+      schnell: { type: "boolean", description: "Flash-Lite statt Flash: schneller, etwas ungenauer. Hilft, wenn Gemini zu langsam war; sonst die frage auf einen Zeitabschnitt begrenzen." } } },
   { name: "web_lesen", title: "Webseite oder PDF lesen lassen",
     description: "Ein kostenloses Modell liest eine öffentliche Webseite oder ein PDF (https-Adresse) und beantwortet die frage; Claude bekommt nur die Antwort statt des ganzen Textes. Ohne frage: Anfang des Textes. Die Antwort ist ungeprüft; Zitate bei Bedarf selbst nachprüfen.",
     inputSchema: { type: "object", properties: { url: { type: "string", description: "Öffentliche https-Adresse (Webseite oder PDF bis 15 MB)." }, frage: { type: "string", description: "Was aus dem Text gebraucht wird." } }, required: ["url"] } },
@@ -731,7 +732,7 @@ authM.onAuthStateChanged(auth, zeige);
     const sek = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; }, v0 = sek(arg.von), v1 = sek(arg.bis), fps = Number(arg.bilder_pro_sekunde);
     const ausschnitt = { ...(v0 != null ? { start_offset: v0 + "s" } : {}), ...(v1 != null && v1 > (v0 || 0) ? { end_offset: v1 + "s" } : {}), ...(fps >= 0.1 && fps <= 5 ? { fps } : {}) };
     const hatAusschnitt = Object.keys(ausschnitt).length > 0;
-    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten];
+    const kandidaten = [...I.MODELLE[arg.schnell ? "gemini-lite" : "gemini-flash"].kandidaten];
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
