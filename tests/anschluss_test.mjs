@@ -179,6 +179,7 @@ const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization:
 const faAlle = fa.gruppen.flatMap((g) => g.werkzeuge);
 ok(fa.summe === faAlle.length && ["skill_holen", "datei_lesen", "doku_suchen", "tagesstart"].every((n) => faAlle.some((w) => w.name === n)) && !faAlle.some((w) => w.gruppe === "Weitere"), "Fähigkeiten: alle Werkzeuge gruppiert, neue enthalten");
 ok(faAlle.every((w) => w.satz && typeof w.bereit === "boolean"), "Fähigkeiten: Satz und Status je Werkzeug");
+ok(fa.wege && fa.wege.length >= 5 && faAlle.filter((w) => w.hart).map((w) => w.name).includes("repo_aendern") && !faAlle.find((w) => w.name === "repo_lesen").aendert, "Fähigkeiten: Arbeitswege und Kennzeichnung ändernder Werkzeuge");
 const vs0 = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4" }) });
 ok(vs0.status === 401, "Video-Upload: ohne Anmeldung abgelehnt");
 const vs = await anfrage("/api/video/start", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer id-fabian" }, body: JSON.stringify({ groesse: 1000, name: "a.mp4", typ: "video/mp4" }) });

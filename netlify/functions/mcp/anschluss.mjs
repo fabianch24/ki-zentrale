@@ -253,7 +253,18 @@ const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2h
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
 const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
-for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(w.name === "repo_aendern" ? { destructiveHint: true } : {}) };
+// Ändernde Werkzeuge klar kennzeichnen (14.12.2026): destructiveHint = ändert oder löscht Bestehendes oder startet etwas, sonst nur Neues anlegen.
+const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen", "uebungsvideo"]);
+for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
+// Arbeitswege (kurz, für die MCP-Anweisung und die Konsole).
+export const WEGE = [
+  ["Tag starten", "tagesstart (Fristen, offene Punkte, neue Mails)."],
+  ["Lernen oder Abgabe", "kontext, dann unterlagen_lesen; Fristen aus der Mail: unimail_fristen."],
+  ["Code ändern", "lagebericht, repo_suchen, repo_lesen in Teilen, repo_aendern nur auf dem Arbeitszweig, danach github_laeufe prüfen."],
+  ["Video oder Datei auswerten", "video_ansehen, video_lernzettel, bild_ansehen, web_lesen, datei_lesen."],
+  ["Massenarbeit abgeben", "ki_frage oder ki_rat an kostenlose Modelle, Ergebnis gegenlesen."],
+  ["Merken", "gedaechtnis_suchen zuerst, am Ende gedaechtnis_merken."],
+];
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
 // Was nach einem Schlüssel aussieht, kommt nie ins Repository
@@ -954,8 +965,8 @@ authM.onAuthStateChanged(auth, zeige);
       return null;
     };
     const liste = WERKZEUGE.map((w) => { const f = FAEHIG[w.name], k = noetig(w.name), erster = String(w.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
-      return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "" }; });
-    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length }, { "cache-control": "no-store" });
+      return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name) }; });
+    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
   }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
@@ -1312,7 +1323,7 @@ authM.onAuthStateChanged(auth, zeige);
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" },
-        instructions: "KI-Zentrale für Fabian (Projekte Klausurtrainer, Kraftbuch, KI-Zentrale, Studium). Zuerst gedaechtnis_suchen (Projekt/Thema), statt Dateien zu lesen; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes oder Eindeutiges, nie Geheimnisse). Kurze Studienfrage: ein Aufruf (kontext oder unterlagen_suchen). Abgabe: kontext, dann unterlagen_lesen. Code (repo: klausurtrainer | kraftbuch | ki-zentrale): lagebericht, repo_suchen, repo_lesen in Teilen; bei langen Dateien oder Unterlagen mit frage (ein kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen." });
+        instructions: "KI-Zentrale für Fabian (Projekte Klausurtrainer, Kraftbuch, KI-Zentrale, Studium). Zuerst gedaechtnis_suchen (Projekt/Thema), statt Dateien zu lesen; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes oder Eindeutiges, nie Geheimnisse). Kurze Studienfrage: ein Aufruf (kontext oder unterlagen_suchen). Abgabe: kontext, dann unterlagen_lesen. Code (repo: klausurtrainer | kraftbuch | ki-zentrale): lagebericht, repo_suchen, repo_lesen in Teilen; bei langen Dateien oder Unterlagen mit frage (ein kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen. Arbeitswege: " + WEGE.map((x) => x[0] + " = " + x[1]).join(" ") + " Ändernde Werkzeuge (repo_aendern, ablage_aendern, github_starten, gedaechtnis_weg, gedaechtnis_pflegen, uebungsvideo) nur auf ausdrücklichen Wunsch." });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
@@ -1365,7 +1376,7 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 @media(min-width:1100px){html,body{height:100%;overflow:hidden}main#inhalt{max-width:none;padding:0;height:100vh}
 .neo{height:100vh;display:flex;flex-direction:column;border-radius:0;border:0}
 .neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr) minmax(320px,1.1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"ki netz fa" "hg netz fa" "hg netz fa";align-content:stretch}
-.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
+.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.hart{color:var(--bad);border-color:var(--bad)}.neo .fa-s.schreib{color:var(--mute)}.neo .fa-wege{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.neo .fa-wege h5{margin:0 0 4px;font:600 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-wege p{margin:3px 0;font-size:12.5px}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
 .neo .sek{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(39,224,255,.4) transparent}.neo .sek{display:flex;flex-direction:column;gap:12px}.neo .sek>*{flex:none}.neo .netz-sek>.panel{min-height:100%}
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}}
 .wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
