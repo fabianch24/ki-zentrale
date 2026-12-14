@@ -768,18 +768,18 @@ authM.onAuthStateChanged(auth, zeige);
     const sek = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; }, v0 = sek(arg.von), v1 = sek(arg.bis), fps = Number(arg.bilder_pro_sekunde);
     const ausschnitt = { ...(v0 != null ? { start_offset: v0 + "s" } : {}), ...(v1 != null && v1 > (v0 || 0) ? { end_offset: v1 + "s" } : {}), ...(fps >= 0.1 && fps <= 5 ? { fps } : {}) };
     const hatAusschnitt = Object.keys(ausschnitt).length > 0;
-    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten];
+    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten, ...I.MODELLE["gemini-lite"].kandidaten]; let letzterFehler = ""; // bei Überlastung (503) das nächste Modell versuchen
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
         signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
-      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if (r.status === 404) continue; return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "Gemini-Fehler (HTTP " + r.status + ", " + modell + "): " + t.slice(0, 200); continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
       return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
     }
-    return "Kein Gemini-Modell erreichbar." + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
+    return (letzterFehler ? letzterFehler + "\n" : "") + "Kein Gemini-Modell erreichbar (alle überlastet oder weg)." + (datei ? " Erneut aufrufen mit datei: \"" + datei + "\"." : " Später erneut versuchen.");
   }
 
   // Webseite oder PDF lesen lassen (ab 13.12.2026): Ein kostenloses Modell liest, Claude bekommt nur die Antwort.
