@@ -2,9 +2,13 @@
   "name": "ki-zentrale",
   "private": true,
   "description": "Fabians KI-Zentrale: MCP-Connector für Claude (Studium, Klausurtrainer, Kraftbuch)",
-  "dependencies": { "@netlify/blobs": "^8.1.0" },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0", "imapflow": "^2.12.4", "mailparser": "^3.15.5",
+    "imapflow": "^2.12.4",
+    "mailparser": "^3.15.5"
+  },
   "scripts": {
     "bauen": "python3 bauen.py",
-    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs"
+    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs && node tests/unimail_test.mjs"
   }
 }
