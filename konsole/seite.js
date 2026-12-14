@@ -19,6 +19,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const uhr = el("span", "", "rechts uhr"), tick = () => { uhr.textContent = new Date().toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }; tick(); const uhrId = setInterval(tick, 1000);
   // Eigene Seiten eingebettet (ab 14.12.2026, Fabian): Knöpfe in der Kopfzeile öffnen die Seite als Fenster über der Konsole (Frame wird erst dann geladen und beim Schließen entfernt); Claude/ChatGPT/Gemini lassen sich nicht einbetten, ihre Knöpfe öffnen einen neuen Tab.
   const SEITEN = [["Klausurtrainer", "https://prufungstrainer.netlify.app"], ["Kraftbuch", "https://fabians-kraftbuch.netlify.app"]], START = [["Claude", "https://claude.ai"], ["ChatGPT", "https://chatgpt.com"], ["Gemini", "https://gemini.google.com"]];
+  // Claude/ChatGPT/Gemini lassen sich nicht einbetten: eigenes schmales Fenster rechts neben der Konsole, wird für alle drei wiederverwendet
+  let pop = null;
+  const popup = (name, url) => {
+    if (pop && !pop.closed) { try { pop.location.href = url; pop.focus(); return; } catch (e) { /* neu öffnen */ } }
+    const sc = window.screen, w = Math.min(560, Math.round(sc.availWidth * 0.32)), h = sc.availHeight, l = (sc.availLeft || 0) + sc.availWidth - w, t = sc.availTop || 0;
+    pop = window.open(url, "ki-zentrale-popup", "popup=yes,width=" + w + ",height=" + h + ",left=" + l + ",top=" + t + ",resizable=yes,scrollbars=yes");
+    if (pop) { try { pop.opener = null; } catch (e) { /* egal */ } } else window.open(url, "_blank");
+  };
   let fenster = null, offen = "";
   const schliesse = () => { if (fenster) fenster.remove(); fenster = null; offen = ""; kopfZeile(); };
   const oeffne = (name, url) => {
@@ -30,7 +38,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fenster = el("div", "", "einbett"); fenster.append(kopf, fr); wf.append(fenster); kopfZeile();
   };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => { const a = el("a", n + " ↗", "bar-knopf", { href: u, target: "_blank", rel: "noopener" }); return a; }),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
