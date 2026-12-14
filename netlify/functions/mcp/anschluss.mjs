@@ -772,9 +772,9 @@ authM.onAuthStateChanged(auth, zeige);
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
-        signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
+        signal: AbortSignal.timeout(Math.min(Math.max(ende - jetzt(), 1000), modell.includes("lite") ? 12000 : 11000)),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
-      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "Gemini-Fehler (HTTP " + r.status + ", " + modell + "): " + t.slice(0, 200); continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+      if (!r.ok) { if (r.status === 0 && jetzt() < ende - 4000) { letzterFehler = "Modell " + modell + " zu langsam."; continue; } if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "Gemini-Fehler (HTTP " + r.status + ", " + modell + "): " + t.slice(0, 200); continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
       return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
