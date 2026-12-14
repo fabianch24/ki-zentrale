@@ -1,0 +1,15 @@
+import assert from "node:assert";
+import { pruefe } from "../netlify/functions/abholen-wache/abholen-wache.mjs";
+const jetzt = Date.parse("2026-12-14T12:00:00Z");
+const holen = (laeufe, status = 204, log = []) => async (u, o = {}) => { log.push([u, o.method || "GET", o.body]); return u.includes("/dispatches") ? { status, ok: status < 300 } : { ok: true, status: 200, json: async () => ({ workflow_runs: laeufe }) }; };
+const lauf = (min, status = "completed") => ({ status, updated_at: new Date(jetzt - min * 60000).toISOString() });
+const env = { GITHUB_TOKEN: "x" };
+let log = [];
+assert.equal((await pruefe({ holen: holen([lauf(30)], 204, log), env, jetzt })).aktion, "keine");
+assert.equal((await pruefe({ holen: holen([lauf(5, "in_progress"), lauf(600)], 204, log), env, jetzt })).aktion, "keine");
+log = []; const r = await pruefe({ holen: holen([lauf(400)], 204, log), env, jetzt });
+assert.equal(r.aktion, "gestartet"); assert.match(log[1][2], /"schnell":"true"/);
+assert.equal((await pruefe({ holen: holen([], 204, []), env, jetzt })).aktion, "gestartet");
+assert.equal((await pruefe({ holen: holen([lauf(400)], 403), env, jetzt })).aktion, "fehler");
+assert.equal((await pruefe({ holen: holen([lauf(400)]), env: {}, jetzt })).aktion, "fehler");
+console.log("abholen-wache: ok");
