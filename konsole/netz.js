@@ -27,7 +27,7 @@ function farben(N, ids, kanten) { // Farbe = Projekt (Feld p); Knoten ohne p erb
     for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [projektVon(N.knoten[f]), x]]); }
   for (const id of ids) { const own = projektVon(N.knoten[id]); if (own) { zu.set(id, own); continue; } const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1] || l[0][0] === l[1][0])) zu.set(id, l[0][0]); }
   const benutzt = [...new Set([...zu.values()])];
-  return { faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#dff6ff" : "#8a93a6") };
+  return { projekt: zu, faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#dff6ff" : "#8a93a6") };
 }
 function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
   const n = ids.length, pos = new Map(), k = 2.4 / Math.cbrt(Math.max(1, n)), gold = Math.PI * (3 - Math.sqrt(5));
@@ -80,10 +80,17 @@ export function zeigeNetz(box, { fs, db, uid }) {
     if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); schalter.hidden = true; return; }
     const haupt = teile(N), arbeit = alle.filter((id) => ARBEIT.has(N.knoten[id].typ)).length;
     const bild = teile(N, new Set(alle.filter((id) => haupt.has(id) && (Z.ordner || !ARBEIT.has(N.knoten[id].typ)))));
-    const ids = [...bild].sort((a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0)).slice(0, 120), drin = new Set(ids);
+    const rangFn = (a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0), sort = [...bild].sort(rangFn);
+    // Ab 14.12.2026 (Fabian: alle vier Projekte sichtbar): Hubs und Fabian immer, dann je Projekt die wichtigsten Knoten (Studium hat sonst fast alle Knoten)
+    const F0 = farben(N, sort, N.kanten.filter((e) => bild.has(e.von) && bild.has(e.zu)));
+    const gewaehlt = new Set(["fabian", ...Object.keys(PROJ)].filter((id) => bild.has(id) && N.knoten[id]));
+    for (const q of Object.keys(PROJ)) { let c = 0; for (const id of sort) { if (c >= 24) break; if (!gewaehlt.has(id) && projektVon(N.knoten[id]) === q) { gewaehlt.add(id); c++; } } }
+    { let c = 0; for (const id of sort) { if (c >= 20) break; if (!gewaehlt.has(id) && !F0.projekt.get(id) && !projektVon(N.knoten[id])) { gewaehlt.add(id); c++; } } } // ohne Projekt: wenige dazu
+    const ids = sort.filter((id) => gewaehlt.has(id)), drin = new Set(ids);
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
     const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
-    rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...ids.slice(0, B < 500 ? 8 : 20), ...(sel ? [sel] : [])]), B, H));
+    const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
+    rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
     info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
@@ -104,9 +111,9 @@ export function zeigeNetz(box, { fs, db, uid }) {
     schalter.hidden = !arbeit; schalter.textContent = (Z.ordner ? "✓ " : "") + "Ordner und Dateien zeigen (" + arbeit + ")"; schalter.type = "button";
     liste();
   }
-  function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H) {
-    const N = Z.N, sig = ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, kanten) };
+  function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H, virt) {
+    const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, [...kanten, ...(virt || [])]) };
     const pos = Z.lage.pos, c = el("canvas", "", "", { role: "img", "aria-label": "Netz mit " + ids.length + " Knoten, drehbar" });
     c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:14px";
     const pfad = Z.pfad.filter((id) => N.knoten[id]), pk = new Set(); for (let i = 1; i < pfad.length; i++) { pk.add(pfad[i - 1] + ">" + pfad[i]); pk.add(pfad[i] + ">" + pfad[i - 1]); }
