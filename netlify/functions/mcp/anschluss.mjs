@@ -768,13 +768,13 @@ authM.onAuthStateChanged(auth, zeige);
     const sek = (x) => { const n = Number(x); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; }, v0 = sek(arg.von), v1 = sek(arg.bis), fps = Number(arg.bilder_pro_sekunde);
     const ausschnitt = { ...(v0 != null ? { start_offset: v0 + "s" } : {}), ...(v1 != null && v1 > (v0 || 0) ? { end_offset: v1 + "s" } : {}), ...(fps >= 0.1 && fps <= 5 ? { fps } : {}) };
     const hatAusschnitt = Object.keys(ausschnitt).length > 0;
-    const kandidaten = [...I.MODELLE["gemini-flash"].kandidaten, ...I.MODELLE["gemini-lite"].kandidaten]; let letzterFehler = ""; // bei Überlastung (503) das nächste Modell versuchen
+    const F = I.MODELLE["gemini-flash"].kandidaten, L = I.MODELLE["gemini-lite"].kandidaten, kandidaten = [F[0], L[0], ...F.slice(1, 3), ...L.slice(1), ...F.slice(3)]; // erst das stärkste, bei Überlastung rasch Flash-Lite let letzterFehler = ""; // bei Überlastung (503) das nächste Modell versuchen
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
       let r, ohneDenken = false; // ohne Nachdenken ist Gemini bei Videos deutlich schneller; lehnt ein Modell das ab (400), noch einmal ohne
       for (let v = 0; v < 2; v++) {
         r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
-        signal: AbortSignal.timeout(Math.min(Math.max(ende - jetzt(), 1000), modell.includes("lite") ? 12000 : 11000)),
+        signal: AbortSignal.timeout(Math.min(Math.max(ende - jetzt(), 1000), modell.includes("lite") ? 12000 : 8000)),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2, ...(ohneDenken ? {} : { thinkingConfig: { thinkingBudget: 0 } }) } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
         if (r.status === 400 && !ohneDenken) { ohneDenken = true; continue; } break;
       }
