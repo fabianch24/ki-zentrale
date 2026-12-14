@@ -130,10 +130,15 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 34 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 34 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 38 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
+// Übungsvideo (ab 14.12.2026): ohne ausdrückliche Bestätigung kein Veo-Aufruf (kostet Geld), ungültige Kennung abgelehnt
+const uv = await ruf("uebungsvideo", { id: "pec-deck" });
+ok(!uv.isError && /kostet Geld/.test(uv.content[0].text) && /bestaetigt: true/.test(uv.content[0].text), "uebungsvideo: ohne bestaetigt wird nichts gestartet");
+const uv2 = await ruf("uebungsvideo", { id: "../x", bestaetigt: true });
+ok(uv2.isError, "uebungsvideo: ungültige Kennung abgelehnt");
 const fp = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem.", pruefen: true });
 ok(!fp.isError && /Gegenprobe \(/.test(fp.content[0].text), "ki_frage mit pruefen: Gegenprobe eines zweiten Modells");
 const rlf = await ruf("repo_lesen", { pfad: "src/app/10-kern.js", frage: "Was steht hier?" });
@@ -159,6 +164,10 @@ ok(!wl.isError && /Ausgelagert/.test(wl.content[0].text) && /Antwort von Gemini/
 const wo = await ruf("web_lesen", { url: "https://beispiel.test/seite" });
 ok(/Titel/.test(wo.content[0].text) && !/Menü|style/.test(wo.content[0].text), "web_lesen ohne frage: bereinigter Text, ohne Menü und Stil");
 ok(/Nur öffentliche/.test((await ruf("web_lesen", { url: "https://localhost/x" })).content[0].text), "web_lesen: lokale Adresse abgelehnt");
+const dl = await ruf("datei_lesen", { url: "https://beispiel.test/blatt.html" });
+ok(!dl.isError && /HTML/.test(dl.content[0].text) && /Titel/.test(dl.content[0].text) && !/Menü/.test(dl.content[0].text), "datei_lesen: Datei wird in Text umgewandelt");
+ok(/Nur öffentliche/.test((await ruf("datei_lesen", { url: "https://localhost/x.docx" })).content[0].text), "datei_lesen: lokale Adresse abgelehnt");
+ok(/Freigegebene Quellen/.test((await ruf("skill_holen", {})).content[0].text) && /nicht eingerichtet/.test((await ruf("doku_suchen", { bibliothek: "react", frage: "x" })).content[0].text), "skill_holen und doku_suchen sind im Anschluss verdrahtet");
 const bi = await ruf("bild_ansehen", { url: "https://beispiel.test/bild.png", frage: "Was ist zu sehen?" });
 ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: Bild an Gemini");
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
