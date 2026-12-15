@@ -61,12 +61,13 @@ def doku(kt):
 
 
 STUDIUM_SEITE = """<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Studium · KI-Zentrale</title>
-<style>:root{--bg:#f3f4f1;--card:#fff;--ink:#1a2330;--mute:#5b6675;--line:#d9dcd5;--acc:#0b6e6e}@media(prefers-color-scheme:dark){:root{--bg:#12171e;--card:#1a212b;--ink:#e6e9ee;--mute:#9aa5b4;--line:#2b3441;--acc:#4fb9b4}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
-header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card)}header b{margin-right:8px}
-button,a.b{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}button.an{background:var(--acc);color:#fff;border-color:var(--acc)}
-main{flex:1;min-height:0;display:flex;flex-direction:column}.hinweis{padding:8px 12px;font-size:.88rem;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}iframe{flex:1;border:0;width:100%;background:#fff}
-.karten{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:12px}.karten a{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;color:inherit;text-decoration:none}.karten small{color:var(--mute)}</style>
+<style>:root{--bg:#04060c;--card:rgba(9,18,32,.78);--ink:#dff6ff;--mute:#7f98b0;--line:rgba(70,200,255,.22);--acc:#27e0ff;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;background:radial-gradient(1200px 600px at 80% -10%,rgba(39,224,255,.10),transparent 60%),radial-gradient(900px 500px at 0% 100%,rgba(140,90,255,.12),transparent 60%),#04060c}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,rgba(39,224,255,.22),rgba(140,90,255,.10) 60%,transparent);letter-spacing:.06em;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}header b{margin-right:8px;color:var(--acc);text-shadow:0 0 10px var(--acc)}
+button,a.b{font:inherit;font-weight:600;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}button.an{color:#02131a;background:var(--acc);border-color:var(--acc);box-shadow:0 0 14px rgba(39,224,255,.5)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}.hinweis{padding:8px 14px;font-size:.88rem;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}iframe{flex:1;border:0;width:100%;background:#fff}
+.karten{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:12px}.karten a{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;color:inherit;text-decoration:none;box-shadow:inset 0 0 22px rgba(39,224,255,.05),0 0 12px rgba(39,224,255,.04)}.karten b{color:var(--acc)}.karten small{color:var(--mute)}</style>
+
 <header><b>Studium</b><span id="t"></span><a class="b" href="/konsole" style="margin-left:auto">Konsole</a></header>
 <main><div class="hinweis" id="h"></div><div id="k" class="karten"></div><iframe id="f" hidden referrerpolicy="no-referrer" title="Uni-Seite"></iframe></main>
 <script>
