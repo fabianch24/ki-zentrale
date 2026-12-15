@@ -78,7 +78,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const g of FA.gruppen) {
       const k = el("details", "", "fa-gr"); k.open = g.werkzeuge.length <= 6 || g.name === "Videos & Web";
       const nb = g.werkzeuge.filter((w) => w.bereit).length, sm = el("summary"); sm.append(el("span", g.name), el("span", nb + "/" + g.werkzeuge.length, "fa-z" + (nb < g.werkzeuge.length ? " warn" : ""))); k.append(sm);
-      for (const w of g.werkzeuge) { const z = el("div", "", "fa-w"), kopfz = el("div", "", "fa-k"); kopfz.append(el("span", w.name, "fa-n"), ...(w.aendert ? [el("span", w.hart ? "ändert" : "schreibt", "fa-s " + (w.hart ? "hart" : "schreib"))] : []), el("span", w.bereit ? "bereit" : "braucht Schlüssel", "fa-s " + (w.bereit ? "ok" : "warn"))); z.append(kopfz, el("p", w.satz)); if (!w.bereit) z.append(el("p", "Fehlt in Netlify: " + w.schluessel, "leise")); k.append(z); }
+      for (const w of g.werkzeuge) { const z = el("div", "", "fa-w"), kopfz = el("div", "", "fa-k"); kopfz.append(el("span", w.name, "fa-n"), ...(w.aendert ? [el("span", w.hart ? "ändert" : "schreibt", "fa-s " + (w.hart ? "hart" : "schreib"))] : []), el("span", w.bereit ? "bereit" : "braucht Schlüssel", "fa-s " + (w.bereit ? "ok" : "warn"))); z.append(kopfz, el("p", w.satz)); if (w.info) z.append(el("p", w.info, "leise")); if (!w.bereit) z.append(el("p", "Fehlt in Netlify: " + w.schluessel, "leise")); const lz = (D.log || []).find((x) => x.w === w.name); if (lz) z.append(el("p", "Zuletzt: " + (lz.ok ? "geklappt" : "FEHLGESCHLAGEN") + ", " + new Date(lz.t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), "leise" + (lz.ok ? "" : " warn"))); k.append(z); }
       p.append(k);
     }
     inhalt.append(p);

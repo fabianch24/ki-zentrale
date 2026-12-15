@@ -65,6 +65,10 @@ const holen = async (url, opt = {}) => {
     const inhalt = p.match(/^\/contents\/(.+)\?ref=(.+)$/);
     if (inhalt) { const datei = decodeURIComponent(inhalt[1]); return REPO[datei] != null && /raw/.test((opt.headers || {}).accept || "") ? new Response(REPO[datei]) : antwortJson({ message: "Not Found" }, 404); }
     if (p === "/git/ref/heads/main") return antwortJson({ object: { sha: GIT.kopf } });
+    if (p === "/git/ref/heads/claude/test-zweig") return GIT.zweigDa ? antwortJson({ object: { sha: "zw1" } }) : antwortJson({ message: "Not Found" }, 404);
+    if (p === "/git/refs" && opt.method === "POST") { GIT.neuerZweig = JSON.parse(opt.body); GIT.zweigDa = true; return antwortJson({ object: { sha: GIT.neuerZweig.sha } }, 201); }
+    if (p === "/git/refs/heads/claude/test-zweig" && opt.method === "PATCH") { GIT.zweigRef = JSON.parse(opt.body); return antwortJson({ object: { sha: "neu1234567" } }); }
+    if (p === "/git/trees/claude%2Ftest-zweig?recursive=1") return antwortJson({ tree: [{ path: "nur-im-zweig.txt", type: "blob", size: 5 }] });
     if (p.startsWith("/git/commits/")) return antwortJson({ tree: { sha: "baum-" + p.slice(13) } });
     if (p === "/git/blobs" && opt.method === "POST") { const b = JSON.parse(opt.body); GIT.blobs.push(b); return antwortJson({ sha: "blob" + GIT.blobs.length }, 201); }
     if (p === "/git/trees" && opt.method === "POST") { GIT.baum = JSON.parse(opt.body); return antwortJson({ sha: "baum-neu" }, 201); }
@@ -130,7 +134,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 37 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 38 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 37 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -278,6 +282,12 @@ ok(rf.isError && /kommt nicht vor/.test(rf.content[0].text) && GIT.blobs.length 
 const rg = await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: "src/x.js", inhalt: "const k = 'AIza" + "x".repeat(35) + "';" }] });
 ok(rg.isError && /geheimen Schlüssel/.test(rg.content[0].text), "repo_aendern: Schlüssel werden abgewiesen");
 ok((await ruf("repo_aendern", { nachricht: "x", dateien: [{ pfad: ".git/config", inhalt: "x" }] })).isError, "repo_aendern: nichts unter .git");
+const rz = await ruf("repo_aendern", { nachricht: "Zweig", zweig: "claude/test-zweig", dateien: [{ pfad: "neu/z.txt", inhalt: "z" }] });
+ok(!rz.isError && /auf klausurtrainer\/claude\/test-zweig: 1 Datei/.test(rz.content[0].text) && /main ist unberührt/.test(rz.content[0].text) && GIT.neuerZweig && GIT.neuerZweig.ref === "refs/heads/claude/test-zweig" && GIT.neuerZweig.sha === GIT.kopf && GIT.zweigRef && GIT.zweigRef.sha === "neu1234567", "repo_aendern: mit zweig wird der Zweig aus main angelegt, main bleibt unberührt");
+ok(/Direkt auf main/.test(ra.content[0].text) && /nichts geprüft/.test(ra.content[0].text), "repo_aendern: Rückmeldung auf main warnt, dass ohne GitHub-Minuten nichts geprüft wird");
+ok((await ruf("repo_aendern", { nachricht: "x", zweig: "../main", dateien: [{ pfad: "a.txt", inhalt: "x" }] })).isError, "repo_aendern: ungültiger Zweigname abgelehnt");
+const rzl = await ruf("repo_suchen", { suche: "nur-im", zweig: "claude/test-zweig", unter: "nur-im-zweig.txt" });
+ok(!rzl.isError && !/Keine Textdateien/.test(rzl.content[0].text), "repo_suchen: zweig wird gelesen (Dateiliste des Zweigs)");
 // Ab der Trennung (11.12.2026): Werkzeuge mit repo arbeiten auch im Kraftbuch und in der KI-Zentrale
 const kb = await ruf("repo_stand", { repo: "kraftbuch", anzahl: 1 });
 ok(!kb.isError && /beef001 · .* · 3\.110: Kraftbuch-Test/.test(kb.content[0].text) && /src\/30-ansichten\.js/.test(kb.content[0].text), "repo_stand mit repo kraftbuch liest das Kraftbuch-Repo");
