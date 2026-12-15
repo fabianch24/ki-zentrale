@@ -33,7 +33,7 @@ export const VERSION = 5.34;
    kandidaten: Modellnamen in Reihenfolge. Gibt es einen nicht mehr, kommt der nächste; sind alle weg, sucht „finde“ in der Modellliste
    des Anbieters. So übersteht die Zentrale Umbenennungen ohne neuen Code. Überschreiben per Umgebungsvariable KI_MODELLE (JSON),
    Beispiel: {"gemini-flash": ["gemini-4.0-flash"]}.
-   bezahlt: kostet Geld. Wird nur benutzt, wenn der Schlüssel gesetzt UND KI_BEZAHLT=ja ist, und nur für den Besitzer. */
+   bezahlt: kostet Geld. Seit 15.12.2026 NIE benutzt (Fabian: nichts, was Geld kostet), auch nicht mit Schlüssel. */
 const ANBIETER = {
   gemini: { name: "Google", schluessel: "GEMINI_API_KEY", art: "gemini", basis: "https://generativelanguage.googleapis.com/v1beta" },
   groq: { name: "Groq", schluessel: "GROQ_API_KEY", art: "openai", basis: "https://api.groq.com/openai/v1", maxFeld: "max_completion_tokens" },
@@ -428,7 +428,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     const b = a.basisVorlage.replace(/\{(\w+)\}/g, (_, n) => { const w = String(env(n) || "").trim(); if (!/^[A-Za-z0-9_-]{6,64}$/.test(w)) fehlt = true; return w; });
     return fehlt ? "" : b;
   };
-  const bereit = (id) => { const m = MODELLE[id], a = m && ANBIETER[m.anbieter]; return !!(a && env(a.schluessel) && basis(a) && (!a.bezahlt || env("KI_BEZAHLT") === "ja")); };
+  const bereit = (id) => { const m = MODELLE[id], a = m && ANBIETER[m.anbieter]; return !!(a && env(a.schluessel) && basis(a) && !a.bezahlt); };
   // Welche Modelle diese Person benutzen darf: der Besitzer alle eingerichteten, alle anderen keine bezahlten und kein kostenloses Gemini.
   const darf = (id, wer) => bereit(id) && (wer === "besitzer" || (!anbieterVon(id).bezahlt && (MODELLE[id].anbieter !== "gemini" || env("KI_GEMINI_FUER_ALLE") === "ja")));
   const kandidaten = (id) => { const m = MODELLE[id]; return [...(Array.isArray(eigene[id]) ? eigene[id] : []), ...(m.kandidatenAus && env(m.kandidatenAus) ? [env(m.kandidatenAus)] : []), ...m.kandidaten]; };
@@ -1073,7 +1073,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
     for (const id of ROLLEN.stimmen) if (darf(id, wer) && !familien.has(MODELLE[id].familie) && stimmen.length < 3) { familien.add(MODELLE[id].familie); stimmen.push(zeige(id)); }
     return { erlaubt: true, stufe: "voll", version: VERSION, stand: material.stand, stellen: material.stuecke.length, modi: ["schnell", "gruendlich", ...(stimmen.length > 1 ? ["rat"] : [])],
       offen: env("KI_OFFEN") !== "nein" && env("KI_NUR_BESITZER") !== "ja", werkstatt: !!projektIndex, allgemein: true, github: !!env("GITHUB_TOKEN"), hoeren: !!env(ANBIETER.groq.schluessel), erweiterungen: erweiterungen({ wer }).map((p) => ({ id: p.id, name: p.name })), modelle, stimmen,
-      anbieter: Object.entries(ANBIETER).filter(([, a]) => !a.basisAus || basis(a)).map(([id, a]) => ({ id, name: a.name, bereit: !!env(a.schluessel) && !!basis(a) && (!a.bezahlt || env("KI_BEZAHLT") === "ja"), ...(a.bezahlt ? { bezahlt: true } : {}) })) };
+      anbieter: Object.entries(ANBIETER).filter(([, a]) => !a.basisAus || basis(a)).map(([id, a]) => ({ id, name: a.name, bereit: !!env(a.schluessel) && !!basis(a) && !a.bezahlt, ...(a.bezahlt ? { bezahlt: true } : {}) })) };
   }
 
   // Ein Aufruf: { token, daten } -> { status, body }. Wirft nie; Fehler kommen als { ok: false, fehler, meldung }.
