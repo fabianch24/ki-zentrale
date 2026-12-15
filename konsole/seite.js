@@ -38,8 +38,34 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     kopf.append(el("b", name), el("a", "In neuem Tab öffnen", "", { href: url, target: "_blank", rel: "noopener" }), ...(/uni-frankfurt/.test(url) ? [el("span", "Bleibt es leer, blockiert die Uni das Einbetten: dann „In neuem Tab öffnen“.", "leise")] : []), x);
     fenster = el("div", "", "einbett"); fenster.append(kopf, fr); wf.append(fenster); kopfZeile();
   };
+  // Studium (15.12.2026): Fenster wie die eingebetteten Seiten, Inhalt aus /api/studium (Google-Kalender: Moodle-Abgaben, Termine, Klausuren)
+  const oeffneStudium = async () => {
+    if (offen === "Studium") { schliesse(); return; }
+    if (fenster) fenster.remove(); offen = "Studium";
+    const kopf = el("div", "", "einbett-kopf"), x = el("button", "Schließen", "ghost"); x.type = "button"; x.onclick = schliesse;
+    kopf.append(el("b", "Studium"), el("span", "Kalender: Abgaben, Termine, Klausuren (60 Tage)", "leise"), x);
+    const kor = el("div", "", "wf-main"); kor.style.overflow = "auto"; kor.append(el("p", "Lädt …", "leise"));
+    fenster = el("div", "", "einbett"); fenster.append(kopf, kor); wf.append(fenster); kopfZeile();
+    const meine = fenster;
+    try {
+      const r = await fetch("/api/studium", { headers: { authorization: "Bearer " + await idToken() } }), j = await r.json();
+      if (fenster !== meine) return;
+      kor.replaceChildren();
+      if (!r.ok || j.fehler) { kor.append(el("p", "Nicht ladbar: " + (j.fehler || j.meldung || r.status), "leise")); return; }
+      const heute = new Date().toISOString().slice(0, 10), tage = {};
+      for (const e of j.ereignisse) (tage[e.start.slice(0, 10)] = tage[e.start.slice(0, 10)] || []).push(e);
+      const ab = j.ereignisse.filter((e) => e.abgabe), pa = el("div", "", "panel"); pa.append(el("h4", "Abgaben und Fristen"));
+      if (!ab.length) pa.append(el("p", "Keine offenen Abgaben im Kalender.", "leise"));
+      for (const e of ab) { const d = Math.round((new Date(e.start.slice(0, 10)) - new Date(heute)) / 864e5), z = el("p", "", "frist" + (d <= 3 ? " bald" : "")); z.append(el("span", e.start.slice(8, 10) + "." + e.start.slice(5, 7) + ".  ", "mono"), document.createTextNode(e.titel.replace(/^abgabe:?\s*/i, "") + " · " + (d <= 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen"))); pa.append(z); }
+      kor.append(pa);
+      const pt = el("div", "", "panel"); pt.append(el("h4", "Termine"));
+      if (!Object.keys(tage).length) pt.append(el("p", "Keine Termine.", "leise"));
+      for (const [tag, l] of Object.entries(tage)) { pt.append(el("h5", new Date(tag + "T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) + (tag === heute ? " · heute" : ""))); for (const e of l) pt.append(el("p", (e.ganztag ? "ganztägig" : e.start.slice(11) + (e.ende.slice(11) !== e.start.slice(11) ? "–" + e.ende.slice(11) : "")) + "  " + e.titel + (e.ort ? " · " + e.ort : ""), "mono")); }
+      kor.append(pt);
+    } catch (e) { if (fenster === meine) { kor.replaceChildren(el("p", "Nicht ladbar: " + (e.message || e), "leise")); } }
+  };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), kn("Studium", oeffneStudium, offen === "Studium"), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen

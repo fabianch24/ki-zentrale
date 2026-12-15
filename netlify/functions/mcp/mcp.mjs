@@ -3,5 +3,5 @@ import { anschluss } from "./instanz.mjs";
 export { FIREBASE } from "./instanz.mjs";
 
 export default (req) => anschluss.bearbeite(req);
-export const config = { path: ["/mcp", "/konsole", "/api/faehigkeiten", "/api/video/start", "/api/video/chunk", "/oauth/register", "/oauth/authorize", "/oauth/token", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+export const config = { path: ["/mcp", "/konsole", "/api/faehigkeiten", "/api/studium", "/api/video/start", "/api/video/chunk", "/oauth/register", "/oauth/authorize", "/oauth/token", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
   "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp", "/.well-known/openid-configuration"] };
