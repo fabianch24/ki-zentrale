@@ -60,6 +60,30 @@ def doku(kt):
     print(f"Doku aus allen Repos: {neu} Stücke ergänzt")
 
 
+STUDIUM_SEITE = """<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Studium · KI-Zentrale</title>
+<style>:root{--bg:#f3f4f1;--card:#fff;--ink:#1a2330;--mute:#5b6675;--line:#d9dcd5;--acc:#0b6e6e}@media(prefers-color-scheme:dark){:root{--bg:#12171e;--card:#1a212b;--ink:#e6e9ee;--mute:#9aa5b4;--line:#2b3441;--acc:#4fb9b4}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card)}header b{margin-right:8px}
+button,a.b{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}button.an{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}.hinweis{padding:8px 12px;font-size:.88rem;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}iframe{flex:1;border:0;width:100%;background:#fff}
+.karten{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:12px}.karten a{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;color:inherit;text-decoration:none}.karten small{color:var(--mute)}</style>
+<header><b>Studium</b><span id="t"></span><a class="b" href="/konsole" style="margin-left:auto">Konsole</a></header>
+<main><div class="hinweis" id="h"></div><div id="k" class="karten"></div><iframe id="f" hidden referrerpolicy="no-referrer" title="Uni-Seite"></iframe></main>
+<script>
+const SEITEN=[
+ ["Moodle","https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/","Kurse BW-A, Literaturdidaktik"],
+ ["OLAT","https://olat-ce.server.uni-frankfurt.de/olat/auth/","Kurse Sprachwissenschaft, Arithmetik"],
+ ["Uni-Mail","https://mail.uni-frankfurt.de/","Webmail (HRZ-Kennung)"],
+ ["Drive Studium","https://drive.google.com/drive/search?q=Studium","Unterlagen, Abgaben"]];
+const t=document.getElementById("t"),h=document.getElementById("h"),f=document.getElementById("f"),k=document.getElementById("k");
+const zeige=(i)=>{[...t.children].forEach((b,j)=>b.classList.toggle("an",j===i));const [n,u]=SEITEN[i];k.hidden=true;f.hidden=false;f.src=u;
+ h.replaceChildren(document.createTextNode("Bleibt das Fenster leer, verbietet "+n+" das Einbetten (Schutz der Uni). Dann hilft nur der neue Tab: "));const a=document.createElement("a");a.className="b";a.href=u;a.target="_blank";a.rel="noopener";a.textContent=n+" in neuem Tab";h.append(a)};
+SEITEN.forEach(([n],i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>zeige(i);t.append(b)});
+h.textContent="Schnellzugriff:";SEITEN.forEach(([n,u,x])=>{const a=document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";a.append(Object.assign(document.createElement("b"),{textContent:n}),document.createElement("br"),Object.assign(document.createElement("small"),{textContent:x}));k.append(a)});
+</script>
+"""
+
+
 def website():
     shutil.rmtree(ZIEL, ignore_errors=True)
     os.makedirs(os.path.join(ZIEL, "firebase", FIREBASE_VERSION))
@@ -75,6 +99,7 @@ def website():
         "<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem\">"
         "<h1>KI-Zentrale</h1><p><a href=\"/konsole\" style=\"display:inline-block;padding:12px 20px;border-radius:10px;background:#0b6e6e;color:#fff;font-weight:600;text-decoration:none\">Zur Konsole</a></p><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
+    open(os.path.join(ZIEL, "studium.html"), "w", encoding="utf-8").write(STUDIUM_SEITE)
     for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
     open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
