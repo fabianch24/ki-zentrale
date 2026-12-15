@@ -72,8 +72,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}.hinweis{padding:8px
 <main><div class="hinweis" id="h"></div><div id="k" class="karten"></div><iframe id="f" hidden referrerpolicy="no-referrer" title="Uni-Seite"></iframe></main>
 <script>
 const SEITEN=[
- ["Moodle","https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/","Kurse BW-A, Literaturdidaktik"],
- ["OLAT","https://olat-ce.server.uni-frankfurt.de/olat/auth/","Kurse Sprachwissenschaft, Arithmetik"],
+ ["Moodle","https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php","Kurse BW-A, Literaturdidaktik"],
+ ["OLAT","https://olat-ce.server.uni-frankfurt.de/olat/","Kurse Sprachwissenschaft, Arithmetik"],
  ["Uni-Mail","https://mail.uni-frankfurt.de/","Webmail (HRZ-Kennung)"],
  ["Drive Studium","https://drive.google.com/drive/search?q=Studium","Unterlagen, Abgaben"]];
 const t=document.getElementById("t"),h=document.getElementById("h"),f=document.getElementById("f"),k=document.getElementById("k");
