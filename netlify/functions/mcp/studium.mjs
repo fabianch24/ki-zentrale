@@ -58,11 +58,15 @@ export async function studium(env, holen, jetzt = Date.now(), tage = 60) {
 // Passwort und Token werden nirgends gespeichert oder protokolliert; Fehler nennen nur den Moodle-Fehlercode.
 const MOODLE = "https://moodle.studiumdigitale.uni-frankfurt.de/moodle";
 export async function moodle(env, holen, jetzt = Date.now()) {
+  // Schutz des HRZ-Kontos: Moodle wird nur abgefragt, wenn Fabian es mit STUDIUM_MOODLE=an freigibt (Standard aus). Nach einer Ablehnung kein zweiter Versuch
+  // in den nächsten 6 Stunden (derselbe Server-Prozess), damit falsche Zugangsdaten das Konto nicht sperren.
+  if (env("STUDIUM_MOODLE") !== "an") return { aus: true, fehler: "Moodle-Anmeldung ist aus (Schutz des Uni-Kontos). Einschalten: Netlify-Variable STUDIUM_MOODLE=an." };
+  if (moodle.gesperrtBis > jetzt) return { fehler: "Letzte Moodle-Anmeldung wurde abgelehnt; neuer Versuch erst nach " + Math.ceil((moodle.gesperrtBis - jetzt) / 36e5) + " Std." };
   const benutzer = env("UNI_MAIL_BENUTZER"), passwort = env("UNI_MAIL_PASSWORT");
   if (!benutzer || !passwort) return { fehler: "Zugang fehlt (Netlify UNI_MAIL_BENUTZER und UNI_MAIL_PASSWORT)." };
   const post = async (url, daten) => { const r = await holen(url, { method: "POST", body: new URLSearchParams(daten).toString(), headers: { "content-type": "application/x-www-form-urlencoded" }, redirect: "error", signal: AbortSignal.timeout(20000) }); let j = null; try { j = await r.json(); } catch (e) { /* unten */ } return { r, j }; };
   let token;
-  try { const { r, j } = await post(MOODLE + "/login/token.php", { username: benutzer, password: passwort, service: "moodle_mobile_app" }); token = j && j.token; if (!/^[0-9a-f]{32}$/i.test(token || "")) return { fehler: "Moodle-Anmeldung abgelehnt (" + ((j && j.errorcode) || "HTTP " + r.status) + ")." }; }
+  try { const { r, j } = await post(MOODLE + "/login/token.php", { username: benutzer, password: passwort, service: "moodle_mobile_app" }); token = j && j.token; if (!/^[0-9a-f]{32}$/i.test(token || "")) { if (j && j.errorcode === "invalidlogin") moodle.gesperrtBis = jetzt + 6 * 36e5; } if (!/^[0-9a-f]{32}$/i.test(token || "")) return { fehler: "Moodle-Anmeldung abgelehnt (" + ((j && j.errorcode) || "HTTP " + r.status) + ")." }; }
   catch (e) { return { fehler: "Moodle nicht erreichbar." }; }
   const ws = async (fn, args = {}) => { const d = { wstoken: token, wsfunction: fn, moodlewsrestformat: "json" }; const flach = (o, v) => { for (const k in o) { const n = v ? v + "[" + k + "]" : k; if (o[k] !== null && typeof o[k] === "object") flach(o[k], n); else d[n] = String(o[k]); } }; flach(args, ""); const { j } = await post(MOODLE + "/webservice/rest/server.php", d); if (j && j.exception) throw new Error(fn + ": " + (j.errorcode || "Fehler")); return j; };
   try {

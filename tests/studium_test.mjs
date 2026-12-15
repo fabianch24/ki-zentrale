@@ -24,7 +24,7 @@ const a = await studium((k) => (k === "STUDIUM_KALENDER" ? "https://x/k.ics" : "
 assert.equal(a.ereignisse.length, 4); assert.equal(a.ereignisse.find((x) => x.abgabe).start, "2026-12-20");
 assert.equal((await studium(() => "", null)).fehler, "Netlify-Variable STUDIUM_KALENDER fehlt.");
 import { moodle } from "../netlify/functions/mcp/studium.mjs";
-const T = "a".repeat(32), E = (k) => ({ UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "geheim" })[k] || "", gesehen = [];
+const T = "a".repeat(32), E = (k) => ({ UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "geheim", STUDIUM_MOODLE: "an" })[k] || "", gesehen = [];
 const mh = async (url, o) => { gesehen.push(url + " " + o.body); const b = new URLSearchParams(o.body), f = b.get("wsfunction"); const antwort = (x) => ({ ok: true, status: 200, json: async () => x });
   if (url.endsWith("login/token.php")) return antwort(b.get("password") === "geheim" ? { token: T } : { error: "x", errorcode: "invalidlogin" });
   assert.equal(b.get("wstoken"), T);
@@ -35,7 +35,11 @@ const mh = async (url, o) => { gesehen.push(url + " " + o.body); const b = new U
   throw new Error("unerwartet " + f); };
 const mo = await moodle(E, mh, Date.UTC(2026, 11, 15));
 assert.deepEqual(mo.kurse.map((k) => k.kurz), ["Sb1"]); assert.equal(mo.fristen[0].faellig, "2026-01-20T11:00"); assert.deepEqual(mo.noten, [{ kurs: "Sb1", note: "1,3" }]);
-assert.match((await moodle((k) => (k === "UNI_MAIL_BENUTZER" ? "s1" : "falsch"), mh)).fehler, /abgelehnt \(invalidlogin\)/);
-assert.ok(!JSON.stringify(await moodle((k) => (k === "UNI_MAIL_BENUTZER" ? "s1" : "falsch"), mh)).includes("falsch"));
-assert.match((await moodle(() => "", mh)).fehler, /Zugang fehlt/);
+const F = (k) => (k === "UNI_MAIL_BENUTZER" ? "s1" : k === "STUDIUM_MOODLE" ? "an" : "falsch"), n0 = gesehen.length;
+assert.match((await moodle(F, mh)).fehler, /abgelehnt \(invalidlogin\)/);
+const zweiter = await moodle(F, mh); assert.match(zweiter.fehler, /erst nach/); assert.equal(gesehen.length, n0 + 1); // nur EIN Anmeldeversuch (Konto schonen)
+assert.ok(!JSON.stringify(zweiter).includes("falsch"));
+assert.equal((await moodle((k) => (k === "STUDIUM_MOODLE" ? "" : "x"), mh)).aus, true);
+moodle.gesperrtBis = 0;
+assert.match((await moodle((k) => (k === "STUDIUM_MOODLE" ? "an" : ""), mh)).fehler, /Zugang fehlt/);
 console.log("studium_test ok");
