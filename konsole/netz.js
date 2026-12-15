@@ -27,7 +27,7 @@ function farben(N, ids, kanten) { // Farbe = Projekt (Feld p); Knoten ohne p erb
     for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [projektVon(N.knoten[f]), x]]); }
   for (const id of ids) { const own = projektVon(N.knoten[id]); if (own) { zu.set(id, own); continue; } const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1] || l[0][0] === l[1][0])) zu.set(id, l[0][0]); }
   const benutzt = [...new Set([...zu.values()])];
-  return { faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? getComputedStyle(document.body).color : "#8a93a6") };
+  return { projekt: zu, faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#dff6ff" : "#8a93a6") };
 }
 function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
   const n = ids.length, pos = new Map(), k = 2.4 / Math.cbrt(Math.max(1, n)), gold = Math.PI * (3 - Math.sqrt(5));
@@ -59,11 +59,11 @@ function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
 export function zeigeNetz(box, { fs, db, uid }) {
   const ref = fs.doc(db, "nutzer", uid, "daten", "ki-gedaechtnis");
   const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", blick: { yaw: 0.6, pitch: -0.3 }, lage: null, ruhe: 0 };
+  Z.ordner = true; // ab 14.12.2026 (Fabian): Ordner und Dateien immer sichtbar, kein Schalter
   const wurzel = el("section", "", "panel"); box.append(wurzel);
   const kopf = el("div"), rahmen = el("div"), info = el("div"), chips = el("div", "", "chips"), detail = el("div"), suchfeld = el("input", "", "", { type: "search", placeholder: "Im Gedächtnis suchen …" });
-  const treffer = el("div", "", "chips"), schalter = el("button", "", "ghost"), lose = el("div");
-  wurzel.append(kopf, rahmen, info, chips, detail, el("hr"), suchfeld, treffer, lose, schalter);
-  schalter.onclick = () => { Z.ordner = !Z.ordner; zeichneAlles(); };
+  const treffer = el("div", "", "chips"), lose = el("div");
+  wurzel.append(kopf, rahmen, info, chips, detail, el("hr"), suchfeld, treffer, lose);
   suchfeld.oninput = () => { Z.suche = suchfeld.value; liste(); };
   const waehle = (id, weiter) => { if (!id) { Z.sel = null; Z.pfad = []; } else { const i = Z.pfad.indexOf(id); Z.pfad = !weiter ? [id] : i >= 0 ? Z.pfad.slice(0, i + 1) : [...Z.pfad, id].slice(-8); Z.sel = id; } zeichneAlles(); };
   const knopfFuer = (id, cls) => { const b = el("button", Z.N.knoten[id].n, cls || "chip" + (id === Z.sel ? " an" : "")); b.type = "button"; b.onclick = () => waehle(id === Z.sel ? null : id, false); return b; };
@@ -77,19 +77,28 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const N = Z.N, alle = Object.keys(N.knoten), grad = {}; for (const e of N.kanten) { grad[e.von] = (grad[e.von] || 0) + 1; grad[e.zu] = (grad[e.zu] || 0) + 1; }
     kopf.replaceChildren(el("h4", "Gedächtnis · gemeinsam für alle Projekte und KIs"), el("span", alle.length + " Knoten · " + N.kanten.length + " Verbindungen", "leise"));
     rahmen.replaceChildren(); chips.replaceChildren(); detail.replaceChildren(); lose.replaceChildren(); info.replaceChildren();
-    if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); schalter.hidden = true; return; }
+    if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); return; }
     const haupt = teile(N), arbeit = alle.filter((id) => ARBEIT.has(N.knoten[id].typ)).length;
     const bild = teile(N, new Set(alle.filter((id) => haupt.has(id) && (Z.ordner || !ARBEIT.has(N.knoten[id].typ)))));
-    const ids = [...bild].sort((a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0)).slice(0, 120), drin = new Set(ids);
+    const rangFn = (a, b) => (grad[b] || 0) - (grad[a] || 0) || (N.knoten[b].t || 0) - (N.knoten[a].t || 0), sort = [...bild].sort(rangFn);
+    // Ab 14.12.2026 (Fabian: alle vier Projekte sichtbar): Hubs und Fabian immer, dann je Projekt die wichtigsten Knoten (Studium hat sonst fast alle Knoten)
+    const F0 = farben(N, sort, N.kanten.filter((e) => bild.has(e.von) && bild.has(e.zu)));
+    const gewaehlt = new Set(["fabian", ...Object.keys(PROJ)].filter((id) => bild.has(id) && N.knoten[id]));
+    for (const q of Object.keys(PROJ)) { let c = 0; for (const id of sort) { if (c >= 24) break; if (!gewaehlt.has(id) && projektVon(N.knoten[id]) === q) { gewaehlt.add(id); c++; } } }
+    { let c = 0; for (const id of sort) { if (c >= 20) break; if (!gewaehlt.has(id) && !F0.projekt.get(id) && !projektVon(N.knoten[id])) { gewaehlt.add(id); c++; } } } // ohne Projekt: wenige dazu
+    // Keine frei schwebenden Punkte (Fabian 14.12.): Knoten ohne Nachbarn in der Auswahl bekommen ihren stärksten Nachbarn dazu, sonst fallen sie weg
+    for (let runde = 0; runde < 2; runde++) { const hat = new Set(); for (const e of N.kanten) if (gewaehlt.has(e.von) && gewaehlt.has(e.zu) && e.von !== e.zu) { hat.add(e.von); hat.add(e.zu); }
+      for (const id of [...gewaehlt]) { if (hat.has(id)) continue; const nb = N.kanten.filter((e) => (e.von === id || e.zu === id) && bild.has(e.von) && bild.has(e.zu)).map((e) => (e.von === id ? e.zu : e.von)).sort((a, b) => (grad[b] || 0) - (grad[a] || 0))[0]; if (nb && runde === 0) gewaehlt.add(nb); else if (runde === 1) gewaehlt.delete(id); } }
+    const ids = sort.filter((id) => gewaehlt.has(id)), drin = new Set(ids);
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
-    const B = Math.max(280, Math.min(640, (wurzel.clientWidth || 640) - 28)), H = B < 500 ? 440 : 400, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
-    rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...ids.slice(0, B < 500 ? 8 : 20), ...(sel ? [sel] : [])]), B, H));
-    info.append(el("p", "Ziehen dreht · Antippen wählt einen Knoten · über die Beziehungen gehst du einen Pfad entlang", "leise"));
+    const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
+    const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
+    rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
+    info.append(el("p", "Mausrad zoomt zum Zeiger · Ziehen dreht · Umschalt+Ziehen verschiebt · Doppelklick setzt zurück · Antippen wählt einen Knoten", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
-    for (const id of ids.slice(0, 8)) chips.append(knopfFuer(id));
     if (sel) {
-      const k = N.knoten[sel], bez = N.kanten.filter((e) => e.von === sel || e.zu === sel);
+      const k = N.knoten[sel], bez = N.kanten.filter((e) => (e.von === sel || e.zu === sel) && e.k !== "INFERRED"); // geschlossene (abgeleitete) Verbindungen in der Detailansicht ausgeblendet
       detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? " · " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
       if ((k.a || []).length) detail.append(el("p", "Auch: " + k.a.join(", "), "leise"));
       if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); detail.append(u); }
@@ -101,53 +110,82 @@ export function zeigeNetz(box, { fs, db, uid }) {
     }
     const lo = alle.filter((id) => !haupt.has(id)).sort((a, b) => (N.knoten[b].t || 0) - (N.knoten[a].t || 0));
     if (lo.length) { lose.append(el("p", lo.length + " Knoten ohne Verbindung zum Netz (Claude kann sie mit gedaechtnis_pflegen einordnen):", "leise")); const c = el("div", "", "chips"); for (const id of lo.slice(0, 24)) c.append(knopfFuer(id)); lose.append(c); }
-    schalter.hidden = !arbeit; schalter.textContent = (Z.ordner ? "✓ " : "") + "Ordner und Dateien zeigen (" + arbeit + ")"; schalter.type = "button";
-    liste();
+        liste();
   }
-  function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H) {
-    const N = Z.N, sig = ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, kanten) };
+  function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H, virt) {
+    const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, [...kanten, ...(virt || [])]) };
     const pos = Z.lage.pos, c = el("canvas", "", "", { role: "img", "aria-label": "Netz mit " + ids.length + " Knoten, drehbar" });
-    c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:12px";
+    c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:" + B + "px;height:" + H + "px;max-width:100%;touch-action:pan-y;border-radius:14px";
     const pfad = Z.pfad.filter((id) => N.knoten[id]), pk = new Set(); for (let i = 1; i < pfad.length; i++) { pk.add(pfad[i - 1] + ">" + pfad[i]); pk.add(pfad[i] + ">" + pfad[i - 1]); }
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
-    const css = getComputedStyle(document.body), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: v("--line", "#b9b2a3"), blau: v("--acc", "#0b6e6e"), tinte: v("--ink", "#1a2330"), papier: v("--card", "#fff") };
-    c.style.background = v("--bg", "#f3f4f1"); let proj = new Map();
+    const css = getComputedStyle(wurzel), v = (n, d) => css.getPropertyValue(n).trim() || d, T = { linie: "rgba(80,200,255,.55)", blau: v("--acc", "#27e0ff"), tinte: v("--ink", "#dff6ff"), papier: "#04060c" };
+    c.style.background = "#04060c"; let proj = new Map();
+    blick.zoom = blick.zoom || 1; blick.px = blick.px || 0; blick.py = blick.py || 0;
+    const bgC = document.createElement("canvas"); bgC.width = Math.round(B * dpr); bgC.height = Math.round(H * dpr);
+    { const g2 = bgC.getContext("2d"); g2.scale(dpr, dpr); const g = g2.createRadialGradient(B / 2, H / 2, 10, B / 2, H / 2, Math.max(B, H) * 0.7); g.addColorStop(0, "#0a2038"); g.addColorStop(0.5, "#050c18"); g.addColorStop(1, "#010308"); g2.fillStyle = g; g2.fillRect(0, 0, B, H);
+      g2.strokeStyle = "rgba(80,200,255,.06)"; g2.lineWidth = 1; g2.beginPath(); for (let x = 0; x < B; x += 48) { g2.moveTo(x, 0); g2.lineTo(x, H); } for (let y = 0; y < H; y += 48) { g2.moveTo(0, y); g2.lineTo(B, y); } g2.stroke();
+      let z = 7; const zuf = () => { z = (z * 16807) % 2147483647; return z / 2147483647; }; for (let i = 0; i < 90; i++) { g2.fillStyle = "rgba(160,230,255," + (0.15 + zuf() * 0.45).toFixed(2) + ")"; g2.fillRect(zuf() * B, zuf() * H, 1.2, 1.2); }
+      g2.fillStyle = "rgba(0,0,0,.16)"; for (let y = 0; y < H; y += 3) g2.fillRect(0, y, B, 1);
+      g2.strokeStyle = "rgba(39,224,255,.7)"; g2.lineWidth = 1.5; const L = 16, m = 8; for (const [x, y, dx, dy] of [[m, m, 1, 1], [B - m, m, -1, 1], [m, H - m, 1, -1], [B - m, H - m, -1, -1]]) { g2.beginPath(); g2.moveTo(x, y + dy * L); g2.lineTo(x, y); g2.lineTo(x + dx * L, y); g2.stroke(); } }
+    const sprites = new Map(), glow = (farbe) => { let sp = sprites.get(farbe); if (!sp) { sp = document.createElement("canvas"); sp.width = sp.height = 64; const g = sp.getContext("2d"), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, farbe); r.addColorStop(0.35, farbe + "55"); r.addColorStop(1, farbe + "00"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); sprites.set(farbe, sp); } return sp; };
+    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const zeichne = () => {
-      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, B, H);
-      const cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.4, D = 3.4; proj = new Map();
-      for (const id of ids) { const p = pos.get(id), x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); proj.set(id, { x: B / 2 + x1 * R * f, y: H / 2 + y2 * R * f, f, z: z2, r: 0 }); }
+      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.clearRect(0, 0, B, H);
+      ctx.drawImage(bgC, 0, 0, B, H);
+      const zt = still ? 0 : Date.now() / 1000, cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B, H) * 0.46 * blick.zoom, D = 3.4, mx = B / 2 + blick.px, my = H / 2 + blick.py; proj = new Map();
+      const abb = (p) => { const x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); return { x: mx + x1 * R * f, y: my + y2 * R * f, f, z: z2, r: 0 }; };
+      for (const id of ids) proj.set(id, abb(pos.get(id)));
       const tiefe = (z) => Math.min(1, Math.max(0, (z + 1) / 2));
-      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel));
-        ctx.globalAlpha = an ? 1 : 0.25 + 0.45 * tiefe((a.z + b.z) / 2); ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 3.2 : an ? 2.2 : 1.2) + Math.min(2, Math.log2(e.z || 1) * 0.5);
-        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      // holografische Ringe (Tiefenwirkung)
+      ctx.lineWidth = 1; for (const [r0, ebene, al] of [[0.62, 0, 0.14], [1.0, 0, 0.1], [0.8, 1, 0.1]]) { ctx.strokeStyle = "rgba(39,224,255," + al + ")"; ctx.setLineDash(ebene ? [3, 6] : []); ctx.beginPath(); for (let k = 0; k <= 72; k++) { const w = (k / 72) * 2 * Math.PI, q = abb(ebene ? { x: 0, y: Math.cos(w) * r0, z: Math.sin(w) * r0 } : { x: Math.cos(w) * r0, y: 0, z: Math.sin(w) * r0 }); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); } ctx.stroke(); } ctx.setLineDash([]);
+      let ei = 0;
+      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel)), t = tiefe((a.z + b.z) / 2);
+        ctx.globalAlpha = an ? 1 : 0.22 + 0.4 * t; ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 2.6 : an ? 1.9 : 1) + Math.min(1.5, Math.log2(e.z || 1) * 0.4);
+        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 5] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+        // Datenstrom: Lichtpunkt wandert entlang der Verbindung
+        if (!still && (ei < 160 || an)) { const u = (zt * (an ? 0.5 : 0.22) + ((ei * 0.6180339) % 1)) % 1, gx = a.x + (b.x - a.x) * u, gy = a.y + (b.y - a.y) * u, gr = (an ? 11 : 7) * (0.6 + t * 0.6); ctx.globalAlpha = (an ? 1 : 0.35 + 0.5 * t); ctx.drawImage(glow("#27e0ff"), gx - gr, gy - gr, gr * 2, gr * 2); }
+        ei++; }
       ctx.setLineDash([]);
-      for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f;
-        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z); ctx.fillStyle = farbe(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
-        ctx.lineWidth = id === sel ? 3 : 1.5; ctx.strokeStyle = id === sel ? T.tinte : T.papier; ctx.stroke(); }
-      ctx.globalAlpha = 1; ctx.font = "600 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.lineJoin = "round";
-      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [];
-      for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
-        const q = proj.get(id), name = N.knoten[id].n, t = name.length > 20 ? name.slice(0, 19) + "…" : name, w = ctx.measureText(t).width;
-        const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 5), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
+      let ni = 0;
+      for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id), puls = still ? 1 : 1 + 0.06 * Math.sin(zt * 2.2 + ni++); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f * Math.sqrt(blick.zoom) * puls;
+        const fc = farbe(id), hex = /^#[0-9a-f]{6}$/i.test(fc); ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z);
+        if (hex) { const gr = q.r * (id === sel ? 5 : 3.4); ctx.drawImage(glow(fc), q.x - gr, q.y - gr, gr * 2, gr * 2); }
+        ctx.fillStyle = fc; ctx.globalAlpha *= 0.28; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
+        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.5 + 0.5 * tiefe(q.z); ctx.lineWidth = id === sel ? 2.6 : 1.6; ctx.strokeStyle = id === sel ? "#ffffff" : fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.stroke();
+        ctx.fillStyle = "#eafcff"; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.4, q.r * 0.34), 0, 2 * Math.PI); ctx.fill();
+        if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; } }
+      ctx.globalAlpha = 1; ctx.font = "600 11px 'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace"; ctx.textAlign = "center"; ctx.lineJoin = "round";
+      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [], ZOOMNAH = blick.zoom > 1.8;
+      for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i) || (ZOOMNAH && proj.get(i).z > -0.2)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
+        const q = proj.get(id), name = N.knoten[id].n, t = name.length > 22 ? name.slice(0, 21) + "…" : name, w = ctx.measureText(t).width;
+        const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 6), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
         if (id !== sel && belegt.some((b) => bx.l < b.r && bx.r > b.l && bx.o < b.u && bx.u > b.o)) continue; belegt.push(bx);
-        ctx.lineWidth = 3; ctx.strokeStyle = T.papier; ctx.strokeText(t, x, y); ctx.fillStyle = T.tinte; ctx.fillText(t, x, y); }
+        ctx.lineWidth = 3; ctx.strokeStyle = "#02060d"; ctx.strokeText(t, x, y); ctx.fillStyle = T.tinte; ctx.fillText(t, x, y); }
+      ctx.textAlign = "left"; ctx.fillStyle = "rgba(39,224,255,.75)"; ctx.fillText("ZOOM " + blick.zoom.toFixed(1) + "×", 18, H - 16);
     };
-    let zug = null; const ruhe = () => { Z.ruhe = Date.now() + 5000; };
-    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, yaw: blick.yaw, pitch: blick.pitch, weit: false }; ruhe(); });
+    const ruhe = () => { Z.ruhe = Date.now() + 5000; };
+    let zug = null;
+    const lokal = (ev) => { const r = c.getBoundingClientRect(); return { x: ((ev.clientX - r.left) * B) / r.width, y: ((ev.clientY - r.top) * H) / r.height }; };
+    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, yaw: blick.yaw, pitch: blick.pitch, px: blick.px, py: blick.py, weit: false, schieb: ev.shiftKey || ev.button === 1 || ev.button === 2 }; try { c.setPointerCapture(ev.pointerId); } catch (e) { /* egal */ } ruhe(); });
     c.addEventListener("pointermove", (ev) => { if (!zug) return; const dx = ev.clientX - zug.x, dy = ev.clientY - zug.y; if (Math.abs(dx) + Math.abs(dy) > 5) zug.weit = true;
-      blick.yaw = zug.yaw + dx * 0.01; if (ev.pointerType === "mouse") blick.pitch = Math.max(-1.3, Math.min(1.3, zug.pitch + dy * 0.01)); ruhe(); zeichne(); });
+      if (zug.schieb) { blick.px = zug.px + dx; blick.py = zug.py + dy; } else { blick.yaw = zug.yaw + dx * 0.01; if (ev.pointerType === "mouse") blick.pitch = Math.max(-1.3, Math.min(1.3, zug.pitch + dy * 0.01)); } ruhe(); zeichne(); });
     c.addEventListener("pointercancel", () => { zug = null; });
-    c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const r = c.getBoundingClientRect(), x = ((ev.clientX - r.left) * B) / r.width, y = ((ev.clientY - r.top) * H) / r.height;
+    c.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    c.addEventListener("wheel", (ev) => { ev.preventDefault(); const z0 = blick.zoom, z1 = Math.max(0.4, Math.min(8, z0 * Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0016)))), m = lokal(ev), k = z1 / z0;
+      blick.px = (m.x - B / 2) - (m.x - B / 2 - blick.px) * k; blick.py = (m.y - H / 2) - (m.y - H / 2 - blick.py) * k; blick.zoom = z1; ruhe(); zeichne(); }, { passive: false });
+    c.addEventListener("dblclick", () => { blick.zoom = 1; blick.px = 0; blick.py = 0; ruhe(); zeichne(); });
+    c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const m = lokal(ev), x = m.x, y = m.y;
       let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(16, q.r + 6) && d < bd) { bd = d; best = id; } } waehle(best === Z.sel ? null : best, false); });
     zeichne();
-    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const schritt = () => { if (!c.isConnected) return; if (!still && !zug && Date.now() > Z.ruhe && document.visibilityState === "visible") { blick.yaw += 0.0025; zeichne(); } requestAnimationFrame(schritt); };
+    let letzte = 0, sichtbar = true; if (window.IntersectionObserver) new IntersectionObserver((e) => { sichtbar = e[0].isIntersecting; }).observe(c);
+    const schritt = (zt) => { if (!c.isConnected) return; if (!still && !zug && sichtbar && zt - letzte > 33 && document.visibilityState === "visible") { letzte = zt; if (Date.now() > Z.ruhe && blick.zoom < 1.15 && !sel) blick.yaw += 0.004; zeichne(); } requestAnimationFrame(schritt); };
     requestAnimationFrame(schritt);
     return c;
   }
   const ab = fs.onSnapshot(ref, (d) => { const x = d.exists() ? d.data() : {}; Z.N = { knoten: x.knoten || {}, kanten: Array.isArray(x.kanten) ? x.kanten : [], t: x.t || 0 }; zeichneAlles(); },
     (e) => { wurzel.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + e.code, "leise")); });
   zeichneAlles();
-  return () => { ab(); wurzel.remove(); };
+  let rz = 0; const neuGroesse = () => { clearTimeout(rz); rz = setTimeout(() => { if (wurzel.isConnected) zeichneAlles(); }, 200); }; window.addEventListener("resize", neuGroesse);
+  return () => { ab(); window.removeEventListener("resize", neuGroesse); wurzel.remove(); };
 }

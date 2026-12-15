@@ -10,6 +10,6 @@
   },
   "scripts": {
     "bauen": "python3 bauen.py",
-    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs && node tests/unimail_test.mjs && node tests/uebungsvideo_test.mjs"
+    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs && node tests/unimail_test.mjs && node tests/anleitungen_test.mjs && node tests/uebungsvideo_test.mjs"
   }
 }
