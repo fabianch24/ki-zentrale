@@ -221,13 +221,17 @@ ok(!kx.isError && /## Gedächtnis[\s\S]*Sprachwissenschaft \(fach/.test(kx.conte
 // Aufräumen (ab 5.26): lose Knoten melden, Liste, umbenennen mit Zusammenführen, löschen, Kanten weg
 const gl1 = await ruf("gedaechtnis_merken", { knoten: [{ n: "Vokaltrapez", typ: "konzept" }, { n: "Zungenhöhe", typ: "konzept" }, { n: "Folie43", typ: "termin" }, { n: "Phonetik", typ: "vorlesung" }, { n: "Lautlehre", typ: "konzept", f: ["andere Bezeichnung"] }],
   kanten: [{ von: "Vokaltrapez", zu: "Zungenhöhe", rel: "zeigt" }, { von: "Folie43", zu: "Vokaltrapez", rel: "zeigt" }, { von: "Lautlehre", zu: "Vokaltrapez", rel: "erklärt" }] });
-ok(/Ohne Verbindung: Phonetik\./.test(gl1.content[0].text), "gedaechtnis_merken nennt neue Knoten ohne Verbindung");
+ok(/Gemerkt: 5 Knoten/.test(gl1.content[0].text) && !/Ohne Verbindung/.test(gl1.content[0].text), "gedaechtnis_merken: neue Knoten bleiben nie lose (Phonetik wird automatisch an Fabian gehängt)");
+await ruf("gedaechtnis_merken", { knoten: [{ n: "Testprojekt", typ: "projekt", p: "privat" }, { n: "Testregel", typ: "regel", p: "privat" }] });
+const tl = (await ruf("gedaechtnis_pflegen", { liste: true })).content[0].text; 
+ok(/Testregel → gehört zu → Testprojekt/.test(tl), "gedaechtnis_merken: Knoten mit Projekt p hängt am Projektknoten");
+await ruf("gedaechtnis_pflegen", { loeschen: ["Testregel", "Testprojekt"] });
 const gp0 = await ruf("gedaechtnis_pflegen", { liste: true });
-ok(/- Vokaltrapez \[konzept, 3\]/.test(gp0.content[0].text) && /Ohne Verbindung: Phonetik/.test(gp0.content[0].text) && /Inseln ohne Weg zu Fabian: (?=.*Vokaltrapez)(?=.*Folie43)/.test(gp0.content[0].text), "gedaechtnis_pflegen liste: Knoten mit Zahl der Verbindungen, lose Knoten und Inseln");
+ok(/- Vokaltrapez \[konzept, 3\]/.test(gp0.content[0].text) && /Phonetik → gehört zu → Fabian/.test(gp0.content[0].text) && /Inseln ohne Weg zu Fabian: (?=.*Vokaltrapez)(?=.*Folie43)/.test(gp0.content[0].text), "gedaechtnis_pflegen liste: Knoten mit Zahl der Verbindungen, lose Knoten und Inseln");
 const gp1 = await ruf("gedaechtnis_pflegen", { umbenennen: [{ alt: "Lautlehre", neu: "Phonetik", typ: "vorlesung" }], loeschen: ["Folie43", "Gibtsnicht"], kanten_weg: [{ von: "Vokaltrapez", zu: "Zungenhöhe" }] });
 const gp2 = await ruf("gedaechtnis_pflegen", { liste: true }), tp2 = gp2.content[0].text;
 ok(/zusammengeführt: Lautlehre → Phonetik/.test(gp1.content[0].text) && /gelöscht: Folie43/.test(gp1.content[0].text) && /Nicht im Gedächtnis: Gibtsnicht/.test(gp1.content[0].text)
-  && /- Phonetik \[vorlesung, 1\] auch: Lautlehre · andere Bezeichnung/.test(tp2) && /Phonetik → erklärt → Vokaltrapez/.test(tp2) && !/Folie43/.test(tp2) && !/Vokaltrapez → zeigt → Zungenhöhe/.test(tp2),
+  && /- Phonetik \[vorlesung, \d\] auch: Lautlehre · andere Bezeichnung/.test(tp2) && /Phonetik → erklärt → Vokaltrapez/.test(tp2) && !/Folie43/.test(tp2) && !/Vokaltrapez → zeigt → Zungenhöhe/.test(tp2),
   "gedaechtnis_pflegen: zusammenführen (alter Name wird Alias, Kanten wandern mit), löschen, Kanten weg, Unbekanntes wird genannt");
 await ruf("gedaechtnis_pflegen", { loeschen: ["Phonetik", "Vokaltrapez", "Zungenhöhe"] });
 const gl = await ruf("github_laeufe", { ablauf: "vorlesungen.yml", anzahl: 3 });

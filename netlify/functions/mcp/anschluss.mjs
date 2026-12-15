@@ -471,6 +471,14 @@ authM.onAuthStateChanged(auth, zeige);
       if (alt) { alt.t = t; alt.z = (alt.z || 1) + 1; if ((GD_RANG[x.k] || 0) > (GD_RANG[alt.k] || 0)) alt.k = x.k; }
       else N.kanten.push({ von, zu, rel: x.rel, k: x.k, t, z: 1, ...(v.wer ? { w: v.wer } : {}) });
     }
+    // Keine losen Knoten (Fabian 15.12.2026): Ein neuer Knoten ohne Kante wird an den Projektknoten seines Projekts (typ projekt, gleiches p) gehängt,
+    // sonst an „fabian“. Die Kante ist INFERRED und heißt „gehört zu“; Claude kann sie mit gedaechtnis_pflegen ändern.
+    const hatKante = (id) => N.kanten.some((y) => y.von === id || y.zu === id);
+    for (const x of v.knoten) {
+      const id = finde(x.n); if (!id || hatKante(id) || N.knoten[id].typ === "projekt" || id === "fabian") continue;
+      const p = N.knoten[id].p, proj = p && Object.keys(N.knoten).find((q) => q !== id && N.knoten[q].typ === "projekt" && (N.knoten[q].p === p || slug(N.knoten[q].n) === slug(p))), ziel = proj || (N.knoten.fabian ? "fabian" : null);
+      if (ziel) { N.kanten.push({ von: id, zu: ziel, rel: "gehört zu", k: "INFERRED", t, z: 1, ...(v.wer ? { w: v.wer } : {}) }); e++; }
+    }
     const ids = Object.keys(N.knoten);
     if (ids.length > GD_MAX.knoten) {
       const grad = {}; for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + 1; grad[x.zu] = (grad[x.zu] || 0) + 1; }
