@@ -7,7 +7,6 @@
 // Netlify-Geheimnissen abgeleitet; ändern sich diese, muss Fabian den Connector einmal neu verbinden). Der Firebase-Refresh-Token
 // steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
-import { studium as studiumLesen, moodle as moodleLesen } from "./studium.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
@@ -959,14 +958,6 @@ authM.onAuthStateChanged(auth, zeige);
       return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name) }; });
     return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
   }
-  // Studium-Ansicht (15.12.2026): Kalender-Ereignisse aus der geheimen iCal-Adresse (STUDIUM_KALENDER), nur für Fabian; die Adresse kommt nie heraus.
-  async function studiumAnsicht(req) {
-    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
-    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
-    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
-    const [kal, mo] = await Promise.all([studiumLesen(env, holen, jetzt()), moodleLesen(env, holen, jetzt())]);
-    return json(200, { ...kal, moodle: mo }, { "cache-control": "no-store" });
-  }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
@@ -1412,7 +1403,6 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
-      if (pfad === "/api/studium" && req.method === "GET") return await studiumAnsicht(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
