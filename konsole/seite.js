@@ -35,7 +35,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (fenster) fenster.remove(); offen = name;
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     const kopf = el("div", "", "einbett-kopf"), x = el("button", "Schließen", "ghost"); x.type = "button"; x.onclick = schliesse;
-    kopf.append(el("b", name), el("a", "In neuem Tab öffnen", "", { href: url, target: "_blank", rel: "noopener" }), x);
+    kopf.append(el("b", name), el("a", "In neuem Tab öffnen", "", { href: url, target: "_blank", rel: "noopener" }), ...(/uni-frankfurt/.test(url) ? [el("span", "Bleibt es leer, blockiert die Uni das Einbetten: dann „In neuem Tab öffnen“.", "leise")] : []), x);
     fenster = el("div", "", "einbett"); fenster.append(kopf, fr); wf.append(fenster); kopfZeile();
   };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
