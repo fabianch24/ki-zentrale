@@ -52,3 +52,31 @@ export async function studium(env, holen, jetzt = Date.now(), tage = 60) {
   const heute = Math.floor(berlin(jetzt) / 864e5) * 864e5, liste = ereignisse(text, heute, heute + tage * 864e5);
   return { stand: jetzt, ereignisse: liste.slice(0, 300).map((x) => ({ start: iso(x.t, x.ganz), ende: iso(x.ende, x.ganz), ganztag: x.ganz, titel: x.titel, ort: x.ort, abgabe: /^abgabe\b/i.test(x.titel) })) };
 }
+
+// Moodle direkt (15.12.2026, Fabian will „echte Anmeldung wie bei Studo“): derselbe HRZ-Zugang wie die Uni-Mail (Netlify UNI_MAIL_BENUTZER und
+// UNI_MAIL_PASSWORT), offizielle App-Anmeldung login/token.php (wie die Moodle-App und der OLAT-Ablauf im Klausurtrainer). Nur lesen.
+// Passwort und Token werden nirgends gespeichert oder protokolliert; Fehler nennen nur den Moodle-Fehlercode.
+const MOODLE = "https://moodle.studiumdigitale.uni-frankfurt.de/moodle";
+export async function moodle(env, holen, jetzt = Date.now()) {
+  const benutzer = env("UNI_MAIL_BENUTZER"), passwort = env("UNI_MAIL_PASSWORT");
+  if (!benutzer || !passwort) return { fehler: "Zugang fehlt (Netlify UNI_MAIL_BENUTZER und UNI_MAIL_PASSWORT)." };
+  const post = async (url, daten) => { const r = await holen(url, { method: "POST", body: new URLSearchParams(daten).toString(), headers: { "content-type": "application/x-www-form-urlencoded" }, redirect: "error", signal: AbortSignal.timeout(20000) }); let j = null; try { j = await r.json(); } catch (e) { /* unten */ } return { r, j }; };
+  let token;
+  try { const { r, j } = await post(MOODLE + "/login/token.php", { username: benutzer, password: passwort, service: "moodle_mobile_app" }); token = j && j.token; if (!/^[0-9a-f]{32}$/i.test(token || "")) return { fehler: "Moodle-Anmeldung abgelehnt (" + ((j && j.errorcode) || "HTTP " + r.status) + ")." }; }
+  catch (e) { return { fehler: "Moodle nicht erreichbar." }; }
+  const ws = async (fn, args = {}) => { const d = { wstoken: token, wsfunction: fn, moodlewsrestformat: "json" }; const flach = (o, v) => { for (const k in o) { const n = v ? v + "[" + k + "]" : k; if (o[k] !== null && typeof o[k] === "object") flach(o[k], n); else d[n] = String(o[k]); } }; flach(args, ""); const { j } = await post(MOODLE + "/webservice/rest/server.php", d); if (j && j.exception) throw new Error(fn + ": " + (j.errorcode || "Fehler")); return j; };
+  try {
+    const info = await ws("core_webservice_get_site_info"), jetztS = Math.floor(jetzt / 1000);
+    const kurse = (await ws("core_enrol_get_users_courses", { userid: info.userid })).filter((k) => k.visible !== 0 && (!k.enddate || k.enddate > jetztS - 60 * 86400));
+    const name = Object.fromEntries(kurse.map((k) => [k.id, k.shortname || k.fullname]));
+    const [ev, no] = await Promise.all([
+      ws("core_calendar_get_action_events_by_timesort", { timesortfrom: jetztS - 7 * 86400, limitnum: 50 }).catch(() => ({ events: [] })),
+      ws("gradereport_overview_get_course_grades", { userid: info.userid }).catch(() => ({ grades: [] }))]);
+    const iso = (s) => new Date(berlin(s * 1000)).toISOString().slice(0, 16);
+    return {
+      kurse: kurse.map((k) => ({ id: k.id, name: k.fullname, kurz: k.shortname, url: MOODLE + "/course/view.php?id=" + k.id })),
+      fristen: (ev.events || []).map((e) => ({ titel: e.name, kurs: (e.course && (e.course.shortname || e.course.fullname)) || name[e.course && e.course.id] || "", faellig: iso(e.timesort), url: e.url || "" })),
+      noten: ((no && no.grades) || []).filter((g) => g.grade && g.grade !== "-").map((g) => ({ kurs: name[g.courseid] || String(g.courseid), note: g.grade }))
+    };
+  } catch (e) { return { fehler: "Moodle-Abruf ging nicht (" + String(e.message || e).slice(0, 80) + ")." }; }
+}

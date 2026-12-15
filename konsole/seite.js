@@ -54,10 +54,22 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       if (!r.ok || j.fehler) { kor.append(el("p", "Nicht ladbar: " + (j.fehler || j.meldung || r.status), "leise")); return; }
       const heute = new Date().toISOString().slice(0, 10), tage = {};
       for (const e of j.ereignisse) (tage[e.start.slice(0, 10)] = tage[e.start.slice(0, 10)] || []).push(e);
-      const ab = j.ereignisse.filter((e) => e.abgabe), pa = el("div", "", "panel"); pa.append(el("h4", "Abgaben und Fristen"));
-      if (!ab.length) pa.append(el("p", "Keine offenen Abgaben im Kalender.", "leise"));
+      const M = j.moodle || {};
+      if (M.fehler) kor.append(el("p", "Moodle: " + M.fehler, "leise"));
+      if (M.fristen) {
+        const pm = el("div", "", "panel"); pm.append(el("h4", "Moodle: offene Abgaben und Fristen"));
+        if (!M.fristen.length) pm.append(el("p", "Nichts offen.", "leise"));
+        for (const e of M.fristen) { const d = Math.round((new Date(e.faellig.slice(0, 10)) - new Date(heute)) / 864e5), z = el("p", "", "frist" + (d <= 3 ? " bald" : "")); z.append(el("span", e.faellig.slice(8, 10) + "." + e.faellig.slice(5, 7) + ".  ", "mono")); const t = e.url ? el("a", e.titel, "", { href: e.url, target: "_blank", rel: "noopener" }) : document.createTextNode(e.titel); z.append(t, document.createTextNode((e.kurs ? " · " + e.kurs : "") + " · " + (d < 0 ? "überfällig" : d === 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen"))); pm.append(z); }
+        kor.append(pm);
+        const pk = el("div", "", "panel"); pk.append(el("h4", "Moodle-Kurse"));
+        for (const k of M.kurse || []) { const z = el("p"); z.append(el("a", k.name, "", { href: k.url, target: "_blank", rel: "noopener" })); pk.append(z); }
+        kor.append(pk);
+        if ((M.noten || []).length) { const pn = el("div", "", "panel"); pn.append(el("h4", "Noten")); for (const n of M.noten) pn.append(el("p", n.kurs + ": " + n.note, "mono")); kor.append(pn); }
+      }
+      const ab = M.fristen ? [] : j.ereignisse.filter((e) => e.abgabe), pa = el("div", "", "panel"); pa.append(el("h4", "Abgaben und Fristen"));
+      if (!ab.length && !M.fristen) pa.append(el("p", "Keine offenen Abgaben im Kalender.", "leise"));
       for (const e of ab) { const d = Math.round((new Date(e.start.slice(0, 10)) - new Date(heute)) / 864e5), z = el("p", "", "frist" + (d <= 3 ? " bald" : "")); z.append(el("span", e.start.slice(8, 10) + "." + e.start.slice(5, 7) + ".  ", "mono"), document.createTextNode(e.titel.replace(/^abgabe:?\s*/i, "") + " · " + (d <= 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen"))); pa.append(z); }
-      kor.append(pa);
+      if (!M.fristen) kor.append(pa);
       const pt = el("div", "", "panel"); pt.append(el("h4", "Termine"));
       if (!Object.keys(tage).length) pt.append(el("p", "Keine Termine.", "leise"));
       for (const [tag, l] of Object.entries(tage)) { pt.append(el("h5", new Date(tag + "T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) + (tag === heute ? " · heute" : ""))); for (const e of l) pt.append(el("p", (e.ganztag ? "ganztägig" : e.start.slice(11) + (e.ende.slice(11) !== e.start.slice(11) ? "–" + e.ende.slice(11) : "")) + "  " + e.titel + (e.ort ? " · " + e.ort : ""), "mono")); }

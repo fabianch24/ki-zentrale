@@ -8,7 +8,7 @@
 // steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
 import { idOk, geheim as uebungsvideoGeheim } from "./uebungsvideo.mjs";
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
-import { studium as studiumLesen } from "./studium.mjs";
+import { studium as studiumLesen, moodle as moodleLesen } from "./studium.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
@@ -976,7 +976,8 @@ authM.onAuthStateChanged(auth, zeige);
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
     let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
     if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
-    return json(200, await studiumLesen(env, holen, jetzt()), { "cache-control": "no-store" });
+    const [kal, mo] = await Promise.all([studiumLesen(env, holen, jetzt()), moodleLesen(env, holen, jetzt())]);
+    return json(200, { ...kal, moodle: mo }, { "cache-control": "no-store" });
   }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
