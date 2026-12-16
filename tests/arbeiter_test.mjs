@@ -28,4 +28,5 @@ ok(e.a2abc.an === "claude" && e.a2abc.s === "offen", "automatisch + Code: wird a
 ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gemini erledigt (zweiter Auftrag im selben Lauf)");
 ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
 ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude bekommt Vorarbeit (Treffer aus Gedächtnis/Doku)");
+ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Morgenbriefing wird einmal am Tag angelegt");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

@@ -75,6 +75,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
+    const woche = Date.now() - 7 * 864e5, frei = D.auf.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > woche && /^(Gemini|Server)$/.test(x.wer || "")).length, claudeOffen = D.auf.filter((x) => (x.s || "offen") === "offen" && (x.an === "claude" || x.an === "codex")).length;
+    kis.append(el("p", "Diese Woche kostenlos erledigt: " + frei + (claudeOffen ? " · wartet auf Claude/Codex: " + claudeOffen : ""), "leise"));
     inhalt.append(kis);
   };
   function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
