@@ -8,11 +8,13 @@ let doc = { eintraege: {
   a2abc: { x: "Ändere im Repo kraftbuch die Pausenuhr und pushe es", an: "auto", s: "offen", t: 2 },
   a3abc: { x: "Übersetze: guten Tag", an: "auto", s: "offen", t: 3 },
   a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 },
-  a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: 1, rh: "taeglich" } } };
+  a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
+  a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
 const holen = async (url, opt = {}) => {
   url = String(url);
   if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
   if (url.includes("ki-gedaechtnis") && !opt.method) { const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); return new Response(JSON.stringify({ fields: zuFirestore({ knoten: { k1: { n: "Abgabe Sb2 A5 " + morgen, typ: "termin", p: "studium" }, k2: { n: "Test Eins", typ: "fakt" }, k3: { n: "test-eins", typ: "fakt" } }, kanten: [] }).mapValue.fields }), { status: 200 }); }
+  if (opt.method === "PATCH" && Object.keys(JSON.parse(opt.body).fields).length === 0) { delete doc.eintraege[/eintraege\.(\w+)/.exec(url)[1]]; return new Response("{}", { status: 200 }); }
   if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
   return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
 };
@@ -33,4 +35,5 @@ ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude b
 ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Morgenbriefing wird einmal am Tag angelegt");
 ok(e.a5abc.rh === "" && Object.values(e).some((y) => y.x === "Wochenrückblick" && y.rh === "taeglich" && y.s !== "erledigt"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
 ok(Object.keys(e).some((k) => /^fw\d{8}/.test(k) && e[k].an === "gemini"), "Fristen-Wächter: Frist morgen wird zum Auftrag");
+ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

@@ -1026,6 +1026,24 @@ authM.onAuthStateChanged(auth, zeige);
     letzterSofort = jetzt();
     try { return json(200, { meldung: await arbeiter() }); } catch (e) { return json(200, { meldung: "Fehler: " + meldung(e) }); }
   }
+  // Selbsttest (ab 16.12.2026): Die Konsole ruft nacheinander GET /api/selbsttest?w=<werkzeug> auf. Der Server führt dieses eine lesende Werkzeug mit einer Mini-Aufgabe aus
+  // (Zugang aus dem gemerkten Ausweis) und meldet ok, Dauer, Länge. Kein Token von Hand nötig. Schreibende Werkzeuge werden nie aufgerufen.
+  const PROBE = { ki_modelle: {}, ki_frage: { aufgabe: "Antworte nur mit dem Wort: ok", max_tokens: 60 }, unterlagen_suchen: { suche: "Morphem", anzahl: 2 }, projekt_suchen: { suche: "Regeln", anzahl: 2 },
+    gedaechtnis_suchen: { suche: "Fabian", anzahl: 3 }, meldungen_lesen: {}, github_laeufe: { anzahl: 2 }, repo_stand: {}, repo_lesen: { pfad: "UEBERGABE.md", von: 1, bis: 5, repo: "ki-zentrale" },
+    repo_suchen: { suche: "Regeln", repo: "ki-zentrale", anzahl: 3 }, lagebericht: {}, kontext: { frage: "Abgabe-Hinweise", anzahl: 2 }, ablage_liste: {}, auftraege_lesen: {}, tagesstart: {}, unimail_suchen: { anzahl: 1, tage: 3 } };
+  async function selbsttest(req, url) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    const w = url.searchParams.get("w");
+    if (!w) return json(200, { werkzeuge: Object.keys(PROBE), summe: WERKZEUGE.length, ohnePruefung: WERKZEUGE.map((x) => x.name).filter((x) => !PROBE[x] && !(x in PROBE)) }, { "cache-control": "no-store" });
+    if (!(w in PROBE)) return json(400, { meldung: "Dieses Werkzeug wird nicht automatisch geprüft." });
+    const roh = speicher ? await speicher.lies("zugang") : null; if (!roh) return json(200, { name: w, ok: false, meldung: "Noch kein Zugang gemerkt: ein Claude-Aufruf genügt." });
+    const z = JSON.parse(roh), t0 = jetzt();
+    try { const r = await Promise.race([werkzeug(w, PROBE[w], { rt: z.rt, uid: z.uid, wer: "selbsttest" }), new Promise((_, ab) => setTimeout(() => ab(new Error("Zeitüberschreitung nach 22 s")), 22000))]);
+      return json(200, { name: w, ok: true, ms: jetzt() - t0, n: String(r).length, kopf: String(r).slice(0, 80).replace(/\s+/g, " ") }, { "cache-control": "no-store" }); }
+    catch (e) { return json(200, { name: w, ok: false, ms: jetzt() - t0, meldung: meldung(e) }, { "cache-control": "no-store" }); }
+  }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
@@ -1379,7 +1397,13 @@ authM.onAuthStateChanged(auth, zeige);
       try {
         for (const [id, x] of Object.entries(m)) if (x && !x.weg && x.s === "erledigt" && x.rh && /^[a-z][a-z0-9]{3,30}$/.test(id) && jetzt() - (x.te || x.t || 0) > (x.rh === "woechentlich" ? 6.9 : 0.95) * 864e5) {
           const nid = "w" + jetzt().toString(36) + Math.random().toString(36).slice(2, 4);
-          if (await neuerAuftrag(nid, { x: x.x, an: x.an || "auto", s: "offen", t: jetzt(), rh: x.rh, ...(x.p ? { p: x.p } : {}) })) await schreibe(id, { rh: "" });
+          if (await schreibe(id, { rh: "" })) await neuerAuftrag(nid, { x: x.x, an: x.an || "auto", s: "offen", t: jetzt(), rh: x.rh, ...(x.p ? { p: x.p } : {}) });
+        }
+        // Aufräumen: erledigte Aufträge nach 30 Tagen und ausgeblendete nach 7 Tagen entfernen (das Firestore-Dokument darf höchstens 1 MB groß werden); höchstens 10 je Lauf
+        let weg = 0;
+        for (const [id, x] of Object.entries(m)) if (weg < 10 && x && /^[a-z][a-z0-9]{3,30}$/.test(id) && ((x.s === "erledigt" && jetzt() - (x.te || x.t || 0) > 30 * 864e5) || (x.weg && jetzt() - (x.te || x.t || 0) > 7 * 864e5))) {
+          const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: {} }), signal: AbortSignal.timeout(6000) });
+          if (r.ok) { delete m[id]; weg++; }
         }
         const { netz } = await netzLesen(A), heute0 = new Date(heuteTag).getTime(), fr = [];
         for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }
@@ -1539,6 +1563,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
+      if (pfad === "/api/selbsttest" && req.method === "GET") return await selbsttest(req, url);
       if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);

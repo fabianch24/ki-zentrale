@@ -113,6 +113,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       for (const w of g.werkzeuge) { const z = el("div", "", "fa-w"), kopfz = el("div", "", "fa-k"); kopfz.append(el("span", w.name, "fa-n"), ...(w.aendert ? [el("span", w.hart ? "ändert" : "schreibt", "fa-s " + (w.hart ? "hart" : "schreib"))] : []), el("span", w.bereit ? "bereit" : "braucht Schlüssel", "fa-s " + (w.bereit ? "ok" : "warn"))); z.append(kopfz, el("p", w.satz)); if (w.info) z.append(el("p", w.info, "leise")); if (!w.bereit) z.append(el("p", "Fehlt in Netlify: " + w.schluessel, "leise")); const lz = (D.log || []).find((x) => x.w === w.name); if (lz) z.append(el("p", "Zuletzt: " + (lz.ok ? "geklappt" : "FEHLGESCHLAGEN") + ", " + new Date(lz.t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), "leise" + (lz.ok ? "" : " warn"))); k.append(z); }
       p.append(k);
     }
+    const st = el("button", "Selbsttest: alle lesenden Werkzeuge prüfen", "bar-knopf"), erg = el("div", "", "leise mono"); st.type = "button";
+    st.onclick = async () => { st.disabled = true; erg.replaceChildren(el("p", "Läuft …")); let bad = 0;
+      try { const kopf = { authorization: "Bearer " + await idToken() }, l = await (await fetch("/api/selbsttest", { headers: kopf })).json();
+        for (const w of l.werkzeuge) { let j; try { j = await (await fetch("/api/selbsttest?w=" + encodeURIComponent(w), { headers: kopf })).json(); } catch (e) { j = { ok: false, meldung: "keine Antwort" }; }
+          if (!j.ok) bad++; erg.append(el("p", (j.ok ? "✓ " : "✗ ") + w + (j.ms != null ? " · " + j.ms + " ms" : "") + (j.n != null ? " · " + j.n + " Zeichen" : "") + (j.ok ? "" : " · " + (j.meldung || "")))); }
+        erg.append(el("p", bad ? bad + " Fehler. Fehlerzeilen kopieren und Claude zeigen." : "Alles in Ordnung (" + l.werkzeuge.length + " von " + l.summe + " Werkzeugen geprüft, schreibende nie).")); }
+      catch (e) { erg.append(el("p", "Selbsttest abgebrochen: " + (e && e.message ? e.message : e))); } st.disabled = false; };
+    p.append(st, erg);
     inhalt.append(p);
   };
 

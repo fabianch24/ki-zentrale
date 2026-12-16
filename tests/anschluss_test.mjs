@@ -176,6 +176,9 @@ ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: 
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const st0 = await anfrage("/api/selbsttest"); ok(st0.status === 401, "Selbsttest ohne Anmeldung: 401");
+const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 38, "Selbsttest: Liste der prüfbaren Werkzeuge");
+const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
 const fa0 = await anfrage("/api/faehigkeiten");
 ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
 const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization: "Bearer id-fabian" } })).json();

@@ -43,6 +43,11 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Video-Upload und mehr (13.12., ungetestet live): Konsole › Videos lädt MP4 (bis 500 MB, in 4-MB-Stücken über /api/video/start und /api/video/chunk) an die Gemini-Dateischnittstelle (48 Stunden gültig); `video_ansehen` mit `datei` oder `liste: true`. Neue Werkzeuge `web_lesen` (Webseite oder PDF, kostenloses Modell antwortet auf die Frage) und `video_lernzettel` (Lernzettel aus Video, mit speichern: true nach Studium/Claude/Lernzettel). Firebase Storage nicht genutzt (braucht Blaze).
 - Offen nach Konzept: Codex am PC (`codex mcp add ki-zentrale --url https://fabians-ki-zentrale.netlify.app/mcp`, dann `codex mcp login ki-zentrale`), Claude-Abholer als geplante Sitzung, Fristen-Wächter (Auftrag 3 Tage vorher), sanftes Vergessen, Diskussionsrunde, Bilder (Veo-Video: Werkzeug uebungsvideo, kostet, vorher fragen). Firestore-Regeln: `nutzer/{uid}/daten/{dokument}` gilt für Fabians Konto, deckt protokoll und auftraege ab (geprüft in src/firestore.rules des Klausurtrainers).
 
+## Testanleitung (16.12.2026)
+- Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
+- Lokal: `python3 bauen.py && npm install && node tests/anschluss_test.mjs | tail -5 && node tests/arbeiter_test.mjs | tail -3` (anschluss 119, arbeiter 11).
+- Mit Token von Hand (selten nötig): `KI_TOKEN=<Bearer> node tests/rauchtest.mjs`.
+
 ## Regeln für alle Projekte (Kurzfassung)
 - Deutsch, kurz und einfach, Abkürzungen ausschreiben. Volle Entscheidungsfreiheit: umsetzen, hinterher berichten (Änderungen + Ideenliste). Fragen nur bei großen Folgen, Blockern oder Kosten.
 - „weiterarbeiten“ = bis die Nutzung aufgebraucht ist; nach jeder Runde die nächste Idee nehmen.
