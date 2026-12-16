@@ -35,6 +35,7 @@ const port = srv.address().port, b = await chromium.launch(); let bad = 0;
 for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: sf }), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
   await p.goto("http://localhost:" + port + "/"); await p.waitForTimeout(1500); await p.screenshot({ path: T + "/" + n + ".png", fullPage: n === "handy" });
+  if (n === "pc") { await p.keyboard.press("/"); await p.keyboard.type("pausen"); await p.waitForTimeout(200); const k = await p.locator(".s-auf .card").count(); if (k !== 1) { bad++; console.log("FEHLER Suche im Auftragsbrett: " + k + " Karten statt 1"); } else console.log("ok     Tastenkürzel / und Suche im Auftragsbrett"); }
   const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
 }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);

@@ -49,9 +49,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Überblick ---- */
   /* ---- Aufträge (wieder da ab 16.12.2026): schreiben, automatisch abholen lassen, Stand sehen ---- */
   const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
+  const feld = {};
+  const taste = (e) => { const t = e.target, tippt = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+    if (e.key === "Escape" && tippt) { t.blur(); return; } if (tippt || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "n" && feld.neu) { e.preventDefault(); feld.neu.focus(); } else if (e.key === "/" && feld.suche) { e.preventDefault(); feld.suche.focus(); } else if (e.key === "s") { const g = document.querySelector('input[placeholder^="Im Gedächtnis"]'); if (g) { e.preventDefault(); g.focus(); } } };
+  document.addEventListener("keydown", taste);
+  const BF = { q: "", an: "" };
+  const passt = (x) => (!BF.an || (x.an || "egal") === BF.an) && (!BF.q || (String(x.x || "") + " " + String(x.e || "") + " " + (x.p || "")).toLowerCase().includes(BF.q));
   function brett() {
     const k = el("div", "", "cols");
-    for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, st === "erledigt" ? 6 : 20);
+    for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st && passt(x)).slice(0, st === "erledigt" && !BF.q ? 6 : 20);
       for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
@@ -63,16 +70,19 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   }
   ansichten.auf = () => {
     const t = el("textarea"); t.placeholder = "Was soll erledigt werden? Wird automatisch abgeholt.";
-    const an = el("select"), pr = el("select"), rh = el("select"); for (const [w, n] of [["", "Einmalig"], ["taeglich", "Täglich wiederholen"], ["woechentlich", "Wöchentlich wiederholen"]]) rh.append(new Option(n, w));
-    for (const [w, n] of [["auto", "Für: automatisch"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
-    pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
+    const an = el("select"), pr = el("select"), rh = el("select"); for (const [w, n] of [["", "Einmalig"], ["taeglich", "Täglich"], ["woechentlich", "Wöchentlich"]]) rh.append(new Option(n, w));
+    for (const [w, n] of [["auto", "Für: Auto"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"], ["egal", "Für: egal"]]) an.append(new Option(n, w));
+    pr.append(new Option("Projekt", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
     const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, rh, los); const fehlerZ = el("p", "", "leise");
     const senden = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}), ...(rh.value ? { rh: rh.value } : {}) } } }, { merge: true }); t.value = ""; fehlerZ.textContent = "Gesendet. Kostenlose Aufträge werden sofort bearbeitet, die anderen holt die KI beim nächsten Start ab.";
         if (an.value === "auto" || an.value === "gemini" || an.value === "claude" || an.value === "codex") idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) fehlerZ.textContent = j.meldung; }).catch(() => {}); }
       catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
     los.onclick = senden; t.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
-    const p = el("div", "", "panel"); brettBox = el("div"); brettBox.append(brett()); p.append(el("h4", "Aufträge"), t, z, fehlerZ, brettBox); inhalt.append(p);
+    const sq = el("input", "", "", { placeholder: "Suchen ( / ) · neu ( n ) · Gedächtnis ( s )", type: "search" }), fa = el("select"); for (const [w, n] of [["", "alle KIs"], ["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["auto", "automatisch"], ["egal", "egal"]]) fa.append(new Option(n, w));
+    const filt = () => { BF.q = sq.value.trim().toLowerCase(); BF.an = fa.value; if (brettBox && brettBox.isConnected) brettBox.replaceChildren(brett()); }; sq.oninput = filt; fa.onchange = filt; feld.neu = t; feld.suche = sq;
+    const fz2 = el("div", "", "zeile"); fz2.append(sq, fa);
+    const p = el("div", "", "panel"); brettBox = el("div"); brettBox.append(brett()); p.append(el("h4", "Aufträge"), t, z, fehlerZ, fz2, brettBox); inhalt.append(p);
   };
 
   ansichten.ki = () => {
@@ -137,5 +147,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
   inhalt0.append(mk("ki"), mk("auf"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
   bau("ki"); bau("auf"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
-  return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
+  return () => { document.removeEventListener("keydown", taste); clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
 }
