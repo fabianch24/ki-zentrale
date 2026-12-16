@@ -11,10 +11,12 @@ let doc = { eintraege: {
   a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
   a7abc: { x: "Doppelt?", an: "egal", s: "arbeit", wer: "Codex", t: 1, te: Date.now() - 600000 },
   a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
+let netzPatch = null;
 const holen = async (url, opt = {}) => {
   url = String(url);
   if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
-  if (url.includes("ki-gedaechtnis") && !opt.method) { const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); return new Response(JSON.stringify({ fields: zuFirestore({ knoten: { k1: { n: "Abgabe Sb2 A5 " + morgen, typ: "termin", p: "studium" }, k2: { n: "Test Eins", typ: "fakt" }, k3: { n: "test-eins", typ: "fakt" } }, kanten: [] }).mapValue.fields }), { status: 200 }); }
+  if (url.includes("ki-gedaechtnis") && !opt.method) { const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); return new Response(JSON.stringify({ fields: zuFirestore({ knoten: { k1: { n: "Abgabe Sb2 A5 " + morgen, typ: "termin", p: "studium" }, k2: { n: "Test Eins", typ: "fakt" }, k3: { n: "test-eins", typ: "fakt" }, lang: { n: "Langer Knoten", typ: "fakt", f: Array.from({ length: 11 }, (_, i) => "Fakt " + i + " " + "x".repeat(140)).concat(["Achtung: wichtig"]) } }, kanten: [] }).mapValue.fields }), { status: 200 }); }
+  if (opt.method === "PATCH" && JSON.parse(opt.body).fields.knoten) { netzPatch = { url, f: vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).knoten }; return new Response("{}", { status: 200 }); }
   if (opt.method === "PATCH" && Object.keys(JSON.parse(opt.body).fields).length === 0) { delete doc.eintraege[/eintraege\.(\w+)/.exec(url)[1]]; return new Response("{}", { status: 200 }); }
   if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
   return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
@@ -40,4 +42,8 @@ ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
 const zg = { rt: "rt", uid: "u1" };
 ok(/schon Codex/.test(await A.intern.werkzeug("auftrag_melden", { kennung: "a7abc", stand: "arbeit", wer: "Claude" }, zg)) && e.a7abc.wer === "Codex", "Einzelner Gewinner: übernommener Auftrag wird nicht doppelt genommen");
 ok(/angelegt/.test(await A.intern.werkzeug("auftrag_neu", { text: "Neu per Werkzeug", an: "auto", rhythmus: "woechentlich" }, zg)) && Object.values(e).some((y) => y.x === "Neu per Werkzeug" && y.rh === "woechentlich" && y.s === "offen"), "auftrag_neu legt einen Auftrag mit Rhythmus an");
+const NZ = { knoten: { a: { n: "Prüfungsanmeldung", typ: "termin", f: ["bis 31.01.2027 im Campusmanagement"], a: [], t: 1 }, b: { n: "Kraftbuch", typ: "projekt", f: ["Gym-App fürs iPhone"], a: [], t: Date.now() }, c: { n: "Netlify", typ: "ding", f: ["Veröffentlichen über deploy-site"], a: [], t: Date.now() } }, kanten: [] };
+ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldung?", 3, false)), "Suche: Synonym Klausur findet Prüfungsanmeldung");
+ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
+ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

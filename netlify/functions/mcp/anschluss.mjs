@@ -591,6 +591,12 @@ authM.onAuthStateChanged(auth, zeige);
       + "\n\nOhne Verbindung: " + (lose.map(name).join(", ") || "keine") + "\nInseln ohne Weg zu Fabian: " + (inseln.map((t) => t.map(name).join(", ")).join(" | ") || "keine")
       + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten)";
   }
+  // Bessere Suche (ab 16.12.2026, kostenlos, ohne Modell): Umlaute vereinheitlichen, einfache deutsche Wortstämme, kleine Synonymliste, Aktualität.
+  const SYN = [["klausur", "pruf", "examen", "test"], ["abgabe", "frist", "deadline", "einreich"], ["fehler", "bug", "problem", "stoerung"], ["regel", "vorgabe", "richtlinie"], ["uni", "universitat", "hochschule", "goethe"],
+    ["kraftbuch", "gym", "training", "workout"], ["lernen", "lernzettel", "zusammenfass"], ["modell", "gemini", "claude", "codex"], ["veroffentlich", "deploy", "netlify", "live"], ["gedachtnis", "merken", "speicher"], ["auftrag", "aufgabe", "task"]];
+  const normDe = (t) => String(t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u");
+  const stamm = (w) => { for (const suf of ["ungen", "ung", "heit", "keit", "lich", "isch", "ern", "en", "er", "es", "e", "n", "s"]) if (w.length >= suf.length + 4 && w.endsWith(suf)) return w.slice(0, -suf.length); return w; };
+  const suchTerme = (frage) => { const roh = normDe(frage).match(/[a-z\d]{3,}/g) || [], aus = new Set(); for (const w of roh) { const st = stamm(w); aus.add(st); for (const g of SYN) if (g.some((x) => st.startsWith(x) || x.startsWith(st) && st.length >= 4)) for (const x of g) aus.add(x); } return [...aus]; };
   function netzText(N, frage, anzahl, voll) {
     const ids = Object.keys(N.knoten), grad = {};
     // Sanftes Vergessen (ab 13.12.2026): Beim Sortieren verliert eine Kante an Gewicht, je länger sie nicht benutzt wurde (Halbwertszeit 120 Tage).
@@ -598,8 +604,10 @@ authM.onAuthStateChanged(auth, zeige);
     const FEST = new Set(["regel", "entscheidung", "vorliebe", "person", "termin", "fehler", "lektion"]), nu = jetzt(), fest = (x) => FEST.has((N.knoten[x.von] || {}).typ) || FEST.has((N.knoten[x.zu] || {}).typ);
     const staerke = (x) => (x.z || 1) * (x.t && !fest(x) ? Math.max(0.2, 0.5 ** (Math.max(0, nu - x.t) / (120 * 864e5))) : 1);
     for (const x of N.kanten) { grad[x.von] = (grad[x.von] || 0) + staerke(x); grad[x.zu] = (grad[x.zu] || 0) + staerke(x); }
-    const woerter = String(frage || "").toLowerCase().match(/[\p{L}\d]{3,}/gu) || [];
-    const punkte = (id) => { const x = N.knoten[id], s = [x.n, ...(x.a || []), ...(x.f || []), x.typ].join(" ").toLowerCase(); return woerter.reduce((p, w) => p + (s.includes(w) ? (x.n.toLowerCase().includes(w) ? 3 : 1) : 0), 0); };
+    const woerter = suchTerme(frage);
+    const punkte = (id) => { const x = N.knoten[id], name = normDe([x.n, ...(x.a || [])].join(" ")), rest = normDe([...(x.f || []), x.typ].join(" "));
+      const roh = woerter.reduce((p, w) => p + (name.includes(w) ? 3 : rest.includes(w) ? 1 : 0), 0);
+      return roh * (FEST.has(x.typ) ? 1.2 : 1 + 0.3 * 0.5 ** (Math.max(0, nu - (x.t || 0)) / (90 * 864e5))); };
     let auswahl = woerter.length ? ids.map((id) => [id, punkte(id)]).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).map(([id]) => id) : ids.sort((a, b) => (grad[b] || 0) - (grad[a] || 0));
     auswahl = auswahl.slice(0, anzahl);
     const nachbarn = new Set(auswahl);
@@ -1423,6 +1431,21 @@ authM.onAuthStateChanged(auth, zeige);
           if (dopp.length || lose.length || inseln.length) await neuerAuftrag("gw" + heuteTag.replace(/-/g, ""), { x: "Gedächtnis-Wartung " + heuteTag + " (nur Meldung)", an: "gemini", s: "erledigt", t: jetzt(), te: jetzt(), wer: "Server", p: "ki-zentrale", b: "automatisch aus dem Gedächtnisnetz",
             e: text((dopp.length ? "Doppelte Namen: " + dopp.join("; ") + "\n" : "") + (lose.length ? "Ohne Verbindung: " + lose.join(", ") + "\n" : "") + (inseln.length ? "Abgetrennte Inseln: " + inseln.join(" | ") + "\n" : "") + "Aufräumen mit gedaechtnis_pflegen (nichts wurde geändert).", 3000) });
         }
+        // Lange Knoten verdichten (montags, höchstens einer je Lauf): Ein kostenloses Modell fasst die älteren Fakten zusammen; Warnungen („Achtung:“, „Falle:“) und die letzten 4 Fakten bleiben wörtlich,
+        // die alten Fakten liegen im Feld fv (Sicherung). Geschrieben wird nur dieser Knoten, nie das ganze Netz.
+        if (new Date(jetzt()).getUTCDay() === 1 && jetzt() < ende - 10000) {
+          const lang = Object.entries(netz.knoten || {}).find(([id, k]) => /^[a-z0-9-]+$/.test(id) && (k.f || []).length >= 10 && (k.f || []).join(" ").length > 1200 && !/^Zusammenfassung/.test((k.f || [])[0] || ""));
+          if (lang) {
+            const [kid, k] = lang, warn = (k.f || []).filter((f) => /^(achtung|falle)\b/i.test(f)), rest = (k.f || []).filter((f) => !/^(achtung|falle)\b/i.test(f)), alt = rest.slice(0, -4), neu4 = rest.slice(-4);
+            const r = await I.rolle(I.ROLLEN.allgemein, { system: "Verdichte diese Fakten zu einem Gedächtnisknoten über „" + text(k.n, 60) + "“ in höchstens 5 knappen Sätzen auf Deutsch. Nichts erfinden, keine Zahlen oder Daten ändern, nichts weglassen, was später wichtig sein könnte (Entscheidungen, Regeln, Daten).", nachrichten: [{ rolle: "user", text: alt.join("\n").slice(0, 6000) }], max: 500, temperatur: 0.1 }, { ende, wer: "besitzer" });
+            const zus = text(r.text, 700);
+            if (zus.length > 40 && zus.length < alt.join(" ").length) {
+              const rr = await holen(netzUrl(uid) + "?updateMask.fieldPaths=knoten.`" + kid + "`.f&updateMask.fieldPaths=knoten.`" + kid + "`.fv", { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+                body: JSON.stringify({ fields: { knoten: { mapValue: { fields: { [kid]: { mapValue: { fields: { f: zuFirestore([...warn, "Zusammenfassung (automatisch " + heuteTag + "): " + zus, ...neu4]), fv: zuFirestore(text(alt.join(" | "), 3000)) } } } } } } } }), signal: AbortSignal.timeout(6000) });
+              if (rr.ok) { wacht++; await neuerAuftrag("gv" + heuteTag.replace(/-/g, ""), { x: "Gedächtnis verdichtet: " + text(k.n, 60) + " (" + (k.f || []).length + " Fakten auf " + (warn.length + 5) + ")", an: "gemini", s: "erledigt", t: jetzt(), te: jetzt(), wer: "Server", p: "ki-zentrale", b: "alte Fakten im Knoten-Feld fv gesichert", e: "Zusammenfassung: " + zus }); }
+            }
+          }
+        }
       } catch (e) { /* nächster Lauf */ }
     }
     // Vorarbeit für Claude/Codex-Aufträge: einmal Treffer sammeln und am Auftrag speichern (Feld v), damit die KI nicht selbst suchen muss
@@ -1582,5 +1605,5 @@ authM.onAuthStateChanged(auth, async (u) => {
       return json(500, { error: "server_error" });
     }
   }
-  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route, werkzeug } };
+  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route, werkzeug, suchTerme } };
 }
