@@ -1377,6 +1377,8 @@ authM.onAuthStateChanged(auth, zeige);
   async function arbeiter() {
     if (!speicher) return "kein Speicher";
     const roh = await speicher.lies("zugang"); if (!roh) return "noch kein Zugang gemerkt (ein Claude-Aufruf genügt)";
+    // Sperre gegen doppelte Läufe (geplanter Takt und „sofort“ gleichzeitig): ein Lauf in den letzten 40 Sekunden genügt (Blobs sind nicht streng sofort sichtbar, darum nur eine Entschärfung).
+    try { const l = Number(await speicher.lies("arbeiterlauf")); if (l && jetzt() - l < 40000) return "läuft schon"; await speicher.schreib("arbeiterlauf", String(jetzt())); } catch (e) { /* ohne Sperre weiter */ }
     const { rt, uid } = JSON.parse(roh), ende = jetzt() + 22000, tok = await firebaseIdToken(rt), u = netzUrl(uid, "auftraege");
     const r0 = await holen(u, { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(6000) });
     if (!r0.ok) return "Aufträge nicht lesbar (" + r0.status + ")";
@@ -1417,6 +1419,12 @@ authM.onAuthStateChanged(auth, zeige);
         for (const [id, x] of Object.entries(m)) if (weg < 10 && x && /^[a-z][a-z0-9]{3,30}$/.test(id) && ((x.s === "erledigt" && jetzt() - (x.te || x.t || 0) > 30 * 864e5) || (x.weg && jetzt() - (x.te || x.t || 0) > 7 * 864e5))) {
           const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: {} }), signal: AbortSignal.timeout(6000) });
           if (r.ok) { delete m[id]; weg++; }
+        }
+        // Protokoll beschneiden (stündlich): Das Dokument protokoll wächst mit jedem Werkzeugaufruf und darf 1 MB nicht erreichen; die Konsole kürzt nur, wenn sie offen ist. Auf die neuesten 300 Einträge.
+        if (new Date(jetzt()).getUTCMinutes() < 5) {
+          const rp = await holen(netzUrl(uid, "protokoll"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(6000) });
+          if (rp.ok) { const e = (vonFirestore({ mapValue: { fields: (await rp.json()).fields || {} } }) || {}).e || {}, ids = Object.keys(e).filter((i) => /^[a-z0-9]+$/.test(i)).sort((x, y) => (e[y].t || 0) - (e[x].t || 0));
+            if (ids.length > 400) await holen(netzUrl(uid, "protokoll") + "?" + ids.slice(300, 600).map((i) => "updateMask.fieldPaths=e." + i).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: {} }), signal: AbortSignal.timeout(6000) }); }
         }
         const { netz } = await netzLesen(A), heute0 = new Date(heuteTag).getTime(), fr = [];
         for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }

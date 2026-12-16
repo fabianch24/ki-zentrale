@@ -21,13 +21,13 @@ const holen = async (url, opt = {}) => {
   if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
   return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
 };
-let blob = null;
-const speicher = { lies: async () => blob, schreib: async (k, v) => { blob = v; } };
+const blobs = {};
+const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
 const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async () => ({ text: "Kurze Antwort", id: "gem" }) } };
 const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
 ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
 ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
-blob = JSON.stringify({ rt: "rt", uid: "u1" });
+blobs.zugang = JSON.stringify({ rt: "rt", uid: "u1" });
 const r = await A.arbeiter();
 const e = doc.eintraege;
 ok(e.a1abc.s === "erledigt" && e.a1abc.e === "Kurze Antwort" && e.a1abc.wer === "Gemini" && /Antwort von/.test(e.a1abc.b), "Gemini beantwortet den Auftrag mit Beleg: " + r);
@@ -46,4 +46,5 @@ const NZ = { knoten: { a: { n: "Prüfungsanmeldung", typ: "termin", f: ["bis 31.
 ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldung?", 3, false)), "Suche: Synonym Klausur findet Prüfungsanmeldung");
 ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
+ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

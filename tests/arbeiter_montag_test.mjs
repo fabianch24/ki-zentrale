@@ -23,13 +23,13 @@ const holen = async (url, opt = {}) => {
   if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
   return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
 };
-let blob = null;
-const speicher = { lies: async () => blob, schreib: async (k, v) => { blob = v; } };
+const blobs = {};
+const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
 const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async () => ({ text: "Kurze Antwort, die deutlich länger als vierzig Zeichen ist, damit sie gilt.", id: "gem" }) } };
 const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
 ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
 ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
-blob = JSON.stringify({ rt: "rt", uid: "u1" });
+blobs.zugang = JSON.stringify({ rt: "rt", uid: "u1" });
 const r = await A.arbeiter();
 const e = doc.eintraege;
 
