@@ -754,6 +754,9 @@ authM.onAuthStateChanged(auth, zeige);
       const r0 = await holen(u, { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
       const alt = r0.ok ? ((vonFirestore({ mapValue: { fields: (await r0.json()).fields || {} } }) || {}).eintraege || {})[id] : null;
       if (!alt) return "Auftrag " + id + " nicht gefunden.";
+      // Einzelner Gewinner (Muster aus Okto Nexus): Ist ein Auftrag in den letzten 3 Stunden von einer anderen KI übernommen worden, nicht doppelt arbeiten.
+      const meinName = text(arg.wer, 40) || "Claude";
+      if (arg.stand === "arbeit" && alt.s === "arbeit" && alt.wer && alt.wer !== meinName && jetzt() - (alt.te || alt.t || 0) < 3 * 36e5) return "Auftrag " + id + " hat schon " + alt.wer + " übernommen (vor " + Math.round((jetzt() - (alt.te || alt.t || 0)) / 60000) + " Min.). Nicht doppelt bearbeiten: anderen Auftrag nehmen oder Ergebnis abwarten.";
       const neu = { ...alt, s: arg.stand, te: jetzt(), wer: text(arg.wer, 40) || "Claude", ...(text(arg.ergebnis, 4000) ? { e: text(arg.ergebnis, 4000) } : {}), ...(text(arg.beleg, 400) ? { b: text(arg.beleg, 400) } : {}), ...(text(arg.uebergabe, 1000) ? { u: text(arg.uebergabe, 1000) } : {}) };
       const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
         body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore(neu) } } } } }), signal: AbortSignal.timeout(8000) });
@@ -1574,5 +1577,5 @@ authM.onAuthStateChanged(auth, async (u) => {
       return json(500, { error: "server_error" });
     }
   }
-  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route } };
+  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route, werkzeug } };
 }

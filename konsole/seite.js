@@ -92,6 +92,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
     ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
+    { const je = new Map(); for (const e of D.log) if (e.ok !== false && typeof e.n === "number") { const r = je.get(e.w) || { s: 0, c: 0 }; r.s += e.n; r.c++; je.set(e.w, r); }
+      const top = [...je].map(([w, r]) => [w, Math.round(r.s / r.c), r.c]).sort((x, y) => y[1] - x[1]).slice(0, 5);
+      if (top.length) inhalt.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise mono")); }
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
     const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p));
     if (!D.log.length) { inhalt.append(el("p", "Noch keine Aufrufe aufgezeichnet.", "leise")); return; }

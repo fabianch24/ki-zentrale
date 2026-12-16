@@ -9,6 +9,7 @@ let doc = { eintraege: {
   a3abc: { x: "Übersetze: guten Tag", an: "auto", s: "offen", t: 3 },
   a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 },
   a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
+  a7abc: { x: "Doppelt?", an: "egal", s: "arbeit", wer: "Codex", t: 1, te: Date.now() - 600000 },
   a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
 const holen = async (url, opt = {}) => {
   url = String(url);
@@ -36,4 +37,7 @@ ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Mo
 ok(e.a5abc.rh === "" && Object.values(e).some((y) => y.x === "Wochenrückblick" && y.rh === "taeglich" && y.s !== "erledigt"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
 ok(Object.keys(e).some((k) => /^fw\d{8}/.test(k) && e[k].an === "gemini"), "Fristen-Wächter: Frist morgen wird zum Auftrag");
 ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
+const zg = { rt: "rt", uid: "u1" };
+ok(/schon Codex/.test(await A.intern.werkzeug("auftrag_melden", { kennung: "a7abc", stand: "arbeit", wer: "Claude" }, zg)) && e.a7abc.wer === "Codex", "Einzelner Gewinner: übernommener Auftrag wird nicht doppelt genommen");
+ok(/angelegt/.test(await A.intern.werkzeug("auftrag_neu", { text: "Neu per Werkzeug", an: "auto", rhythmus: "woechentlich" }, zg)) && Object.values(e).some((y) => y.x === "Neu per Werkzeug" && y.rh === "woechentlich" && y.s === "offen"), "auftrag_neu legt einen Auftrag mit Rhythmus an");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);
