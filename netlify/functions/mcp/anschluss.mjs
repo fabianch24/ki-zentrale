@@ -33,7 +33,7 @@ const FAEHIG = {
   unimail_suchen: ["Mail", "Sucht in deiner Uni-Mail (nur lesen)."], unimail_lesen: ["Mail", "Liest eine Uni-Mail."], unimail_fristen: ["Mail", "Findet Fristen und Termine in der Uni-Mail."],
   ki_frage: ["KI-Modelle", "Fragt ein kostenloses Modell (Gemini, Groq …) für Massenarbeit."], ki_rat: ["KI-Modelle", "Lässt mehrere Modelle antworten und vergleicht sie."],
   ki_modelle: ["KI-Modelle", "Zeigt, welche Modelle gerade eingerichtet sind."],
-  auftraege_lesen: ["Aufträge & Überblick", "Liest die Aufträge aus der Konsole."], auftrag_melden: ["Aufträge & Überblick", "Meldet den Stand eines Auftrags (Arbeit, Frage, erledigt)."],
+  auftraege_lesen: ["Aufträge & Überblick", "Liest die Aufträge aus der Konsole."], auftrag_neu: ["Aufträge & Überblick", "Legt einen Auftrag ins Auftragsbrett (kostenlose gehen automatisch an Gemini)."], auftrag_melden: ["Aufträge & Überblick", "Meldet den Stand eines Auftrags (Arbeit, Frage, erledigt)."],
   tagesstart: ["Aufträge & Überblick", "Gibt am Morgen Fristen, offene Punkte und neue Mails auf einen Blick."], lagebericht: ["Aufträge & Überblick", "Fasst zusammen, wie es allen Projekten gerade geht."],
   kontext: ["Aufträge & Überblick", "Holt das Wichtigste zu einer Aufgabe in einem Aufruf."], nutzung_melden: ["Aufträge & Überblick", "Trägt den Nutzungsstand einer KI in die Konsole ein."],
 };
@@ -214,6 +214,9 @@ WERKZEUGE.push(
   { name: "auftrag_melden", title: "Auftrag übernehmen oder abschließen",
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
+WERKZEUGE.push({ name: "auftrag_neu", title: "Neuen Auftrag ins Auftragsbrett legen",
+  description: "Legt einen Auftrag ins Konsolen-Auftragsbrett (z. B. Folgearbeit für eine andere KI oder Massenarbeit). an: auto (Standard; Texte gehen an Gemini kostenlos, Code/Repo-Arbeit an Claude), claude, codex, gemini, egal. Kostenlose Aufträge beantwortet der Server innerhalb weniger Minuten selbst.",
+  inputSchema: { type: "object", properties: { text: { type: "string" }, an: { type: "string", enum: ["auto", "claude", "codex", "gemini", "egal"] }, projekt: { type: "string", enum: ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"] } }, required: ["text"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
 WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
   description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
@@ -717,7 +720,15 @@ authM.onAuthStateChanged(auth, zeige);
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
       const liste = Object.entries(m).filter(([, x]) => x && !x.weg && (arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
         .sort((x, y) => (x[1].t || 0) - (y[1].t || 0));
-      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "")).join("\n") : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "") + (x.v ? "\n  Vorarbeit (automatisch, ungeprüft): " + String(x.v).slice(0, 1800) : "")).join("\n") : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+    }
+    if (name === "auftrag_neu") {
+      const x = text(arg.text, 8000); if (!x) throw new Error("text fehlt");
+      const an = ["auto", "claude", "codex", "gemini", "egal"].includes(arg.an) ? arg.an : "auto", id = "a" + jetzt().toString(36) + Math.random().toString(36).slice(2, 5);
+      const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "auftraege") + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+        body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore({ x, an, s: "offen", t: jetzt(), wer0: a.wer || "ki", ...(["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"].includes(arg.projekt) ? { p: arg.projekt } : {}) }) } } } } }), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error("Auftrag nicht gespeichert (Firestore " + r.status + ").");
+      return "Auftrag " + id + " angelegt (für " + an + ").";
     }
     if (name === "auftrag_melden") {
       const id = String(arg.kennung || "").trim();
@@ -986,6 +997,17 @@ authM.onAuthStateChanged(auth, zeige);
     const liste = WERKZEUGE.map((w) => { const f = FAEHIG[w.name], k = noetig(w.name), erster = String(w.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
       return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name), info: KURZINFO[w.name] || (NUR_LESEN.has(w.name) ? "Nur lesen, nichts wird verändert." : "") }; });
     return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
+  }
+  // Sofort abholen (ab 16.12.2026): Die Konsole ruft das nach dem Absenden eines Auftrags auf, damit kostenlose Aufträge nicht auf den 5-Minuten-Takt warten.
+  let letzterSofort = 0;
+  async function sofort(req) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    if (env("GEMINI_ARBEITER") === "aus") return json(200, { meldung: "Gemini-Arbeiter ist ausgeschaltet." });
+    if (jetzt() - letzterSofort < 8000) return json(200, { meldung: "läuft gerade" });
+    letzterSofort = jetzt();
+    try { return json(200, { meldung: await arbeiter() }); } catch (e) { return json(200, { meldung: "Fehler: " + meldung(e) }); }
   }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
@@ -1314,18 +1336,29 @@ authM.onAuthStateChanged(auth, zeige);
     const schreibe = async (id, felder) => { const r = await holen(u + "?" + Object.keys(felder).map((k) => "updateMask.fieldPaths=eintraege." + id + "." + k).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
       body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: { mapValue: { fields: Object.fromEntries(Object.entries(felder).map(([k, v]) => [k, zuFirestore(v)])) } } } } } } }), signal: AbortSignal.timeout(6000) }); return r.ok; };
     let getan = 0;
+    const A = { rt, uid, wer: "gemini" };
+    // Kontext aus Gedächtnis und Projekt-Doku (kostenlos, ohne Modell): macht Antworten schlauer und spart Claude das Suchen
+    const kontext = async (t) => { const q = text(t, 200); let k = ""; try { k += "Gedächtnis:\n" + (await werkzeug("gedaechtnis_suchen", { suche: q, anzahl: 5 }, A)).slice(0, 1400); } catch (e) { /* Zugabe */ }
+      try { const d = await werkzeug("projekt_suchen", { suche: q, anzahl: 3 }, A); if (!/^Nichts gefunden|^Nicht verfügbar/.test(d)) k += "\n\nProjekt-Doku:\n" + d.slice(0, 1400); } catch (e) { /* Zugabe */ } return k.trim(); };
+    // Vorarbeit für Claude/Codex-Aufträge: einmal Treffer sammeln und am Auftrag speichern (Feld v), damit die KI nicht selbst suchen muss
+    let vor = 0;
+    for (const [id, x] of Object.entries(m).filter(([, y]) => y && !y.weg && (y.s || "offen") === "offen" && (y.an === "claude" || y.an === "codex") && !y.v).sort((p, q) => (p[1].t || 0) - (q[1].t || 0)).slice(0, 3)) {
+      if (!/^[a-z][a-z0-9]{3,30}$/.test(id) || jetzt() > ende - 12000) continue;
+      try { const k = await kontext(x.x); if (await schreibe(id, { v: k || "Nichts Passendes im Gedächtnis oder in der Doku gefunden." })) vor++; } catch (e) { /* Zugabe */ }
+    }
     for (const [id, x] of Object.entries(m).filter(([, y]) => y && !y.weg && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => (p[1].t || 0) - (q[1].t || 0))) {
       if (!/^[a-z][a-z0-9]{3,30}$/.test(id)) continue;
       if (x.an === "auto") { const z = route(x.x); await schreibe(id, { an: z, r: "automatisch an " + z }); if (z !== "gemini") continue; }
       if (jetzt() > ende - 9000 || getan >= 2) break;
       if (!(await schreibe(id, { s: "arbeit", wer: "Gemini" }))) continue;
+      let kon = ""; try { kon = await kontext(x.x); } catch (e) { /* Zugabe */ }
       try {
         const r = await I.rolle(I.ROLLEN.allgemein, { system: "Du arbeitest Fabian zu (Lehramtsstudium, Apps). Antworte genau, knapp und auf Deutsch. Erfinde nichts. Wenn Dateien, Code oder Zugriffe nötig wären, sag das und schlage vor, den Auftrag an Claude zu geben.",
-          nachrichten: [{ rolle: "user", text: text(x.x, 8000) }], max: 1500, temperatur: 0.4 }, { ende, wer: "besitzer" });
+          nachrichten: [{ rolle: "user", text: text(x.x, 8000) + (kon ? "\n\n[Hintergrund aus Fabians Gedächtnis und Doku, nur nutzen wenn passend:]\n" + kon : "") }], max: 1500, temperatur: 0.4 }, { ende, wer: "besitzer" });
         await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++;
       } catch (e) { await schreibe(id, { s: "offen", e: "Gemini konnte nicht antworten: " + meldung(e) }); }
     }
-    return getan + " Aufträge beantwortet";
+    return getan + " Aufträge beantwortet, " + vor + " vorbereitet";
   }
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
@@ -1387,8 +1420,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .sek{min-width:0}
 @media(min-width:1100px){html,body{height:100%;overflow:hidden}main#inhalt{max-width:none;padding:0;height:100vh}
 .neo{height:100vh;display:flex;flex-direction:column;border-radius:0;border:0}
-.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr) minmax(320px,1.1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"ki netz fa" "hg netz fa" "hg netz fa";align-content:stretch}
-.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.hart{color:var(--bad);border-color:var(--bad)}.neo .fa-s.schreib{color:var(--mute)}.neo .fa-wege{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.neo .fa-wege h5{margin:0 0 4px;font:600 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-wege p{margin:3px 0;font-size:12.5px}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
+.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr) minmax(320px,1.1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"ki netz fa" "auf netz fa" "hg netz fa";align-content:stretch}
+.neo .s-auf{grid-area:auf}.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.hart{color:var(--bad);border-color:var(--bad)}.neo .fa-s.schreib{color:var(--mute)}.neo .fa-wege{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.neo .fa-wege h5{margin:0 0 4px;font:600 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-wege p{margin:3px 0;font-size:12.5px}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
 .neo .sek{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(39,224,255,.4) transparent}.neo .sek{display:flex;flex-direction:column;gap:12px}.neo .sek>*{flex:none}.neo .netz-sek>.panel{min-height:100%}
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}}
 .wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
@@ -1443,6 +1476,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/authorize" && req.method === "POST") return await zulassen(req);
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
+      if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);

@@ -13,7 +13,7 @@ const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ?
 export function starte(box, { fs, db, uid, email, idToken }) {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
-  let netzAb = null;
+  let netzAb = null, brettBox = null;
   const wf = el("div", "", "wf neo"), bar = el("div", "", "wf-bar"), inhalt0 = el("div", "", "wf-main"); let inhalt = inhalt0;
   wf.append(bar, inhalt0); box.replaceChildren(wf);
   const sekt = {}, mk = (id, cls) => (sekt[id] = el("div", "", "sek s-" + id + (cls ? " " + cls : "")));
@@ -43,10 +43,34 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
-  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); bau("hintergrund"); };
+  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(brett()); bau("hintergrund"); };
   const neu = () => { if (!neuZeit) neuZeit = setTimeout(neuJetzt, 400); };
 
   /* ---- Überblick ---- */
+  /* ---- Aufträge (wieder da ab 16.12.2026): schreiben, automatisch abholen lassen, Stand sehen ---- */
+  const SP = [["offen", "Offen"], ["arbeit", "In Arbeit"], ["frage", "Frage an dich"], ["erledigt", "Erledigt"]];
+  function brett() {
+    const k = el("div", "", "cols");
+    for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, st === "erledigt" ? 6 : 20);
+      for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
+        c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : ""), "leise mono"));
+        if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise")); if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); sp.append(c); }
+      if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
+    return k;
+  }
+  ansichten.auftraege = () => {
+    const t = el("textarea"); t.placeholder = "Was soll erledigt werden? Wird automatisch abgeholt.";
+    const an = el("select"), pr = el("select"); for (const [w, n] of [["auto", "Für: automatisch (kostenlos, wenn möglich)"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos)"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
+    pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
+    const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, los); const fehlerZ = el("p", "", "leise");
+    const senden = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}) } } }, { merge: true }); t.value = ""; fehlerZ.textContent = "Gesendet. Kostenlose Aufträge werden sofort bearbeitet, die anderen holt die KI beim nächsten Start ab.";
+        if (an.value === "auto" || an.value === "gemini" || an.value === "claude" || an.value === "codex") idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) fehlerZ.textContent = j.meldung; }).catch(() => {}); }
+      catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
+    los.onclick = senden; t.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
+    const p = el("div", "", "panel"); brettBox = el("div"); brettBox.append(brett()); p.append(el("h4", "Aufträge"), t, z, fehlerZ, brettBox); inhalt.append(p);
+  };
+
   ansichten.ki = () => {
     const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
@@ -89,9 +113,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const abos = [
     fs.onSnapshot(ref("protokoll"), (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
       D.log = ids.map((i) => ({ id: i, ...m[i] })); if (ids.length > 300) fs.updateDoc(ref("protokoll"), ...ids.slice(300).flatMap((i) => [new fs.FieldPath("e", i), fs.deleteField()])).catch(() => {}); neu(); }, fehler),
+    fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
-  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
-  bau("ki"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
+  inhalt0.append(mk("ki"), mk("auf"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
+  bau("ki"); bau("auf"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
   return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
 }

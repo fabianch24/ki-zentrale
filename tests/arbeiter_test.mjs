@@ -27,4 +27,5 @@ ok(e.a1abc.s === "erledigt" && e.a1abc.e === "Kurze Antwort" && e.a1abc.wer === 
 ok(e.a2abc.an === "claude" && e.a2abc.s === "offen", "automatisch + Code: wird an Claude geroutet");
 ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gemini erledigt (zweiter Auftrag im selben Lauf)");
 ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
+ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude bekommt Vorarbeit (Treffer aus Gedächtnis/Doku)");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);
