@@ -46,6 +46,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
 - Lokal: `python3 bauen.py && npm install && node tests/anschluss_test.mjs | tail -5 && node tests/arbeiter_test.mjs | tail -3` (anschluss 119, arbeiter 11).
+- Aussehen ohne Anmeldung: `python3 bauen.py && NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs` zeichnet die Konsole mit Scheindaten (PC und Handy), meldet JavaScript-Fehler und legt Bilder in den Temp-Ordner (fand am 16.12. einen echten Fehler).
 - Mit Token von Hand (selten nötig): `KI_TOKEN=<Bearer> node tests/rauchtest.mjs`.
 
 ## Regeln für alle Projekte (Kurzfassung)

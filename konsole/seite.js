@@ -61,10 +61,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
   }
-  ansichten.auftraege = () => {
+  ansichten.auf = () => {
     const t = el("textarea"); t.placeholder = "Was soll erledigt werden? Wird automatisch abgeholt.";
     const an = el("select"), pr = el("select"), rh = el("select"); for (const [w, n] of [["", "Einmalig"], ["taeglich", "Täglich wiederholen"], ["woechentlich", "Wöchentlich wiederholen"]]) rh.append(new Option(n, w));
-    for (const [w, n] of [["auto", "Für: automatisch (kostenlos, wenn möglich)"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos)"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
+    for (const [w, n] of [["auto", "Für: automatisch"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
     pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
     const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, rh, los); const fehlerZ = el("p", "", "leise");
     const senden = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
