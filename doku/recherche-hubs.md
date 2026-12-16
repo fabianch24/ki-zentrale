@@ -19,5 +19,5 @@ Quellen: GitHub-Seiten und Übersichten (abgerufen am 16.12.2026, teils gespeich
 Vorlagen (MCP prompts), Zwischenspeicher für gleiche Fragen, Handy-Meldung über ntfy (optional), wiederkehrende Aufträge, doppelte Übernahme verhindern, Selbsttest, Aufräumen alter Aufträge (Dokumentgrenze), Auswertung der Antwortlängen in der Konsole.
 
 ## Offen
-- Werkzeuggruppen: zweiter Connector `/mcp/klein` mit nur ca. 14 Kernwerkzeugen. Braucht eigene OAuth-Metadaten und einen Test mit Claude; Nutzen: ca. 5.000 Tokens weniger je Sitzung dort, wo Werkzeuge nicht verzögert geladen werden.
+- Werkzeuggruppen: umgesetzt als zweiter Connector `/mcp/klein` (15 Kernwerkzeuge, 60 % kleinere Liste). Von Tests abgedeckt (Liste, 401-Hinweis, Metadaten), aber noch nie mit echtem Claude verbunden: bei Problemen einfach den Connector entfernen, `/mcp` ist unberührt.
 - Wiederaufnehmbare Abläufe (Crewplane): lange Aufträge in Schritte teilen, Stand im Auftrag (Feld u) speichern.

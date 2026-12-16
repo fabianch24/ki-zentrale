@@ -276,6 +276,8 @@ export const WEGE = [
   ["Massenarbeit abgeben", "ki_frage oder ki_rat an kostenlose Modelle, Ergebnis gegenlesen."],
   ["Merken", "gedaechtnis_suchen zuerst, am Ende gedaechtnis_merken."],
 ];
+// Kleine Werkzeugliste (ab 16.12.2026, Muster „Werkzeuggruppen“ aus MCPJungle/MetaMCP): zweiter Connector <Website>/mcp/klein zeigt nur die Kernwerkzeuge (weniger Tokens je Sitzung); aufrufbar bleibt alles.
+export const KLEIN = new Set(["tagesstart", "gedaechtnis_suchen", "gedaechtnis_merken", "kontext", "unterlagen_suchen", "unterlagen_lesen", "ki_frage", "repo_lesen", "repo_suchen", "projekt_suchen", "auftraege_lesen", "auftrag_melden", "auftrag_neu", "web_lesen", "lagebericht"]);
 // Prompt-Vorlagen (MCP prompts, ab 16.12.2026): erscheinen in Claude als Schrägstrich-Befehle und sparen Fabian das Tippen und Claude das Überlegen, welche Werkzeuge es braucht.
 export const VORLAGEN = {
   tagesstart: { beschreibung: "Tag starten: Fristen, offene Punkte, Aufträge, neue Uni-Mails", argumente: [], text: () => "Starte den Tag: rufe tagesstart auf und fasse in höchstens 8 Zeilen zusammen, was heute dringend ist (Fristen zuerst). Danach offene Aufträge mit auftraege_lesen abarbeiten, die für dich sind." },
@@ -350,7 +352,7 @@ export function erstelleAnschluss({ env, holen, zentrale, material, projekt, fir
   const json = (status, body, mehr = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...mehr } });
 
   /* --- OAuth --- */
-  const metaRessource = (o) => ({ resource: o + "/mcp", authorization_servers: [o], bearer_methods_supported: ["header"], scopes_supported: ["ki"], resource_name: "KI-Zentrale (Fabians Klausurtrainer)" });
+  const metaRessource = (o, pf = "/mcp") => ({ resource: o + pf, authorization_servers: [o], bearer_methods_supported: ["header"], scopes_supported: ["ki"], resource_name: "KI-Zentrale (Fabians Klausurtrainer)" });
   const metaServer = (o) => ({ issuer: o, authorization_endpoint: o + "/oauth/authorize", token_endpoint: o + "/oauth/token", registration_endpoint: o + "/oauth/register",
     response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"], scopes_supported: ["ki"] });
@@ -1458,7 +1460,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "ping") return antwort({});
     if (m.method === "prompts/list") return antwort({ prompts: Object.entries(VORLAGEN).map(([name, v]) => ({ name, description: v.beschreibung, arguments: v.argumente })) });
     if (m.method === "prompts/get") { const v = VORLAGEN[m.params && m.params.name]; if (!v) return fehler(-32602, "Unbekannte Vorlage"); const ar = (m.params && m.params.arguments) || {}; return antwort({ description: v.beschreibung, messages: [{ role: "user", content: { type: "text", text: v.text(ar) } }] }); }
-    if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
+    if (m.method === "tools/list") return antwort({ tools: a && a.profil === "klein" ? WERKZEUGE.filter((w) => KLEIN.has(w.name)) : WERKZEUGE });
     if (m.method === "tools/call") {
       const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
       if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
@@ -1470,12 +1472,13 @@ authM.onAuthStateChanged(auth, zeige);
     }
     return fehler(-32601, "Methode unbekannt");
   }
-  async function mcp(req, origin) {
+  async function mcp(req, origin, profil = "") {
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
     const tok = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
     const a = tok ? await entpacke(tok, "a") : null;
+    if (a && profil) a.profil = profil;
     if (a) { const ua = (req.headers.get("user-agent") || "").toLowerCase(); a.wer = /codex|openai|chatgpt/.test(ua) ? "codex" : /gemini|google/.test(ua) ? "gemini" : /claude|anthropic/.test(ua) ? "claude" : "ki"; }
-    const ohne = () => json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer resource_metadata="' + origin + '/.well-known/oauth-protected-resource", error="invalid_token"' });
+    const ohne = () => json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer resource_metadata="' + origin + "/.well-known/oauth-protected-resource" + (profil ? "/mcp/" + profil : "") + '", error="invalid_token"' });
     if (!a || I.zugang({ uid: a.uid, email: a.email || "" }) !== "besitzer") return ohne();
     await zugangMerken(a);
     let body; try { body = JSON.parse(await req.text()); } catch (e) { return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Kein JSON" } }); }
@@ -1560,6 +1563,7 @@ authM.onAuthStateChanged(auth, async (u) => {
     const url = new URL(req.url), origin = url.origin, pfad = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (pfad === "/.well-known/oauth-protected-resource" || pfad === "/.well-known/oauth-protected-resource/mcp") return json(200, metaRessource(origin), { "access-control-allow-origin": "*" });
+      if (pfad === "/.well-known/oauth-protected-resource/mcp/klein" || pfad === "/.well-known/oauth-authorization-server/mcp/klein") return json(200, pfad.includes("protected") ? metaRessource(origin, "/mcp/klein") : metaServer(origin), { "access-control-allow-origin": "*" });
       if (pfad === "/.well-known/oauth-authorization-server" || pfad === "/.well-known/oauth-authorization-server/mcp" || pfad === "/.well-known/openid-configuration") return json(200, metaServer(origin), { "access-control-allow-origin": "*" });
       if (pfad === "/oauth/register" && req.method === "POST") return await registrieren(req);
       if (pfad === "/oauth/authorize" && req.method === "GET") return await anmeldeSeite(url);
@@ -1571,6 +1575,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
+      if (pfad === "/mcp/klein") return await mcp(req, origin, "klein");
       return json(404, { error: "not_found" });
     } catch (e) {
       console.log(JSON.stringify({ anschluss: pfad, fehler: String((e && e.code) || (e && e.message) || e).slice(0, 120) }));

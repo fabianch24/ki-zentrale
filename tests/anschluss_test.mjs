@@ -139,6 +139,10 @@ const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })
 ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
 const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
 ok(/Sb1/.test(vg.result.messages[0].content.text) && vg.result.messages[0].role === "user", "prompts/get: Vorlage mit Argument");
+const kl = await (await post("/mcp/klein", { jsonrpc: "2.0", id: 5, method: "tools/list" }, { authorization: "Bearer " + t.access_token, accept: "application/json" })).json();
+ok(kl.result.tools.length === 15 && kl.result.tools.every((w) => w.name) && JSON.stringify(kl.result.tools).length < JSON.stringify(liste.result.tools).length / 2, "/mcp/klein: nur 15 Kernwerkzeuge, weniger als halb so groß");
+const kl401 = await post("/mcp/klein", { jsonrpc: "2.0", id: 6, method: "tools/list" }, {}); ok(kl401.status === 401 && /oauth-protected-resource\/mcp\/klein/.test(kl401.headers.get("www-authenticate")), "/mcp/klein: 401 verweist auf eigene Metadaten");
+const klMeta = await (await anfrage("/.well-known/oauth-protected-resource/mcp/klein")).json(); ok(/\/mcp\/klein$/.test(klMeta.resource), "/mcp/klein: Metadaten nennen die eigene Adresse");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
