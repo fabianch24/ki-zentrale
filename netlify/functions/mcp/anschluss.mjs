@@ -1057,7 +1057,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (typeof j.text === "string") {
         const z = j.text.split("\n"), von = Math.max(1, Number(arg.von) || 1), bis = Math.min(z.length, Number(arg.bis) || z.length), teil = z.slice(von - 1, bis).join("\n");
         if (text(arg.frage, 800) && teil.trim()) { const r = await auslagern(z.slice(von - 1, bis).map((t, i) => String(von + i).padStart(5) + "│" + t).join("\n"), arg.frage, jetzt() + 24000); if (r) return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + AUSGELAGERT + "\n\n" + r.text.trim() + herkunft(r); }
-        return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 60000 ? teil.slice(0, 60000) + "\n[gekürzt, weiter mit von/bis]" : teil);
+        return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 30000 ? teil.slice(0, 30000) + "\n[gekürzt, weiter mit von/bis oder gezielt mit frage]" : teil);
       }
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
     }
@@ -1397,7 +1397,7 @@ authM.onAuthStateChanged(auth, zeige);
         const r = await I.rolle(I.ROLLEN.allgemein, { system: "Du arbeitest Fabian zu (Lehramtsstudium, Apps). Antworte genau, knapp und auf Deutsch. Erfinde nichts. Wenn Dateien, Code oder Zugriffe nötig wären, sag das und schlage vor, den Auftrag an Claude zu geben.",
           nachrichten: [{ rolle: "user", text: text(x.x, 8000) + (kon ? "\n\n[Hintergrund aus Fabians Gedächtnis und Doku, nur nutzen wenn passend:]\n" + kon : "") }], max: 1500, temperatur: 0.4 }, { ende, wer: "besitzer" });
         await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++;
-      } catch (e) { await schreibe(id, { s: "offen", e: "Gemini konnte nicht antworten: " + meldung(e) }); }
+      } catch (e) { { const f = (x.f || 0) + 1; await schreibe(id, { s: "offen", f, e: "Gemini konnte nicht antworten: " + meldung(e), ...(f >= 3 ? { an: "claude", r: "Gemini ist dreimal gescheitert, jetzt für Claude" } : {}) }); } }
     }
     return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "") + (wacht ? ", Wächter: " + wacht + " neu" : "");
   }
@@ -1417,7 +1417,7 @@ authM.onAuthStateChanged(auth, zeige);
       const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
       if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
       const t0 = Date.now();
-      try { const text = await werkzeug(name, arg, a); await protokoll(a, name, arg, Date.now() - t0, true, String(text).length, [...String(text).matchAll(/\n— .+? \(([^)\n]{2,60})\), [\d.]+ s/g)].map((x) => x[1]).slice(0, 4).join(",")); return antwort({ content: [{ type: "text", text }] }); }
+      try { let text = await werkzeug(name, arg, a); if (text.length > 15000 && !arg.frage && /^(repo_lesen|unterlagen_lesen|ablage_lesen|web_lesen|datei_lesen)$/.test(name)) text += "\n\n[Tipp: über 15.000 Zeichen. Mit frage liest ein kostenloses Modell und du bekommst nur die Antwort, das spart Kontingent.]"; await protokoll(a, name, arg, Date.now() - t0, true, String(text).length, [...String(text).matchAll(/\n— .+? \(([^)\n]{2,60})\), [\d.]+ s/g)].map((x) => x[1]).slice(0, 4).join(",")); return antwort({ content: [{ type: "text", text }] }); }
       catch (e) { await protokoll(a, name, arg, Date.now() - t0, false, 0); return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
     }
     return fehler(-32601, "Methode unbekannt");

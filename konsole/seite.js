@@ -54,7 +54,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, st === "erledigt" ? 6 : 20);
       for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
-        if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise")); if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); sp.append(c); }
+        if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
+        if (st === "frage") { const ant = el("input", "", "", { placeholder: "Antwort …" }), senden = el("button", "Antworten", "bar-knopf"); senden.type = "button";
+          senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => idToken()).then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).catch(() => {}); };
+          c.append(ant, senden); } if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); sp.append(c); }
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
   }

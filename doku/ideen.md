@@ -1,6 +1,6 @@
 # Ideen für die KI-Zentrale (Nacht 16.12.2026)
 
-Umgesetzt: Auftragsformular + Brett, sofortiges Abholen, Vorarbeit für Claude/Codex, Morgenbriefing, Webseiten im Auftrag lesen, auftrag_neu, kürzere MCP-Anweisung.
+Umgesetzt: Fristen-Wächter, wiederkehrende Aufträge, Gedächtnis-Wartung (Meldung), Rückfrage-Antwort auf der Karte, lange Antworten mit Tipp, Auftragsformular + Brett, sofortiges Abholen, Vorarbeit für Claude/Codex, Morgenbriefing, Webseiten im Auftrag lesen, auftrag_neu, kürzere MCP-Anweisung.
 
 Offen, nach Nutzen sortiert:
 1. Claude-Abholer als geplante Sitzung (Claude-Code-Routine, z. B. morgens): liest nur auftraege_lesen, arbeitet offene Claude-Aufträge ab. Kostet bei jedem Lauf Kontingent, darum nur 1-2 mal täglich.
