@@ -10,6 +10,7 @@ let doc = { eintraege: {
   a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 },
   a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
   a7abc: { x: "Doppelt?", an: "egal", s: "arbeit", wer: "Codex", t: 1, te: Date.now() - 600000 },
+  a8abc: { x: "Wochenplan für 5 Tage", an: "gemini", s: "offen", t: 5 },
   a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
 let netzPatch = null;
 const holen = async (url, opt = {}) => {
@@ -47,4 +48,6 @@ ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldu
 ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
 ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
+blobs.arbeiterlauf = "0"; await A.arbeiter();
+ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

@@ -59,12 +59,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   function brett() {
     const k = el("div", "", "cols");
     for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st && passt(x)).slice(0, st === "erledigt" && !BF.q ? 6 : 20);
-      for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
+      for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.setAttribute("aria-label", "Auftrag ausblenden"); w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
         if (st === "frage") { const ant = el("input", "", "", { placeholder: "Antwort …" }), senden = el("button", "Antworten", "bar-knopf"); senden.type = "button";
           senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => idToken()).then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).catch(() => {}); };
-          c.append(ant, senden); } if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); sp.append(c); }
+          c.append(ant, senden); } if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); if (x.f) c.append(el("p", "Versuche: " + x.f + (x.s === "offen" && x.e ? " · letzter Fehler: " + String(x.e).slice(0, 160) : ""), "leise")); sp.append(c); }
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
   }
@@ -82,7 +82,11 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const sq = el("input", "", "", { placeholder: "Suchen ( / ) · neu ( n ) · Gedächtnis ( s )", type: "search" }), fa = el("select"); for (const [w, n] of [["", "alle KIs"], ["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["auto", "automatisch"], ["egal", "egal"]]) fa.append(new Option(n, w));
     const filt = () => { BF.q = sq.value.trim().toLowerCase(); BF.an = fa.value; if (brettBox && brettBox.isConnected) brettBox.replaceChildren(brett()); }; sq.oninput = filt; fa.onchange = filt; feld.neu = t; feld.suche = sq;
     const fz2 = el("div", "", "zeile"); fz2.append(sq, fa);
-    const p = el("div", "", "panel"); brettBox = el("div"); brettBox.append(brett()); p.append(el("h4", "Aufträge"), t, z, fehlerZ, fz2, brettBox); inhalt.append(p);
+    t.setAttribute("aria-label", "Neuer Auftrag"); an.setAttribute("aria-label", "Für welche KI"); pr.setAttribute("aria-label", "Projekt"); rh.setAttribute("aria-label", "Wiederholung"); sq.setAttribute("aria-label", "Aufträge suchen"); fa.setAttribute("aria-label", "Nach KI filtern");
+    const VORL = [["Wochenplan", "Wochenplan für die nächsten 7 Tage", "gemini", ""], ["Lernzettel aus Video", "Lernzettel aus diesem Video: https://", "claude", "studium"], ["Abgabe prüfen", "Prüfe meine Abgabe gegen Aufgabenblatt und Abgabe-Hinweise (Fach und Aufgabe: ): fehlt etwas, stimmt die Form?", "claude", "studium"], ["Mails zusammenfassen", "Fasse meine neuen Uni-Mails der letzten 3 Tage zusammen und nenne Fristen.", "gemini", "studium"], ["Frist vorbereiten", "Bereite diese Frist vor (Checkliste und passende Unterlagen): ", "gemini", "studium"], ["Code ändern", "Ändere im Repo (klausurtrainer, kraftbuch oder ki-zentrale): ", "claude", ""]];
+    const vz = el("div", "", "zeile"); vz.setAttribute("role", "group"); vz.setAttribute("aria-label", "Vorlagen");
+    for (const [n, tx, w, pj] of VORL) { const b = el("button", n, "bar-knopf"); b.type = "button"; b.onclick = () => { t.value = tx; an.value = w; pr.value = pj; t.focus(); t.setSelectionRange(tx.length, tx.length); }; vz.append(b); }
+    const p = el("div", "", "panel"); brettBox = el("div"); brettBox.append(brett()); p.append(el("h4", "Aufträge"), vz, t, z, fehlerZ, fz2, brettBox); inhalt.append(p);
   };
 
   ansichten.ki = () => {
@@ -101,7 +105,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const F = { wer: "", p: "" };
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
     ansichten.hintergrund = () => {
-    const sel = (name, opt) => { const s = el("select"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
+    const sel = (name, opt) => { const s = el("select"); s.setAttribute("aria-label", name === "KI" ? "Protokoll nach KI filtern" : "Protokoll nach Projekt filtern"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     { const je = new Map(); for (const e of D.log) if (e.ok !== false && typeof e.n === "number") { const r = je.get(e.w) || { s: 0, c: 0 }; r.s += e.n; r.c++; je.set(e.w, r); }
       const top = [...je].map(([w, r]) => [w, Math.round(r.s / r.c), r.c]).sort((x, y) => y[1] - x[1]).slice(0, 5);
       if (top.length) inhalt.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise mono")); }
@@ -133,7 +137,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
           if (!j.ok) bad++; erg.append(el("p", (j.ok ? "✓ " : "✗ ") + w + (j.ms != null ? " · " + j.ms + " ms" : "") + (j.n != null ? " · " + j.n + " Zeichen" : "") + (j.ok ? "" : " · " + (j.meldung || "")))); }
         erg.append(el("p", bad ? bad + " Fehler. Fehlerzeilen kopieren und Claude zeigen." : "Alles in Ordnung (" + l.werkzeuge.length + " von " + l.summe + " Werkzeugen geprüft, schreibende nie).")); }
       catch (e) { erg.append(el("p", "Selbsttest abgebrochen: " + (e && e.message ? e.message : e))); } st.disabled = false; };
-    p.append(st, erg);
+    const sk = el("button", "Sicherung laden (Gedächtnis und Aufträge als Datei)", "bar-knopf"); sk.type = "button";
+    sk.onclick = async () => { sk.disabled = true; try { const r = await fetch("/api/sicherung", { headers: { authorization: "Bearer " + await idToken() } }); if (!r.ok) throw new Error(r.status); const b = await r.blob(), a = el("a"); a.href = URL.createObjectURL(b); a.download = "ki-zentrale-sicherung-" + new Date().toISOString().slice(0, 10) + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) { erg.replaceChildren(el("p", "Sicherung fehlgeschlagen: " + (e && e.message ? e.message : e))); } sk.disabled = false; };
+    p.append(st, sk, el("a", "Hilfe: was kann was?", "", { href: "/konsole/hilfe", target: "_blank", rel: "noopener" }), erg);
     inhalt.append(p);
   };
 

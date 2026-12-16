@@ -12,6 +12,7 @@ let doc = { eintraege: {
   a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 },
   a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
   a7abc: { x: "Doppelt?", an: "egal", s: "arbeit", wer: "Codex", t: 1, te: Date.now() - 600000 },
+  a8abc: { x: "Wochenplan für 5 Tage", an: "gemini", s: "offen", t: 5 },
   a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
 let netzPatch = null;
 const holen = async (url, opt = {}) => {
@@ -50,4 +51,8 @@ ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Net
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
 ok(netzPatch && netzPatch.f.lang && netzPatch.f.lang.f[0] === "Achtung: wichtig" && /^Zusammenfassung/.test(netzPatch.f.lang.f[1]) && netzPatch.f.lang.f.length === 6 && /fv/.test(netzPatch.url) && !/k1/.test(netzPatch.url), "Montag: langer Knoten wird verdichtet, Warnung bleibt, nur dieser Knoten wird geschrieben");
 ok(Object.keys(e).some((k) => /^gw\d{8}$/.test(k)) && Object.keys(e).some((k) => /^gv\d{8}$/.test(k)), "Montag: Wartungsmeldung und Verdichtungsmeldung angelegt");
+blobs.arbeiterlauf = "0"; await A.arbeiter();
+ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
+ok(blobs["sicherung-letzte"] === "2026-12-21" && /Doppelt/.test(blobs["sicherung-" + (Math.floor(Date.UTC(2026, 11, 21, 10) / (7 * 864e5)) % 4)] || ""), "Montag: wöchentliche Sicherung im Speicher");
+ok(Object.keys(e).some((k) => /^wp\d{8}$/.test(k)), "Montag: automatischer Wochenplan-Auftrag");
 console.log(fehler ? `Arbeiter Montag: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter Montag: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

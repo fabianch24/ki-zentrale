@@ -134,7 +134,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 39 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
 ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
 const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
@@ -180,8 +180,11 @@ ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: 
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const hilfe = await anfrage("/konsole/hilfe"), hilfeT = await hilfe.text();
+ok(hilfe.status === 200 && /Hilfe/.test(hilfeT) && /tagesstart/.test(hilfeT) && /wochenplan/.test(hilfeT) && !/<script/i.test(hilfeT) && /default-src 'none'/.test(hilfe.headers.get("content-security-policy")), "Hilfe-Seite: öffentlich, ohne Skript, listet die Werkzeuge");
+const sic = await anfrage("/api/sicherung"); ok(sic.status === 401, "Sicherung ohne Anmeldung: 401");
 const st0 = await anfrage("/api/selbsttest"); ok(st0.status === 401, "Selbsttest ohne Anmeldung: 401");
-const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 38, "Selbsttest: Liste der prüfbaren Werkzeuge");
+const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 39, "Selbsttest: Liste der prüfbaren Werkzeuge");
 const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
 const fa0 = await anfrage("/api/faehigkeiten");
 ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
