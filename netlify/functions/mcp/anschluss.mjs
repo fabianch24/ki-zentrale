@@ -216,7 +216,7 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
 WERKZEUGE.push({ name: "auftrag_neu", title: "Neuen Auftrag ins Auftragsbrett legen",
   description: "Legt einen Auftrag ins Konsolen-Auftragsbrett (z. B. Folgearbeit für eine andere KI oder Massenarbeit). an: auto (Standard; Texte gehen an Gemini kostenlos, Code/Repo-Arbeit an Claude), claude, codex, gemini, egal. Kostenlose Aufträge beantwortet der Server innerhalb weniger Minuten selbst.",
-  inputSchema: { type: "object", properties: { text: { type: "string" }, an: { type: "string", enum: ["auto", "claude", "codex", "gemini", "egal"] }, projekt: { type: "string", enum: ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"] } }, required: ["text"] } });
+  inputSchema: { type: "object", properties: { text: { type: "string" }, an: { type: "string", enum: ["auto", "claude", "codex", "gemini", "egal"] }, projekt: { type: "string", enum: ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"] }, rhythmus: { type: "string", enum: ["taeglich", "woechentlich"], description: "Wiederholt den Auftrag nach jeder Erledigung." } }, required: ["text"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
 WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
   description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
@@ -726,7 +726,7 @@ authM.onAuthStateChanged(auth, zeige);
       const x = text(arg.text, 8000); if (!x) throw new Error("text fehlt");
       const an = ["auto", "claude", "codex", "gemini", "egal"].includes(arg.an) ? arg.an : "auto", id = "a" + jetzt().toString(36) + Math.random().toString(36).slice(2, 5);
       const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "auftraege") + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
-        body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore({ x, an, s: "offen", t: jetzt(), wer0: a.wer || "ki", ...(["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"].includes(arg.projekt) ? { p: arg.projekt } : {}) }) } } } } }), signal: AbortSignal.timeout(8000) });
+        body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore({ x, an, s: "offen", t: jetzt(), wer0: a.wer || "ki", ...(arg.rhythmus === "taeglich" || arg.rhythmus === "woechentlich" ? { rh: arg.rhythmus } : {}), ...(["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"].includes(arg.projekt) ? { p: arg.projekt } : {}) }) } } } } }), signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw new Error("Auftrag nicht gespeichert (Firestore " + r.status + ").");
       return "Auftrag " + id + " angelegt (für " + an + ").";
     }
@@ -1352,6 +1352,33 @@ authM.onAuthStateChanged(auth, zeige);
         await schreibe(mbId, { x: "Morgenbriefing " + heuteTag + " (automatisch)", an: "gemini", s: "erledigt", t: jetzt(), te: jetzt(), wer: "Server", p: "ki-zentrale", e: text(briefing, 4000), b: "automatisch aus tagesstart" + (kurz ? " + kostenlose Zusammenfassung" : "") });
       } catch (e) { /* nächster Lauf versucht es wieder */ }
     }
+    // Wächter (ab 16.12.2026, kostenlos, nur Aufträge anlegen oder melden, nie löschen; ausschalten: WAECHTER=aus):
+    // 1. Fristen: termin-Knoten mit Datum in den nächsten 3 Tagen werden zu einem Auftrag (Gemini macht eine Checkliste mit Hintergrund aus Unterlagen und Gedächtnis).
+    // 2. Wiederkehrende Aufträge (Feld rh = taeglich | woechentlich): nach Erledigung entsteht eine frische Kopie.
+    // 3. Montags: Gedächtnis-Wartung als Meldung (lose Knoten, Doppelte).
+    let wacht = 0;
+    if (env("WAECHTER") !== "aus" && jetzt() < ende - 12000) {
+      const neuerAuftrag = async (id, feld) => { if (m[id]) return false; if (await schreibe(id, feld)) { m[id] = feld; wacht++; return true; } return false; };
+      try {
+        for (const [id, x] of Object.entries(m)) if (x && !x.weg && x.s === "erledigt" && x.rh && /^[a-z][a-z0-9]{3,30}$/.test(id) && jetzt() - (x.te || x.t || 0) > (x.rh === "woechentlich" ? 6.9 : 0.95) * 864e5) {
+          const nid = "w" + jetzt().toString(36) + Math.random().toString(36).slice(2, 4);
+          if (await neuerAuftrag(nid, { x: x.x, an: x.an || "auto", s: "offen", t: jetzt(), rh: x.rh, ...(x.p ? { p: x.p } : {}) })) await schreibe(id, { rh: "" });
+        }
+        const { netz } = await netzLesen(A), heute0 = new Date(heuteTag).getTime(), fr = [];
+        for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }
+        for (const { k, tage, d } of fr.slice(0, 3)) {
+          let h = 0; for (const c of String(k.n)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+          await neuerAuftrag("fw" + d.replace(/-/g, "") + h.toString(36), { x: "Frist " + (tage === 0 ? "heute" : "in " + tage + (tage === 1 ? " Tag" : " Tagen")) + " (" + d + "): " + text(String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}/, ""), 160) + (k.p ? " (" + k.p + ")" : "") + ". Mach daraus eine kurze Checkliste: was ist bis dahin zu tun, welche Unterlagen helfen? Nichts erfinden.", an: "gemini", s: "offen", t: jetzt(), ...(k.p ? { p: k.p } : {}) });
+        }
+        if (new Date(jetzt()).getUTCDay() === 1) {
+          const L = netzLose(netz), name = (id) => (netz.knoten[id] || {}).n || id, gruppen = new Map();
+          for (const [id, k] of Object.entries(netz.knoten || {})) { const z = String(k.n || "").toLowerCase().replace(/[^a-z0-9äöüß]/g, ""); if (z) gruppen.set(z, [...(gruppen.get(z) || []), k.n]); }
+          const dopp = [...gruppen.values()].filter((g) => g.length > 1).slice(0, 10).map((g) => g.join(" = ")), lose = L.lose.slice(0, 15).map(name), inseln = L.inseln.slice(0, 5).map((g) => g.slice(0, 4).map(name).join(", "));
+          if (dopp.length || lose.length || inseln.length) await neuerAuftrag("gw" + heuteTag.replace(/-/g, ""), { x: "Gedächtnis-Wartung " + heuteTag + " (nur Meldung)", an: "gemini", s: "erledigt", t: jetzt(), te: jetzt(), wer: "Server", p: "ki-zentrale", b: "automatisch aus dem Gedächtnisnetz",
+            e: text((dopp.length ? "Doppelte Namen: " + dopp.join("; ") + "\n" : "") + (lose.length ? "Ohne Verbindung: " + lose.join(", ") + "\n" : "") + (inseln.length ? "Abgetrennte Inseln: " + inseln.join(" | ") + "\n" : "") + "Aufräumen mit gedaechtnis_pflegen (nichts wurde geändert).", 3000) });
+        }
+      } catch (e) { /* nächster Lauf */ }
+    }
     // Vorarbeit für Claude/Codex-Aufträge: einmal Treffer sammeln und am Auftrag speichern (Feld v), damit die KI nicht selbst suchen muss
     let vor = 0;
     for (const [id, x] of Object.entries(m).filter(([, y]) => y && !y.weg && (y.s || "offen") === "offen" && (y.an === "claude" || y.an === "codex") && !y.v).sort((p, q) => (p[1].t || 0) - (q[1].t || 0)).slice(0, 3)) {
@@ -1372,7 +1399,7 @@ authM.onAuthStateChanged(auth, zeige);
         await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++;
       } catch (e) { await schreibe(id, { s: "offen", e: "Gemini konnte nicht antworten: " + meldung(e) }); }
     }
-    return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "");
+    return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "") + (wacht ? ", Wächter: " + wacht + " neu" : "");
   }
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });

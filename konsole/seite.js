@@ -53,18 +53,19 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const k = el("div", "", "cols");
     for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st).slice(0, st === "erledigt" ? 6 : 20);
       for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
-        c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : ""), "leise mono"));
+        c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise")); if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); sp.append(c); }
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
   }
   ansichten.auftraege = () => {
     const t = el("textarea"); t.placeholder = "Was soll erledigt werden? Wird automatisch abgeholt.";
-    const an = el("select"), pr = el("select"); for (const [w, n] of [["auto", "Für: automatisch (kostenlos, wenn möglich)"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos)"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
+    const an = el("select"), pr = el("select"), rh = el("select"); for (const [w, n] of [["", "Einmalig"], ["taeglich", "Täglich wiederholen"], ["woechentlich", "Wöchentlich wiederholen"]]) rh.append(new Option(n, w));
+    for (const [w, n] of [["auto", "Für: automatisch (kostenlos, wenn möglich)"], ["claude", "Für: Claude"], ["codex", "Für: Codex"], ["gemini", "Für: Gemini (kostenlos)"], ["egal", "Für: egal wer"]]) an.append(new Option(n, w));
     pr.append(new Option("Projekt: keins", "")); for (const p of PROJEKTE) pr.append(new Option("Projekt: " + p.name, p.id));
-    const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, los); const fehlerZ = el("p", "", "leise");
+    const los = el("button", "Auftrag senden", "ak"), z = el("div", "", "zeile"); z.append(an, pr, rh, los); const fehlerZ = el("p", "", "leise");
     const senden = async () => { const x = t.value.trim(); if (!x) return; los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}) } } }, { merge: true }); t.value = ""; fehlerZ.textContent = "Gesendet. Kostenlose Aufträge werden sofort bearbeitet, die anderen holt die KI beim nächsten Start ab.";
+      try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 8000), an: an.value, s: "offen", t: Date.now(), ...(pr.value ? { p: pr.value } : {}), ...(rh.value ? { rh: rh.value } : {}) } } }, { merge: true }); t.value = ""; fehlerZ.textContent = "Gesendet. Kostenlose Aufträge werden sofort bearbeitet, die anderen holt die KI beim nächsten Start ab.";
         if (an.value === "auto" || an.value === "gemini" || an.value === "claude" || an.value === "codex") idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) fehlerZ.textContent = j.meldung; }).catch(() => {}); }
       catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
     los.onclick = senden; t.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
