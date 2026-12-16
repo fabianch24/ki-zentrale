@@ -135,6 +135,10 @@ ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools 
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
 ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
+ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
+const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
+ok(/Sb1/.test(vg.result.messages[0].content.text) && vg.result.messages[0].role === "user", "prompts/get: Vorlage mit Argument");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
