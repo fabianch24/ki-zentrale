@@ -12,3 +12,8 @@ Offen, nach Nutzen sortiert:
 7. Embeddings-Suche im Gedächtnis (kostenlos über Gemini-Embeddings), statt reiner Stichwortsuche.
 8. Codex am PC anbinden: `codex mcp add ki-zentrale --url https://fabians-ki-zentrale.netlify.app/mcp`, dann `codex mcp login ki-zentrale`.
 9. MCP-Antworten messen: Länge je Werkzeug im Protokoll (Feld n) auswerten und die längsten kürzen.
+
+## Nachtrag 17.12.2026 (live gesehen)
+- Der Arbeiter lief nach dem ersten Deploy wirklich: Morgenbriefing und Frist-Auftrag „Sb1 Abgabe 4“ wurden angelegt und von Gemini mit Gedächtnis-Kontext beantwortet (über auftraege_lesen aus der Cloud-Sitzung gesehen).
+- Offen: Wochenplan als Vorlage und montags automatisch (umgesetzt), Konsolen-Block dafür bewusst nicht (Leitlinie: keine Studieninhalte in der Konsole).
+- Ideen: Rückfrage-Knopf „Vorschlag übernehmen“ bei Gemini-Antworten; Auftrag „Mails zusammenfassen“ täglich per Rhythmus; Hilfe-Seite mit Beispielaufträgen.
