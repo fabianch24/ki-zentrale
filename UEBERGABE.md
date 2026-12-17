@@ -73,3 +73,9 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Tests: anschluss 124, arbeiter 19, arbeiter_montag 21, konsole_vorschau (Playwright, `NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs` nach `python3 bauen.py`).
 - Format der Lernkarten: doku/lernkarten-format.md. Ideen: doku/ideen.md. Recherche: doku/recherche-hubs.md.
 - Code liegt auf Zweig claude/project-thread-te26o1, noch nicht auf main (Merge ab 1.1.2027). ntfy bleibt aus (NTFY_THEMA nicht gesetzt).
+
+## Runde 5 (17.12.2026)
+- tagesstart ist jetzt kompakt (unter 1.500 Zeichen); `voll: true` liefert die lange Fassung (Morgenbriefing und Wochenplan nutzen sie).
+- Schutz vor versteckten KI-Anweisungen: `injektion()` in anleitungen.mjs (deutsche und englische Muster, Umschreibungen, Leetspeak, einzelne Buchstaben, unsichtbare Zeichen, HTML-Kommentare). Wird bei Fremdtext-Werkzeugen (Unterlagen, Mails, Web, Dateien, Ablage, Skills, Video, Bild) automatisch als „⚠ INJEKTIONSVERDACHT“ angehängt, auch bei Webseiten in Konsolen-Aufträgen. Tests: tests/schutz_test.mjs (26). Grenzen: erkennt nur bekannte Muster, geschickte Umschreibungen können durchrutschen; Hinweis ist Warnung, kein Beweis.
+- Ladezeit der Konsole: Vorabladen (modulepreload) von Firebase und Konsolenskript, Firebase-Teile parallel statt nacheinander, Gedächtnisnetz erst nach dem ersten Zeichnen geladen.
+- Randfalltest in anschluss_test: jedes Werkzeug mit leeren, falsch getypten und riesigen Argumenten (126 Prüfungen).

@@ -204,12 +204,13 @@ const vx = await anfrage("/api/video/chunk?offset=0&ende=1&ziel=" + encodeURICom
 ok(vx.status === 400, "Video-Upload: fremde Ziel-Adresse abgelehnt");
 const vl2 = await ruf("video_ansehen", { liste: true });
 ok(!vl2.isError, "video_ansehen mit liste läuft");
-const ts = await ruf("tagesstart", {});
+const ts = await ruf("tagesstart", { voll: true });
 ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 ok(!/Uni-Mails/.test(ts.content[0].text), "tagesstart ohne Mail-Zugang: kein Mail-Abschnitt");
 Object.assign(ENV, { UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "pw" });
 mailNachbau = () => ({ on() {}, async connect() {}, async getMailboxLock() { return { release() {} }; }, async search() { return [5]; }, async *fetch() { yield { uid: 5, envelope: { date: new Date("2026-12-14T10:00:00Z"), subject: "Abgabe verschoben", from: [{ address: "doz@uni-frankfurt.de" }] }, flags: new Set() }; }, async logout() {} });
-const ts2 = await ruf("tagesstart", {});
+const ts2 = await ruf("tagesstart", { voll: true });
+{ const k = await ruf("tagesstart", {}); ok(!k.isError && k.content[0].text.length < 1500 && /Fristen:/.test(k.content[0].text) && /Aufträge:/.test(k.content[0].text), "tagesstart kompakt: unter 1.500 Zeichen (" + k.content[0].text.length + ")"); }
 ok(/Neue Uni-Mails/.test(ts2.content[0].text) && /Abgabe verschoben/.test(ts2.content[0].text), "tagesstart zeigt ungelesene Uni-Mails");
 mailNachbau = () => ({ on() {}, async connect() { throw new Error("kaputt"); }, async logout() {} });
 ok(!(await ruf("tagesstart", {})).isError, "tagesstart bei Mail-Fehler weiter ok");
@@ -337,5 +338,10 @@ ENV.KI_NUTZER = "fabian@test.de";
 ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
 { const k = await (await anfrage("/konsole")).text(); ok(k.includes(".neo") && k.includes("/konsole-seite.js") && !k.includes("background:#2f6fde"), "Konsole: Design des Entwurfs und Seitenskript sind in der Hülle"); }
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
+// Randfälle (17.12.2026): jedes Werkzeug mit leeren, falsch getypten und riesigen Argumenten: nie ein Absturz, immer eine geordnete Antwort
+{ const liste = (await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/list" })).json()).result.tools; let schlecht = [];
+  const Fälle = [{}, { suche: 5, text: {}, frage: [], anzahl: "abc", pfad: null }, { text: "x".repeat(200000), frage: "y".repeat(50000), suche: "z".repeat(50000), pfad: "../../etc/passwd", repo: "gibtesnicht" }, { suche: "'; DROP --", thema: "<script>alert(1)</script>", url: "javascript:alert(1)" }];
+  for (const w of liste) for (const [i, fall] of Fälle.entries()) { try { const r = await ruf(w.name, fall); if (!r || !Array.isArray(r.content) || typeof r.content[0].text !== "string") schlecht.push(w.name + "#" + i + " ohne geordnete Antwort"); } catch (e) { schlecht.push(w.name + "#" + i + " " + e.message); } }
+  ok(!schlecht.length, "Randfälle: " + schlecht.slice(0, 5).join("; ")); }
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);
