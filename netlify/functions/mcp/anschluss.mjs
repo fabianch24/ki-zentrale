@@ -731,9 +731,9 @@ authM.onAuthStateChanged(auth, zeige);
         const of = punkte.slice(0, 4).map((k) => (k.p ? "[" + k.p.slice(0, 6) + "] " : "") + kz(k.n, 55));
         const ml = mails ? mails.split("\n").filter((z) => z.startsWith("uid")) : [];
         const au = /^\s*Keine offenen/i.test(auftraege) ? "keine offen" : kz(auftraege, 450);
-        return (kz("Heute " + tag + (proj ? " · " + proj : "") + "\nFristen: " + (fr.length ? fr.join("; ") : "keine") + (fristen.length > 5 ? " (+" + (fristen.length - 5) + ")" : "") +
+        return (("Heute " + tag + (proj ? " · " + proj : "") + "\nFristen: " + (fr.length ? fr.join("; ") : "keine") + (fristen.length > 5 ? " (+" + (fristen.length - 5) + ")" : "") +
           "\nOffen: " + (of.length ? of.join("; ") : "keine") + (punkte.length > 4 ? " (+" + (punkte.length - 4) + ")" : "") +
-          (ml.length ? "\nNeue Uni-Mails: " + ml.length + " (unimail_suchen; " + kz(ml[0], 70) + ")" : "") + "\nAufträge: " + au, 1440)) + "\n(Alles ausführlich: voll: true)";
+          (ml.length ? "\nNeue Uni-Mails: " + ml.length + " (unimail_suchen; " + kz(ml[0], 70) + ")" : "") + "\nAufträge: " + au).slice(0, 1440)) + "\n(Alles ausführlich: voll: true)";
       }
       return "Heute " + new Date(jetzt()).toISOString().slice(0, 10) + (proj ? " · " + proj : "") + "\n\nFristen:\n" + (fristen.length ? fristen.slice(0, 8).map((x) => "- " + new Date(x.t).toISOString().slice(0, 10) + " " + x.n + " (" + (x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : "in " + x.tage + " Tagen") + ")").join("\n") : "- keine") +
         "\n\nOffene Punkte:\n" + (punkte.length ? punkte.slice(0, 15).map((k) => "- " + (k.p ? "[" + k.p + "] " : "") + k.n + (k.f && k.f[0] ? ": " + String(k.f[0]).slice(0, 150) : "")).join("\n") : "- keine") +
