@@ -67,3 +67,9 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Pflege statt Anhängen: Am Ende den Abschnitt „Stand“ hier ersetzen (nicht verlängern), Versionsdetails ins Änderungsprotokoll.
 
 - **Fähigkeiten-Feld (14.12.2026):** Rechte Spalte der Konsole zeigt alle Werkzeuge gruppiert (Satz, Status bereit / braucht Schlüssel), geladen von GET /api/faehigkeiten (nur Fabian, aus WERKZEUGE erzeugt). Neues Werkzeug: Gruppe und Satz in FAEHIG (anschluss.mjs) eintragen, sonst steht es unter „Weitere“; Schlüssel-Prüfung in noetig(). Arbeitswege (WEGE in anschluss.mjs, auch in der MCP-Anweisung) und Kennzeichnung ändernder Werkzeuge (MCP-Annotations destructiveHint, AENDERT_HART; in der Konsole „ändert“/„schreibt“). Entfernt auf Fabians Wunsch: Video-/Bild-Upload-Feld, Formular „Neuer Auftrag“ und Auftragsbrett (Aufträge kommen jetzt über den Koordinator; Daten und auftraege_lesen bleiben).
+
+## Endstand Nachtsitzung 16./17.12.2026
+- 40 Werkzeuge (neu: wochenplan, lernkarten, auftrag_neu). Konsole: Statistik-Knopf in der Kopfzeile (Aufrufe je Tag, kostenlos vs. Claude, Token-Ersparnis als Faustformel), „Gedächtnis aufräumen“ in Hintergrund (Vorschläge, Änderung erst nach zweitem Klick), Hilfeseite /konsole/hilfe.
+- Tests: anschluss 124, arbeiter 19, arbeiter_montag 21, konsole_vorschau (Playwright, `NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs` nach `python3 bauen.py`).
+- Format der Lernkarten: doku/lernkarten-format.md. Ideen: doku/ideen.md. Recherche: doku/recherche-hubs.md.
+- Code liegt auf Zweig claude/project-thread-te26o1, noch nicht auf main (Merge ab 1.1.2027). ntfy bleibt aus (NTFY_THEMA nicht gesetzt).

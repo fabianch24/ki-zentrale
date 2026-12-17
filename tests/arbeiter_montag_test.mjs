@@ -26,7 +26,7 @@ const holen = async (url, opt = {}) => {
 };
 const blobs = {};
 const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
-const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async () => ({ text: "Kurze Antwort, die deutlich länger als vierzig Zeichen ist, damit sie gilt.", id: "gem" }) } };
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort, die deutlich länger als vierzig Zeichen ist, damit sie gilt.", id: "gem" }) } };
 const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
 ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
 ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
@@ -55,4 +55,6 @@ blobs.arbeiterlauf = "0"; await A.arbeiter();
 ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
 ok(blobs["sicherung-letzte"] === "2026-12-21" && /Doppelt/.test(blobs["sicherung-" + (Math.floor(Date.UTC(2026, 11, 21, 10) / (7 * 864e5)) % 4)] || ""), "Montag: wöchentliche Sicherung im Speicher");
 ok(Object.keys(e).some((k) => /^wp\d{8}$/.test(k)), "Montag: automatischer Wochenplan-Auftrag");
+const lk = await A.intern.werkzeug("lernkarten", { thema: "Morpheme", text: "Ein Morphem ist die kleinste bedeutungstragende Einheit (Folie 26).", anzahl: 5 }, zg);
+ok(/^1 Karten/.test(lk) && /Was ist ein Morphem/.test(lk) && /"ungeprueft":true/.test(lk), "lernkarten: JSON aus der Modellantwort, leere Karten verworfen");
 console.log(fehler ? `Arbeiter Montag: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter Montag: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

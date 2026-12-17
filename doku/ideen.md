@@ -17,3 +17,5 @@ Offen, nach Nutzen sortiert:
 - Der Arbeiter lief nach dem ersten Deploy wirklich: Morgenbriefing und Frist-Auftrag „Sb1 Abgabe 4“ wurden angelegt und von Gemini mit Gedächtnis-Kontext beantwortet (über auftraege_lesen aus der Cloud-Sitzung gesehen).
 - Offen: Wochenplan als Vorlage und montags automatisch (umgesetzt), Konsolen-Block dafür bewusst nicht (Leitlinie: keine Studieninhalte in der Konsole).
 - Ideen: Rückfrage-Knopf „Vorschlag übernehmen“ bei Gemini-Antworten; Auftrag „Mails zusammenfassen“ täglich per Rhythmus; Hilfe-Seite mit Beispielaufträgen.
+
+- 17.12.: Embedding-Suche (semantisch) statt Wortstamm; Claude-Abholer erst, wenn Kontingent es erlaubt; Statistik je Woche speichern statt nur 300 Protokolleinträge.

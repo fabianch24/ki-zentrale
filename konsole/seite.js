@@ -38,8 +38,26 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     kopf.append(el("b", name), el("a", "In neuem Tab öffnen", "", { href: url, target: "_blank", rel: "noopener" }), ...(/uni-frankfurt/.test(url) ? [el("span", "Bleibt es leer, blockiert die Uni das Einbetten: dann „In neuem Tab öffnen“.", "leise")] : []), x);
     fenster = el("div", "", "einbett"); fenster.append(kopf, fr); wf.append(fenster); kopfZeile();
   };
+  const statistik = () => {
+    if (offen === "Statistik") { schliesse(); return; }
+    if (fenster) fenster.remove(); offen = "Statistik";
+    const kopf = el("div", "", "einbett-kopf"), x = el("button", "Schließen", "ghost"); x.type = "button"; x.onclick = schliesse;
+    kopf.append(el("b", "Statistik"), el("span", "Grundlage: die letzten " + D.log.length + " Protokolleinträge", "leise"), x);
+    const f = el("div", "", "statistik"), tage = [], t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    for (let i = 6; i >= 0; i--) { const a = t0.getTime() - i * 864e5; tage.push({ a, frei: 0, claude: 0, sonst: 0 }); }
+    let frei = 0, gesamt = 0, zeichen = 0;
+    for (const e of D.log) { const d = tage.find((t) => e.t >= t.a && e.t < t.a + 864e5); if (!d) continue; gesamt++; if (e.m) { d.frei++; frei++; } else if (e.wer === "claude") d.claude++; else d.sonst++; if (e.m && typeof e.n === "number") zeichen += e.n; }
+    const max = Math.max(1, ...tage.map((t) => t.frei + t.claude + t.sonst));
+    const bal = el("div", "", "st-bal");
+    for (const t of tage) { const sp = el("div", "", "st-spalte", { title: new Date(t.a).toLocaleDateString("de-DE") + ": " + (t.frei + t.claude + t.sonst) + " Aufrufe" }); const teil = (n, k) => { const b = el("div", "", "st-teil " + k); b.style.height = (n / max * 100) + "%"; return b; }; sp.append(teil(t.sonst, "sonst"), teil(t.claude, "claude"), teil(t.frei, "frei"), el("span", new Date(t.a).toLocaleDateString("de-DE", { weekday: "short" }) + " " + (t.frei + t.claude + t.sonst), "st-tag")); bal.append(sp); }
+    const gespart = Math.round(zeichen / 3.5 * 2);
+    f.append(el("p", "Werkzeugaufrufe je Tag (7 Tage): grün = kostenloses Modell, blau = Claude, grau = übrige.", "leise"), bal,
+      el("p", "Diese Woche: " + gesamt + " Aufrufe, davon " + frei + " an kostenlose Modelle (" + (gesamt ? Math.round(frei / gesamt * 100) : 0) + " %)."),
+      el("p", "Grob geschätzt gespart: etwa " + gespart.toLocaleString("de-DE") + " Tokens (Antwortlänge der kostenlosen Modelle ÷ 3,5, mal 2 für das Lesen, das Claude sonst selbst hätte). Das ist eine Faustformel, keine Messung.", "leise"));
+    fenster = el("div", "", "einbett"); fenster.append(kopf, f); wf.append(fenster); kopfZeile();
+  };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Statistik", statistik, offen === "Statistik"),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
@@ -103,12 +121,29 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Hintergrund ---- */
   const F = { wer: "", p: "" };
+  /* ---- Gedächtnis aufräumen (ab 17.12.2026): Vorschläge aus dem Netz, geändert wird nur nach zwei Klicks (Klick, dann „Wirklich?“) ---- */
+  let pflegeOffen = false, sicher = "";
+  const vorschlaege = () => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [], norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9äöüß]/g, ""), gr = new Map(), grad = (id) => ka.filter((e) => e.von === id || e.zu === id).length, out = [];
+    for (const [id, k] of Object.entries(kn)) { const z = norm(k.n); if (z) gr.set(z, [...(gr.get(z) || []), id]); }
+    for (const ids of gr.values()) if (ids.length > 1) { ids.sort((a, b) => grad(b) - grad(a)); out.push({ art: "merge", key: "m" + ids.join("+"), behalte: ids[0], weg: ids.slice(1), text: "Doppelt: " + ids.map((i) => kn[i].n).join(" = ") + " → zusammenführen" }); }
+    for (const [id, k] of Object.entries(kn)) if (id !== "fabian" && k.typ !== "projekt" && !grad(id)) out.push({ art: "lose", key: "l" + id, id, text: "Ohne Verbindung: " + k.n + " → entfernen" });
+    return out.slice(0, 8); };
+  const wende = async (v) => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [];
+    if (v.art === "lose") { await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.id), fs.deleteField()); return; }
+    const bn = { ...kn[v.behalte] }; for (const w of v.weg) { bn.f = [...new Set([...(bn.f || []), ...(kn[w].f || [])])].slice(-12); bn.a = [...new Set([...(bn.a || []), kn[w].n, ...(kn[w].a || [])])].filter((x) => x !== bn.n).slice(0, 8); }
+    const gesehen = new Set(), neuK = ka.map((e) => ({ ...e, von: v.weg.includes(e.von) ? v.behalte : e.von, zu: v.weg.includes(e.zu) ? v.behalte : e.zu })).filter((e) => e.von !== e.zu && !gesehen.has(e.von + "|" + e.zu + "|" + e.rel) && gesehen.add(e.von + "|" + e.zu + "|" + e.rel));
+    await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.behalte), bn, ...v.weg.flatMap((w) => [new fs.FieldPath("knoten", w), fs.deleteField()]), "kanten", neuK); };
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
     ansichten.hintergrund = () => {
     const sel = (name, opt) => { const s = el("select"); s.setAttribute("aria-label", name === "KI" ? "Protokoll nach KI filtern" : "Protokoll nach Projekt filtern"); s.append(new Option(name + ": alle", "")); for (const [v, n] of opt) s.append(new Option(n, v)); s.value = F[name === "KI" ? "wer" : "p"]; s.onchange = () => { F[name === "KI" ? "wer" : "p"] = s.value; neu(); }; return s; };
     { const je = new Map(); for (const e of D.log) if (e.ok !== false && typeof e.n === "number") { const r = je.get(e.w) || { s: 0, c: 0 }; r.s += e.n; r.c++; je.set(e.w, r); }
       const top = [...je].map(([w, r]) => [w, Math.round(r.s / r.c), r.c]).sort((x, y) => y[1] - x[1]).slice(0, 5);
       if (top.length) inhalt.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise mono")); }
+    { const vs = vorschlaege(); if (vs.length) { const d = el("details", "", "pflege"); d.open = pflegeOffen; d.ontoggle = () => { pflegeOffen = d.open; }; const sm = el("summary", "Gedächtnis aufräumen: " + vs.length + " Vorschläge"); d.append(sm);
+      for (const v of vs) { const z = el("div", "", "zeile"), b = el("button", sicher === v.key ? "Wirklich?" : (v.art === "merge" ? "Zusammenführen" : "Entfernen"), "bar-knopf"); b.type = "button";
+        b.onclick = async () => { if (sicher !== v.key) { sicher = v.key; neu(); return; } b.disabled = true; sicher = ""; try { await wende(v); } catch (e) { z.append(el("span", " Nicht möglich: " + (e && e.code ? e.code : e), "leise")); } };
+        z.append(el("span", v.text, "leise"), b); d.append(z); }
+      d.append(el("p", "Geändert wird erst nach dem zweiten Klick. Das Gedächtnis sichert montags automatisch (Sicherung laden).", "leise")); inhalt.append(d); } }
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
     const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p));
     if (!D.log.length) { inhalt.append(el("p", "Noch keine Aufrufe aufgezeichnet.", "leise")); return; }
