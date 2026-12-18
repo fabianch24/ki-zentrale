@@ -1328,8 +1328,8 @@ authM.onAuthStateChanged(auth, zeige);
     return getan + " Aufträge beantwortet";
   }
   async function rpc(m, a) {
-    const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: m.id ?? null, error: { code, message } });
-    if (!m || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
+    const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: (m && m.id) ?? null, error: { code, message } });
+    if (!m || typeof m !== "object" || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
     if (m.id === undefined) return null; // Benachrichtigung (z. B. notifications/initialized)
     if (m.method === "initialize") {
       const gewuenscht = m.params && m.params.protocolVersion;
@@ -1340,7 +1340,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "ping") return antwort({});
     if (m.method === "tools/list") return antwort({ tools: WERKZEUGE });
     if (m.method === "tools/call") {
-      const name = m.params && m.params.name, arg = (m.params && m.params.arguments) || {};
+      const name = m.params && m.params.name, arg = m.params && m.params.arguments && typeof m.params.arguments === "object" && !Array.isArray(m.params.arguments) ? m.params.arguments : {};
       if (!WERKZEUGE.some((w) => w.name === name)) return fehler(-32602, "Unbekanntes Werkzeug");
       const t0 = Date.now();
       try { const text = await werkzeug(name, arg, a); await protokoll(a, name, arg, Date.now() - t0, true, String(text).length, [...String(text).matchAll(/\n— .+? \(([^)\n]{2,60})\), [\d.]+ s/g)].map((x) => x[1]).slice(0, 4).join(",")); return antwort({ content: [{ type: "text", text }] }); }

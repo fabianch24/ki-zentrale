@@ -133,6 +133,14 @@ ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "kt1.gefaelscht")
 const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude", version: "1" } } })).json();
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
+{ // Kaputte Anfragen dürfen nie einen 500er auslösen (null, Zahl, Liste mit null, Argumente als Text)
+  const r1 = await mcp(null), r2 = await mcp(5), r3 = await mcp([null, { jsonrpc: "2.0", id: 9, method: "ping" }]);
+  ok(r1.status === 200 && (await r1.json()).error.code === -32600 && r2.status === 200, "null/Zahl als Anfrage: Fehler -32600 statt 500");
+  const l3 = await r3.json();
+  ok(Array.isArray(l3) && l3.length === 2 && l3[0].error.code === -32600 && l3[1].result, "Liste mit null: nur der kaputte Eintrag scheitert");
+  const r4 = await (await mcp({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "kontext", arguments: "kein objekt" } })).json();
+  ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
+}
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
 ok(liste.result.tools.length === 37 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
