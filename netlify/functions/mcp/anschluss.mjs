@@ -207,9 +207,9 @@ WERKZEUGE.push(
   // Ab 18.12.2026 (Fabian: Drive vom Handy aufräumen, PC aus): verschieben und umbenennen über das Google-Skript, das als Fabian läuft,
   // also auch Dateien, die der Drive-Connector nicht ändern darf (vom PC synchronisierte). Nichts wird gelöscht oder überschrieben.
   { name: "ablage_ordnen", title: "Dokumente\\Claude: verschieben und umbenennen",
-    description: "Verschiebt und benennt Dateien oder Ordner in Dokumente\\Claude um (z. B. Studium), auch vom PC synchronisierte und wenn der PC aus ist. schritte: {von, nach} (Pfade ab Dokumente\\Claude, nach mit neuem Namen; fehlende Zielordner werden angelegt) oder {ordner} (Ordner anlegen) oder {weg} (in den Papierkorb, 30 Tage wiederherstellbar; Fabian erlaubt das, Duplikate lieber nach Studium/_Archiv). Überschrieben wird nie: fehlt die Quelle oder gibt es das Ziel schon, wird der Schritt übersprungen. Höchstens 12 Schritte je Aufruf; erst mit probe: true prüfen.",
+    description: "Verschiebt und benennt Dateien oder Ordner in Dokumente\\Claude um (z. B. Studium), auch vom PC synchronisierte und wenn der PC aus ist. schritte: {von, nach} (Pfade ab Dokumente\\Claude, nach mit neuem Namen; fehlende Zielordner werden angelegt) oder {ordner} (Ordner anlegen) oder {weg} (in den Papierkorb, 30 Tage wiederherstellbar; Fabian erlaubt das, Duplikate lieber nach Studium/_Archiv). Überschrieben wird nie: fehlt die Quelle oder gibt es das Ziel schon, wird der Schritt übersprungen. Höchstens 4 Schritte je Aufruf (Zeitgrenze, mehrere Aufrufe nacheinander, nie gleichzeitig); erst mit probe: true prüfen. Bricht ein Aufruf mit Zeitüberschreitung ab, läuft er meist trotzdem fertig: einfach wiederholen, Erledigtes wird übersprungen.",
     inputSchema: { type: "object", properties: { probe: { type: "boolean", description: "true = nur prüfen, nichts ändern" },
-      schritte: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, nach: { type: "string" }, ordner: { type: "string" }, weg: { type: "string" } } } } }, required: ["schritte"] } });
+      schritte: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: { von: { type: "string" }, nach: { type: "string" }, ordner: { type: "string" }, weg: { type: "string" } } } } }, required: ["schritte"] } });
 // Ab 11.12.2026 (Fabian: „Head-Konsole“, Aufträge dort schreiben statt im Chat): Auftragseingang unter <Website>/konsole,
 // gespeichert in Firestore nutzer/<uid>/daten/auftraege (eintraege.<id> = { x: Text, an: egal|claude|codex|gemini, s: offen|arbeit|frage|erledigt, t, e: Ergebnis, te }).
 // Claude und Codex holen Aufträge mit auftraege_lesen ab und melden mit auftrag_melden zurück; Fabian sieht das live in der Konsole.
@@ -1047,9 +1047,9 @@ authM.onAuthStateChanged(auth, zeige);
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
     }
     if (name === "ablage_ordnen") {
-      const schritte = (Array.isArray(arg.schritte) ? arg.schritte : []).slice(0, 12).map((x) => x && typeof x.weg === "string" ? { weg: x.weg.slice(0, 300) } : x && typeof x.ordner === "string" ? { ordner: x.ordner.slice(0, 300) } : { von: String((x && x.von) || "").slice(0, 300), nach: String((x && x.nach) || "").slice(0, 300) });
+      const schritte = (Array.isArray(arg.schritte) ? arg.schritte : []).slice(0, 4).map((x) => x && typeof x.weg === "string" ? { weg: x.weg.slice(0, 300) } : x && typeof x.ordner === "string" ? { ordner: x.ordner.slice(0, 300) } : { von: String((x && x.von) || "").slice(0, 300), nach: String((x && x.nach) || "").slice(0, 300) });
       if (!schritte.length) throw new Error("schritte fehlt");
-      if ((arg.schritte || []).length > 12) throw new Error("Höchstens 12 Schritte je Aufruf (Zeitgrenze), bitte aufteilen.");
+      if ((arg.schritte || []).length > 4) throw new Error("Höchstens 4 Schritte je Aufruf (Zeitgrenze), bitte aufteilen und nacheinander aufrufen.");
       const j = await ablage(a, { was: "claude-ordnen", schritte, probe: arg.probe === true }), e = j.ergebnisse || [];
       const WORT = { ok: "OK", wuerde: "würde gehen", da: "schon da", fehlt: "übersprungen, Quelle fehlt", "ziel-da": "übersprungen, Ziel gibt es schon", fehler: "Fehler" };
       const n = (st) => e.filter((x) => x.status === st).length;

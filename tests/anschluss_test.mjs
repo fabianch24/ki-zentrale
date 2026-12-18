@@ -319,7 +319,7 @@ const ap = await ruf("ablage_ordnen", { probe: true, schritte: [{ von: "a", nach
 ok(!ap.isError && /Probe \(nichts geändert\): 1 würden gehen/.test(ap.content[0].text), "ablage_ordnen: Probe");
 const aw2 = await ruf("ablage_ordnen", { probe: true, schritte: [{ weg: "Studium/x.pdf" }] });
 ok(!aw2.isError && ablageRuf.schritte[0].weg === "Studium/x.pdf" && /Papierkorb Studium\/x\.pdf/.test(aw2.content[0].text), "ablage_ordnen: weg = Papierkorb");
-ok((await ruf("ablage_ordnen", { schritte: Array.from({ length: 13 }, () => ({ von: "a", nach: "b" })) })).isError, "ablage_ordnen: höchstens 12 Schritte");
+ok((await ruf("ablage_ordnen", { schritte: Array.from({ length: 5 }, () => ({ von: "a", nach: "b" })) })).isError, "ablage_ordnen: höchstens 4 Schritte");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");
