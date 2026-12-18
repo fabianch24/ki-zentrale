@@ -71,6 +71,31 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (e.key === "Escape" && tippt) { t.blur(); return; } if (tippt || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "n" && feld.neu) { e.preventDefault(); feld.neu.focus(); } else if (e.key === "/" && feld.suche) { e.preventDefault(); feld.suche.focus(); } else if (e.key === "s") { const g = document.querySelector('input[placeholder^="Im Gedächtnis"]'); if (g) { e.preventDefault(); g.focus(); } } };
   document.addEventListener("keydown", taste);
+  /* ---- Schnellsuche Strg+K (Idee aus Tide Commander, 18.12.2026): ein Feld über Aufträge, Gedächtnisknoten und Bereiche; Pfeile + Enter, Esc schließt ---- */
+  let schnell = null;
+  const schliesseSchnell = () => { if (schnell) schnell.remove(); schnell = null; };
+  const schnellTreffer = (q) => {
+    q = q.trim().toLowerCase(); const l = [];
+    const hat = (t) => !q || String(t || "").toLowerCase().includes(q);
+    for (const [id, n] of [["ki", "KIs"], ["auf", "Aufträge"], ["hintergrund", "Hintergrund"], ["netz", "Gedächtnisnetz"]]) if (sekt[id] && hat(n)) l.push({ art: "Bereich", t: n, tu: () => sekt[id].scrollIntoView({ block: "start" }) });
+    for (const x of D.auf) if (q && hat((x.x || "") + " " + (x.e || "") + " " + (x.z || "") + " " + (x.p || ""))) l.push({ art: "Auftrag · " + (STAND[x.s || "offen"] || x.s), t: String(x.x || "").slice(0, 90), tu: () => { if (feld.suche) { feld.suche.value = q; BF.q = q; feld.suche.dispatchEvent(new Event("input")); feld.suche.scrollIntoView({ block: "center" }); } } });
+    for (const [id, k] of Object.entries((D.netz && D.netz.knoten) || {})) if (q && k && hat((k.n || "") + " " + (k.p || "") + " " + (k.typ || ""))) l.push({ art: "Gedächtnis · " + (k.typ || "Knoten"), t: String(k.n || id).slice(0, 90), tu: () => { const g = document.querySelector('input[placeholder^="Im Gedächtnis"]'); if (g) { g.value = k.n || id; g.dispatchEvent(new Event("input")); g.scrollIntoView({ block: "center" }); } } });
+    return l.slice(0, 12);
+  };
+  const oeffneSchnell = () => {
+    if (schnell) { schliesseSchnell(); return; }
+    const box = el("div", "", "schnell", { role: "dialog", "aria-label": "Schnellsuche" }), inp = el("input", "", "", { type: "search", placeholder: "Suchen: Aufträge, Gedächtnis, Bereiche …", "aria-label": "Schnellsuche" }), liste = el("ul", "", "schnell-liste");
+    let t = [], sel = 0;
+    const zeige = () => { liste.replaceChildren(); t = schnellTreffer(inp.value); sel = Math.min(sel, Math.max(0, t.length - 1));
+      t.forEach((x, i) => { const li = el("li", "", i === sel ? "an" : ""); li.append(el("span", x.art, "leise mono"), document.createTextNode(" " + x.t)); li.onclick = () => { schliesseSchnell(); x.tu(); }; liste.append(li); });
+      if (!t.length) liste.append(el("li", "Nichts gefunden", "leise")); };
+    inp.oninput = () => { sel = 0; zeige(); };
+    inp.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); schliesseSchnell(); } else if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, t.length - 1); zeige(); } else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); zeige(); } else if (e.key === "Enter" && t[sel]) { e.preventDefault(); const x = t[sel]; schliesseSchnell(); x.tu(); } };
+    box.onclick = (e) => { if (e.target === box) schliesseSchnell(); };
+    const k = el("div", "", "schnell-kasten"); k.append(inp, liste); box.append(k); document.body.append(box); schnell = box; zeige(); inp.focus();
+  };
+  const strgK = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); oeffneSchnell(); } };
+  document.addEventListener("keydown", strgK);
   const BF = { q: "", an: "" };
   const passt = (x) => (!BF.an || (x.an || "egal") === BF.an) && (!BF.q || (String(x.x || "") + " " + String(x.e || "") + " " + (x.p || "")).toLowerCase().includes(BF.q));
   function brett() {
@@ -78,6 +103,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st && passt(x)).slice(0, st === "erledigt" && !BF.q ? 6 : 20);
       for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.setAttribute("aria-label", "Auftrag ausblenden"); w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
+        if (x.z && st === "erledigt") c.append(el("p", "Kurz: " + x.z, "kurz"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
         if (st === "frage") { const ant = el("input", "", "", { placeholder: "Antwort …" }), senden = el("button", "Antworten", "bar-knopf"); senden.type = "button";
           senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => idToken()).then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).catch(() => {}); };
@@ -187,5 +213,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
   inhalt0.append(mk("ki"), mk("auf"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
   bau("ki"); bau("auf"); bau("hintergrund"); bau("faehig"); faLaden(); let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(sekt.netz, { fs, db, uid }); }).catch((e) => sekt.netz.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); schliesseSchnell(); clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); };
 }
