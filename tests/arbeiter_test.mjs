@@ -53,4 +53,14 @@ blobs.arbeiterlauf = "0"; await A.arbeiter();
 ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
 const lk = await A.intern.werkzeug("lernkarten", { thema: "Morpheme", text: "Ein Morphem ist die kleinste bedeutungstragende Einheit (Folie 26).", anzahl: 5 }, zg);
 ok(/^1 Karten/.test(lk) && /Was ist ein Morphem/.test(lk) && /"ungeprueft":true/.test(lk), "lernkarten: JSON aus der Modellantwort, leere Karten verworfen");
+// Abschluss-Zusammenfassung (Feld z): nur bei langen Ergebnissen, Modell oder Rückfall auf die ersten Sätze
+doc.eintraege.zlang = { x: "Langer Auftrag", an: "claude", s: "arbeit", wer: "Claude", t: 1, te: 1 }; doc.eintraege.zkurz = { x: "Kurzer Auftrag", an: "claude", s: "arbeit", wer: "Claude", t: 1, te: 1 }; doc.eintraege.zfall = { x: "Rückfall", an: "claude", s: "arbeit", wer: "Claude", t: 1, te: 1 };
+const lang = "Ich habe die Pausenuhr im Kraftbuch vergrößert und getestet. " + "Weitere Einzelheiten zur Umsetzung stehen im Commit. ".repeat(10);
+await A.intern.werkzeug("auftrag_melden", { kennung: "zlang", stand: "erledigt", ergebnis: lang, beleg: "x" }, zg);
+await A.intern.werkzeug("auftrag_melden", { kennung: "zkurz", stand: "erledigt", ergebnis: "Fertig.", beleg: "x" }, zg);
+ok(doc.eintraege.zlang.z === "Kurze Antwort" && doc.eintraege.zlang.e.length > 300, "Abschluss: langes Ergebnis bekommt Kurzfassung (z) vom Modell");
+ok(doc.eintraege.zkurz.z === undefined, "Abschluss: kurzes Ergebnis braucht keine Kurzfassung");
+const rolleAlt = zentrale.intern.rolle; zentrale.intern.rolle = async () => { throw new Error("aus"); };
+await A.intern.werkzeug("auftrag_melden", { kennung: "zfall", stand: "erledigt", ergebnis: lang, beleg: "x" }, zg); zentrale.intern.rolle = rolleAlt;
+ok(/^Ich habe die Pausenuhr im Kraftbuch vergrößert und getestet\.$/.test(doc.eintraege.zfall.z || ""), "Abschluss: ohne Modell zählen die ersten Sätze: " + doc.eintraege.zfall.z);
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);
