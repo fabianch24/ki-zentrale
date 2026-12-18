@@ -18,7 +18,7 @@ const FAEHIG = {
   bild_ansehen: ["Videos & Web", "Beschreibt ein Bild und liest alle Texte darin."],
   web_lesen: ["Videos & Web", "Liest eine Webseite oder ein PDF und beantwortet gezielt Fragen dazu."],
   ablage_liste: ["Dateien", "Zeigt den Ordner Dokumente\\Claude ohne PC."], ablage_lesen: ["Dateien", "Liest eine Datei aus dem Claude-Ordner."],
-  ablage_aendern: ["Dateien", "Legt Dateien im Claude-Ordner an oder ändert sie."],
+  ablage_aendern: ["Dateien", "Legt Dateien im Claude-Ordner an oder ändert sie."], ablage_ordnen: ["Dateien", "Verschiebt und benennt im Claude-Ordner um, auch ohne PC."],
   datei_lesen: ["Dateien", "Liest eine hochgeladene Datei (z. B. PDF oder Word) als Text."],
   unterlagen_suchen: ["Dateien", "Durchsucht Vorlesungen, Folien und Bücher nach einem Stichwort."], unterlagen_lesen: ["Dateien", "Liest eine Unterlage gezielt in Teilen."],
   doku_suchen: ["Dateien", "Sucht in der aktuellen Dokumentation von Programmbibliotheken."], skill_holen: ["Dateien", "Holt eine fertige Arbeitsanleitung (Skill) zum Anwenden."],
@@ -203,7 +203,13 @@ WERKZEUGE.push(
     description: "Ändert eine Datei in Dokumente\\Claude, auch wenn der PC aus ist; Drive für Desktop bringt die Änderung auf den PC, sobald er online ist, und Drive hebt die alte Fassung auf. Textdateien: ersetzen (jedes alt genau einmal, sonst wird nichts geändert) oder inhalt (ganze Datei; mit neu: true auch eine neue Datei in einem vorhandenen Ordner). Word (.docx): absaetze mit Schritten {op: \"text\", nr, text}, {op: \"weg\", nr}, {op: \"verschieben\", nr, nach} (nach 0 = Anfang), {op: \"neu\", nach, text, wie} (Format wie Absatz wie, sonst wie nach); Nummern wie bei ablage_lesen, jeweils nach den vorigen Schritten gezählt. stand aus ablage_lesen mitgeben: Hat sich die Datei seitdem geändert, wird nichts geschrieben.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
       ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } },
-      absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } });
+      absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } },
+  // Ab 18.12.2026 (Fabian: Drive vom Handy aufräumen, PC aus): verschieben und umbenennen über das Google-Skript, das als Fabian läuft,
+  // also auch Dateien, die der Drive-Connector nicht ändern darf (vom PC synchronisierte). Nichts wird gelöscht oder überschrieben.
+  { name: "ablage_ordnen", title: "Dokumente\\Claude: verschieben und umbenennen",
+    description: "Verschiebt und benennt Dateien oder Ordner in Dokumente\\Claude um (z. B. Studium), auch vom PC synchronisierte und wenn der PC aus ist. schritte: {von, nach} (Pfade ab Dokumente\\Claude, nach mit neuem Namen; fehlende Zielordner werden angelegt) oder {ordner} (Ordner anlegen). Nichts wird gelöscht: fehlt die Quelle oder gibt es das Ziel schon, wird der Schritt übersprungen. Höchstens 12 Schritte je Aufruf; erst mit probe: true prüfen. Löschen gibt es nicht: Überflüssiges nach Studium/_Archiv verschieben.",
+    inputSchema: { type: "object", properties: { probe: { type: "boolean", description: "true = nur prüfen, nichts ändern" },
+      schritte: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, nach: { type: "string" }, ordner: { type: "string" } } } } }, required: ["schritte"] } });
 // Ab 11.12.2026 (Fabian: „Head-Konsole“, Aufträge dort schreiben statt im Chat): Auftragseingang unter <Website>/konsole,
 // gespeichert in Firestore nutzer/<uid>/daten/auftraege (eintraege.<id> = { x: Text, an: egal|claude|codex|gemini, s: offen|arbeit|frage|erledigt, t, e: Ergebnis, te }).
 // Claude und Codex holen Aufträge mit auftraege_lesen ab und melden mit auftrag_melden zurück; Fabian sieht das live in der Konsole.
@@ -248,13 +254,14 @@ export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
 const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
 // Ändernde Werkzeuge klar kennzeichnen (14.12.2026): destructiveHint = ändert oder löscht Bestehendes oder startet etwas, sonst nur Neues anlegen.
-const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen"]);
+const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
 export const KURZINFO = {
   repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
   github_starten: "Reichweite: startet einen Ablauf auf main (kann veröffentlichen). Kosten: verbraucht GitHub-Minuten (bis 1.1.2027 keine da). Nicht umkehrbar, aber folgenlos, wenn der Lauf scheitert.",
   ablage_aendern: "Reichweite: Dateien im Claude-Ordner (Dokumente\\Claude). Kosten: keine. Umkehrbar: nur wenn die Datei vorher gesichert war.",
+  ablage_ordnen: "Reichweite: verschiebt und benennt im Claude-Ordner um, löscht und überschreibt nie. Kosten: keine. Umkehrbar: ja, Schritt mit von/nach vertauscht.",
   gedaechtnis_weg: "Reichweite: löscht einen Knoten im Gedächtnisnetz. Kosten: keine. Nicht umkehrbar.",
   gedaechtnis_pflegen: "Reichweite: verbindet, benennt um oder löscht Knoten im Netz. Kosten: keine. Löschen ist nicht umkehrbar.",
   gedaechtnis_merken: "Reichweite: legt Knoten im Gedächtnisnetz an. Kosten: keine. Umkehrbar mit gedaechtnis_weg.",
@@ -1028,7 +1035,7 @@ authM.onAuthStateChanged(auth, zeige);
       const j = await ablage(a, { was: "claude-liste", pfad }), e = j.eintraege || [];
       return ort(j.pfad) + " (" + e.length + " Einträge)\n" + e.map((x) => (x.ordner ? "[Ordner] " + x.name : "- " + x.name + " · " + Math.max(1, Math.round((x.groesse || 0) / 1024)) + " KB") + " · " + zeit(x.geaendert)).join("\n");
     }
-    if (!pfad) throw new Error("pfad fehlt");
+    if (!pfad && name !== "ablage_ordnen") throw new Error("pfad fehlt");
     if (name === "ablage_lesen") {
       const j = await ablage(a, { was: "claude-lesen", pfad }), kopf = ort(pfad) + " · stand " + j.geaendert;
       if (Array.isArray(j.absaetze)) return kopf + " · Word, " + j.absaetze.length + " Absätze (Nummern für ablage_aendern)\n" + j.absaetze.map((t, i) => String(i + 1).padStart(3) + "│" + String(t).replace(/\n/g, "↵")).join("\n");
@@ -1038,6 +1045,16 @@ authM.onAuthStateChanged(auth, zeige);
         return kopf + " · Zeilen " + von + "–" + bis + " von " + z.length + "\n" + (teil.length > 60000 ? teil.slice(0, 60000) + "\n[gekürzt, weiter mit von/bis]" : teil);
       }
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
+    }
+    if (name === "ablage_ordnen") {
+      const schritte = (Array.isArray(arg.schritte) ? arg.schritte : []).slice(0, 12).map((x) => x && typeof x.ordner === "string" ? { ordner: x.ordner.slice(0, 300) } : { von: String((x && x.von) || "").slice(0, 300), nach: String((x && x.nach) || "").slice(0, 300) });
+      if (!schritte.length) throw new Error("schritte fehlt");
+      if ((arg.schritte || []).length > 12) throw new Error("Höchstens 12 Schritte je Aufruf (Zeitgrenze), bitte aufteilen.");
+      const j = await ablage(a, { was: "claude-ordnen", schritte, probe: arg.probe === true }), e = j.ergebnisse || [];
+      const WORT = { ok: "OK", wuerde: "würde gehen", da: "schon da", fehlt: "übersprungen, Quelle fehlt", "ziel-da": "übersprungen, Ziel gibt es schon", fehler: "Fehler" };
+      const n = (st) => e.filter((x) => x.status === st).length;
+      return (j.probe ? "Probe (nichts geändert): " + n("wuerde") + " würden gehen" : "Erledigt: " + n("ok") + " geändert") + ", " + (n("fehlt") + n("ziel-da")) + " übersprungen, " + n("fehler") + " Fehler.\n" +
+        e.map((x) => String(x.nr).padStart(2) + ". " + (WORT[x.status] || x.status) + " · " + (x.text || "")).join("\n");
     }
     const d = { was: "claude-schreiben", pfad };
     if (typeof arg.inhalt === "string") d.text = arg.inhalt; else if (Array.isArray(arg.ersetzen) && arg.ersetzen.length) d.ersetzen = arg.ersetzen; else if (Array.isArray(arg.absaetze) && arg.absaetze.length) d.absaetze = arg.absaetze;

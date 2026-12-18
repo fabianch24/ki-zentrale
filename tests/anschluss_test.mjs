@@ -81,6 +81,7 @@ const holen = async (url, opt = {}) => {
     if (d.token !== "fb-id") return antwortJson({ ok: false, fehler: "anmeldung" });
     if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
     if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
+    if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.von + " -> " + x.nach })) });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
   return antwortJson({}, 404);
@@ -134,7 +135,7 @@ const ini = await (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", para
 ok(ini.result.protocolVersion === "2025-06-18" && ini.result.capabilities.tools && ini.result.serverInfo.name === "ki-zentrale", "initialize");
 ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "Benachrichtigung: 202 ohne Inhalt");
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 37 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -312,6 +313,11 @@ ok(!as.isError && /Gespeichert/.test(as.content[0].text) && ablageRuf.was === "c
 const ak = await ruf("ablage_aendern", { pfad: "Leitfaden.md", inhalt: "x", stand: "alt" });
 ok(ak.isError && /inzwischen geändert/.test(ak.content[0].text), "ablage_aendern: geänderte Datei wird nicht überschrieben");
 ok((await ruf("ablage_aendern", { pfad: "x.md", inhalt: "k=AIza" + "x".repeat(35) })).isError && (await ruf("ablage_aendern", { pfad: "x.md" })).isError, "ablage_aendern: keine Schlüssel, ohne Inhalt nichts");
+const ao = await ruf("ablage_ordnen", { schritte: [{ von: "Studium/a.pdf", nach: "Studium/_Archiv/a.pdf" }, { von: "b", nach: "c" }] });
+ok(!ao.isError && /Erledigt: 1 geändert, 1 übersprungen/.test(ao.content[0].text) && ablageRuf.was === "claude-ordnen" && ablageRuf.probe === false && ablageRuf.token === "fb-id", "ablage_ordnen: verschieben über das Google-Skript");
+const ap = await ruf("ablage_ordnen", { probe: true, schritte: [{ von: "a", nach: "b" }] });
+ok(!ap.isError && /Probe \(nichts geändert\): 1 würden gehen/.test(ap.content[0].text), "ablage_ordnen: Probe");
+ok((await ruf("ablage_ordnen", { schritte: Array.from({ length: 13 }, () => ({ von: "a", nach: "b" })) })).isError, "ablage_ordnen: höchstens 12 Schritte");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");
