@@ -207,9 +207,9 @@ WERKZEUGE.push(
   // Ab 18.12.2026 (Fabian: Drive vom Handy aufräumen, PC aus): verschieben und umbenennen über das Google-Skript, das als Fabian läuft,
   // also auch Dateien, die der Drive-Connector nicht ändern darf (vom PC synchronisierte). Nichts wird gelöscht oder überschrieben.
   { name: "ablage_ordnen", title: "Dokumente\\Claude: verschieben und umbenennen",
-    description: "Verschiebt und benennt Dateien oder Ordner in Dokumente\\Claude um (z. B. Studium), auch vom PC synchronisierte und wenn der PC aus ist. schritte: {von, nach} (Pfade ab Dokumente\\Claude, nach mit neuem Namen; fehlende Zielordner werden angelegt) oder {ordner} (Ordner anlegen). Nichts wird gelöscht: fehlt die Quelle oder gibt es das Ziel schon, wird der Schritt übersprungen. Höchstens 12 Schritte je Aufruf; erst mit probe: true prüfen. Löschen gibt es nicht: Überflüssiges nach Studium/_Archiv verschieben.",
+    description: "Verschiebt und benennt Dateien oder Ordner in Dokumente\\Claude um (z. B. Studium), auch vom PC synchronisierte und wenn der PC aus ist. schritte: {von, nach} (Pfade ab Dokumente\\Claude, nach mit neuem Namen; fehlende Zielordner werden angelegt) oder {ordner} (Ordner anlegen) oder {weg} (in den Papierkorb, 30 Tage wiederherstellbar; Fabian erlaubt das, Duplikate lieber nach Studium/_Archiv). Überschrieben wird nie: fehlt die Quelle oder gibt es das Ziel schon, wird der Schritt übersprungen. Höchstens 12 Schritte je Aufruf; erst mit probe: true prüfen.",
     inputSchema: { type: "object", properties: { probe: { type: "boolean", description: "true = nur prüfen, nichts ändern" },
-      schritte: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, nach: { type: "string" }, ordner: { type: "string" } } } } }, required: ["schritte"] } });
+      schritte: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { von: { type: "string" }, nach: { type: "string" }, ordner: { type: "string" }, weg: { type: "string" } } } } }, required: ["schritte"] } });
 // Ab 11.12.2026 (Fabian: „Head-Konsole“, Aufträge dort schreiben statt im Chat): Auftragseingang unter <Website>/konsole,
 // gespeichert in Firestore nutzer/<uid>/daten/auftraege (eintraege.<id> = { x: Text, an: egal|claude|codex|gemini, s: offen|arbeit|frage|erledigt, t, e: Ergebnis, te }).
 // Claude und Codex holen Aufträge mit auftraege_lesen ab und melden mit auftrag_melden zurück; Fabian sieht das live in der Konsole.
@@ -261,7 +261,7 @@ export const KURZINFO = {
   repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
   github_starten: "Reichweite: startet einen Ablauf auf main (kann veröffentlichen). Kosten: verbraucht GitHub-Minuten (bis 1.1.2027 keine da). Nicht umkehrbar, aber folgenlos, wenn der Lauf scheitert.",
   ablage_aendern: "Reichweite: Dateien im Claude-Ordner (Dokumente\\Claude). Kosten: keine. Umkehrbar: nur wenn die Datei vorher gesichert war.",
-  ablage_ordnen: "Reichweite: verschiebt und benennt im Claude-Ordner um, löscht und überschreibt nie. Kosten: keine. Umkehrbar: ja, Schritt mit von/nach vertauscht.",
+  ablage_ordnen: "Reichweite: verschiebt, benennt um oder legt in den Papierkorb (Claude-Ordner), überschreibt nie. Kosten: keine. Umkehrbar: ja (von/nach vertauschen, Papierkorb 30 Tage).",
   gedaechtnis_weg: "Reichweite: löscht einen Knoten im Gedächtnisnetz. Kosten: keine. Nicht umkehrbar.",
   gedaechtnis_pflegen: "Reichweite: verbindet, benennt um oder löscht Knoten im Netz. Kosten: keine. Löschen ist nicht umkehrbar.",
   gedaechtnis_merken: "Reichweite: legt Knoten im Gedächtnisnetz an. Kosten: keine. Umkehrbar mit gedaechtnis_weg.",
@@ -1047,7 +1047,7 @@ authM.onAuthStateChanged(auth, zeige);
       return kopf + " · weder Text- noch Word-Datei (" + j.groesse + " Bytes), Inhalt nicht angezeigt.";
     }
     if (name === "ablage_ordnen") {
-      const schritte = (Array.isArray(arg.schritte) ? arg.schritte : []).slice(0, 12).map((x) => x && typeof x.ordner === "string" ? { ordner: x.ordner.slice(0, 300) } : { von: String((x && x.von) || "").slice(0, 300), nach: String((x && x.nach) || "").slice(0, 300) });
+      const schritte = (Array.isArray(arg.schritte) ? arg.schritte : []).slice(0, 12).map((x) => x && typeof x.weg === "string" ? { weg: x.weg.slice(0, 300) } : x && typeof x.ordner === "string" ? { ordner: x.ordner.slice(0, 300) } : { von: String((x && x.von) || "").slice(0, 300), nach: String((x && x.nach) || "").slice(0, 300) });
       if (!schritte.length) throw new Error("schritte fehlt");
       if ((arg.schritte || []).length > 12) throw new Error("Höchstens 12 Schritte je Aufruf (Zeitgrenze), bitte aufteilen.");
       const j = await ablage(a, { was: "claude-ordnen", schritte, probe: arg.probe === true }), e = j.ergebnisse || [];

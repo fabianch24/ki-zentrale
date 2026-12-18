@@ -81,7 +81,7 @@ const holen = async (url, opt = {}) => {
     if (d.token !== "fb-id") return antwortJson({ ok: false, fehler: "anmeldung" });
     if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
     if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
-    if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.von + " -> " + x.nach })) });
+    if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.weg ? "Papierkorb " + x.weg : x.von + " -> " + x.nach })) });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
   return antwortJson({}, 404);
@@ -317,6 +317,8 @@ const ao = await ruf("ablage_ordnen", { schritte: [{ von: "Studium/a.pdf", nach:
 ok(!ao.isError && /Erledigt: 1 geändert, 1 übersprungen/.test(ao.content[0].text) && ablageRuf.was === "claude-ordnen" && ablageRuf.probe === false && ablageRuf.token === "fb-id", "ablage_ordnen: verschieben über das Google-Skript");
 const ap = await ruf("ablage_ordnen", { probe: true, schritte: [{ von: "a", nach: "b" }] });
 ok(!ap.isError && /Probe \(nichts geändert\): 1 würden gehen/.test(ap.content[0].text), "ablage_ordnen: Probe");
+const aw2 = await ruf("ablage_ordnen", { probe: true, schritte: [{ weg: "Studium/x.pdf" }] });
+ok(!aw2.isError && ablageRuf.schritte[0].weg === "Studium/x.pdf" && /Papierkorb Studium\/x\.pdf/.test(aw2.content[0].text), "ablage_ordnen: weg = Papierkorb");
 ok((await ruf("ablage_ordnen", { schritte: Array.from({ length: 13 }, () => ({ von: "a", nach: "b" })) })).isError, "ablage_ordnen: höchstens 12 Schritte");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
