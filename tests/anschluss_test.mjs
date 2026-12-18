@@ -142,7 +142,7 @@ ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status =
   ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
 }
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 37 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 38 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -331,5 +331,14 @@ ENV.KI_NUTZER = "fabian@test.de";
 ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
 { const k = await (await anfrage("/konsole")).text(); ok(k.includes(".neo") && k.includes("/konsole-seite.js") && !k.includes("background:#2f6fde"), "Konsole: Design des Entwurfs und Seitenskript sind in der Hülle"); }
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
+{ // Wochenrückblick (ab 18.12.2026)
+  const J = Date.UTC(2026, 11, 18, 12), e = { a: { t: J - 1000, wer: "claude", w: "repo_lesen", p: "kraftbuch", ms: 900, ok: true }, b: { t: J - 2000, wer: "claude", w: "repo_lesen", p: "kraftbuch", ms: 1500, ok: false, q: "x.js" },
+    c: { t: J - 3 * 86400000, wer: "gemini", w: "ki_frage", ms: 400, ok: true }, d: { t: J - 20 * 86400000, wer: "codex", w: "alt", ok: true }, kaputt: null };
+  const b = A.intern.protokollBericht(e, 7, J);
+  ok(/3 Aufrufe, 1 Fehler \(33 %\)/.test(b) && /claude 2, gemini 1/.test(b) && !/codex/.test(b) && /repo_lesen 2/.test(b) && /Letzte Fehler: 12-18 11:59 repo_lesen \(x\.js\)/.test(b) && /repo_lesen 1\.2 s \(2\)/.test(b), "Wochenrückblick: zählt je KI/Werkzeug, Fehlerquote, langsame und letzte Fehler, alte Zeilen fallen weg");
+  ok(/^Keine Protokollzeilen/.test(A.intern.protokollBericht({}, 7, J)) && /^Keine Protokollzeilen/.test(A.intern.protokollBericht(undefined, 7, J)), "Wochenrückblick: leeres Protokoll");
+  const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
+  ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
+}
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);

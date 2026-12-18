@@ -34,7 +34,7 @@ const FAEHIG = {
   ki_frage: ["KI-Modelle", "Fragt ein kostenloses Modell (Gemini, Groq …) für Massenarbeit."], ki_rat: ["KI-Modelle", "Lässt mehrere Modelle antworten und vergleicht sie."],
   ki_modelle: ["KI-Modelle", "Zeigt, welche Modelle gerade eingerichtet sind."],
   auftraege_lesen: ["Aufträge & Überblick", "Liest die Aufträge aus der Konsole."], auftrag_melden: ["Aufträge & Überblick", "Meldet den Stand eines Auftrags (Arbeit, Frage, erledigt)."],
-  tagesstart: ["Aufträge & Überblick", "Gibt am Morgen Fristen, offene Punkte und neue Mails auf einen Blick."], lagebericht: ["Aufträge & Überblick", "Fasst zusammen, wie es allen Projekten gerade geht."],
+  wochenrueckblick: ["Aufträge & Überblick", "Zeigt, was die KIs in den letzten Tagen getan haben: Aufrufe, Fehler, langsame Werkzeuge."], tagesstart: ["Aufträge & Überblick", "Gibt am Morgen Fristen, offene Punkte und neue Mails auf einen Blick."], lagebericht: ["Aufträge & Überblick", "Fasst zusammen, wie es allen Projekten gerade geht."],
   kontext: ["Aufträge & Überblick", "Holt das Wichtigste zu einer Aufgabe in einem Aufruf."], nutzung_melden: ["Aufträge & Überblick", "Trägt den Nutzungsstand einer KI in die Konsole ein."],
 };
 const FAEHIG_REIHE = ["Videos & Web", "Dateien", "Gedächtnis", "Code & Repos", "Mail", "KI-Modelle", "Aufträge & Überblick", "Weitere"];
@@ -218,6 +218,9 @@ WERKZEUGE.push(
 WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
   description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
   inputSchema: { type: "object", properties: { projekt: { type: "string", description: "Optional: nur dieses Projekt (klausurtrainer, kraftbuch, ki-zentrale, studium)." } } } });
+WERKZEUGE.push({ name: "wochenrueckblick", title: "Rückblick: was die KIs in den letzten Tagen getan haben",
+  description: "Wertet das Protokoll aus: Aufrufe je KI, je Werkzeug und je Projekt, Fehlerquote, langsamste Werkzeuge und die letzten Fehler der letzten Tage. Nur lesen, kostet nichts. Zum Prüfen, wo Kontingent und Zeit hingehen.",
+  inputSchema: { type: "object", properties: { tage: { type: "number", minimum: 1, maximum: 30, description: "Zeitraum in Tagen (Standard 7)." } } } });
 WERKZEUGE.push({ name: "nutzung_melden", title: "Eigene Nutzung in der Konsole melden",
   description: "Meldet, wie viel vom Kontingent einer KI verbraucht ist, damit Fabian es in der Konsole sieht. Nur melden, was du wirklich weißt (z. B. aus einer Limit-Meldung oder von Fabian), sonst prozent weglassen und in hinweis schreiben, was bekannt ist.",
   inputSchema: { type: "object", properties: { ki: { type: "string", enum: ["claude", "codex", "gemini"] }, prozent: { type: "number", minimum: 0, maximum: 100, description: "Verbraucht in Prozent." }, hinweis: { type: "string", description: "z. B. „Wochenlimit, Neustart Mo 9 Uhr“ oder „geschätzt“." } }, required: ["ki"] } });
@@ -246,11 +249,27 @@ const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2h
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
-const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
+const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "wochenrueckblick", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
 // Ändernde Werkzeuge klar kennzeichnen (14.12.2026): destructiveHint = ändert oder löscht Bestehendes oder startet etwas, sonst nur Neues anlegen.
 const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
+// Auswertung des Protokolls (ab 18.12.2026): eintraege = Feld e des Dokuments protokoll ({kennung: {t, wer, w, p, ms, ok, n}}).
+export function protokollBericht(eintraege, tage, jetztMs) {
+  const von = jetztMs - tage * 86400000, z = Object.values(eintraege || {}).filter((x) => x && typeof x.t === "number" && x.t >= von && x.t <= jetztMs + 60000);
+  if (!z.length) return "Keine Protokollzeilen in den letzten " + tage + " Tagen.";
+  const zaehle = (feld) => { const m = {}; for (const x of z) { const k = x[feld] || "?"; m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const liste = (paare, max) => paare.slice(0, max).map(([k, n]) => k + " " + n).join(", ");
+  const fehler = z.filter((x) => x.ok === false), zeit = {};
+  for (const x of z) if (typeof x.ms === "number") { const e = zeit[x.w] || (zeit[x.w] = { s: 0, n: 0 }); e.s += x.ms; e.n++; }
+  const langsam = Object.entries(zeit).filter(([, e]) => e.n >= 2).map(([w, e]) => [w, Math.round(e.s / e.n / 100) / 10, e.n]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const proTag = {}; for (const x of z) { const d = new Date(x.t).toISOString().slice(0, 10); proTag[d] = (proTag[d] || 0) + 1; }
+  return "Rückblick " + tage + " Tage: " + z.length + " Aufrufe, " + fehler.length + " Fehler (" + Math.round(fehler.length / z.length * 100) + " %)\n" +
+    "Je KI: " + liste(zaehle("wer"), 6) + "\nJe Projekt: " + liste(zaehle("p"), 6) + "\nOft genutzt: " + liste(zaehle("w"), 8) +
+    (langsam.length ? "\nLangsam (Ø Sekunden, Aufrufe): " + langsam.map(([w, s, n]) => w + " " + s + " s (" + n + ")").join(", ") : "") +
+    "\nJe Tag: " + Object.entries(proTag).sort().map(([d, n]) => d.slice(5) + " " + n).join(", ") +
+    (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "")).join("; ") : "");
+}
 export const KURZINFO = {
   repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
   github_starten: "Reichweite: startet einen Ablauf auf main (kann veröffentlichen). Kosten: verbraucht GitHub-Minuten (bis 1.1.2027 keine da). Nicht umkehrbar, aber folgenlos, wenn der Lauf scheitert.",
@@ -701,6 +720,12 @@ authM.onAuthStateChanged(auth, zeige);
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, GRUND = { falsch: "Lösung falsch", unklar: "Frage unklar", stoff: "Nicht aus der Vorlesung" };
       const offen = Object.entries(m).filter(([, x]) => x && !x.weg).sort((x, y) => (y[1].t || 0) - (x[1].t || 0));
       return offen.length ? offen.length + " offene Meldungen:\n" + offen.map(([id, x]) => id + " · " + (GRUND[x.g] || x.g) + " · " + new Date(x.t || 0).toISOString().slice(0, 10) + (x.x ? " · " + String(x.x).slice(0, 160) : "")).join("\n") : "Keine offenen Meldungen.";
+    }
+    if (name === "wochenrueckblick") { // ab 18.12.2026
+      const tage = Math.min(Math.max(Math.round(Number(arg.tage)) || 7, 1), 30), tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "protokoll"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
+      if (r.status === 404) return "Noch kein Protokoll vorhanden.";
+      if (!r.ok) throw new Error("Protokoll nicht lesbar (Firestore " + r.status + ").");
+      return protokollBericht((vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).e, tage, jetzt());
     }
     if (name === "nutzung_melden") {
       if (!["claude", "codex", "gemini"].includes(arg.ki)) throw new Error("ki muss claude, codex oder gemini sein");
@@ -1452,5 +1477,5 @@ authM.onAuthStateChanged(auth, async (u) => {
       return json(500, { error: "server_error" });
     }
   }
-  return { bearbeite, arbeiter, intern: { verpacke, entpacke, merge, netzText, route } };
+  return { bearbeite, arbeiter, intern: { protokollBericht, verpacke, entpacke, merge, netzText, route } };
 }
