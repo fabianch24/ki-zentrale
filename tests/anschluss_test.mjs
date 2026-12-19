@@ -26,6 +26,7 @@ const holen = async (url, opt = {}) => {
   if (url.includes("upload_id=abc")) return antwortJson({ file: { name: "files/abc123", expirationTime: "2026-12-15T00:00:00Z" } });
   if (url === "https://beispiel.test/bild.png") return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
   if (url.startsWith("https://beispiel.test/")) return new Response("<html><head><style>x{}</style></head><body><nav>Menü</nav><h1>Titel</h1><p>Ein Absatz &amp; mehr.</p></body></html>", { headers: { "content-type": "text/html" } });
+  if (url.includes("generativelanguage") && globalThis.__haengt && /gemini-3\.\d-flash:|flash-latest:|gemini-2\.5-flash:/.test(url)) { const halt = setInterval(() => {}, 1000); await new Promise((_, no) => opt.signal.addEventListener("abort", () => { clearInterval(halt); no(new Error("abgebrochen")); })); }
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
   if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
@@ -154,6 +155,10 @@ const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
 ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
 const vy = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Worum geht es?", von: 10, bis: 60 });
 ok(!vy.isError && /Antwort von Gemini/.test(vy.content[0].text) && /YouTube direkt/.test(vy.content[0].text), "video_ansehen: YouTube-Link direkt an Gemini, mit Ausschnitt");
+globalThis.__haengt = true;
+const vzz = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Zeitüberschreitung?" });
+globalThis.__haengt = false;
+ok(!vzz.isError && /Antwort von Gemini/.test(vzz.content[0].text) && /flash-lite/.test(vzz.content[0].text), "video_ansehen: Flash zu langsam, automatisch Flash-Lite");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
