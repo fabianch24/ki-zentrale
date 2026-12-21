@@ -1,7 +1,7 @@
 /* Konsole der KI-Zentrale (neu ab 11.12.2026): ein Ort für alle vier Projekte. Reiter: Überblick, Gedächtnis, Aufträge, Hintergrund.
    Daten (alle unter nutzer/<uid>/daten/, nur Fabians Konto): protokoll (jeder Werkzeug-Aufruf, schreibt der Server), auftraege, nutzung, ki-gedaechtnis.
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
-import { zeigeInfos } from "/konsole-edit.js";
+import { zeigeInfos, merke, netzUnterschied, netzZurueck } from "/konsole-edit.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]];
@@ -57,7 +57,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fenster = el("div", "", "einbett"); fenster.append(kopf, f); wf.append(fenster); kopfZeile();
   };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Statistik", statistik, offen === "Statistik"), kn("Infos bearbeiten", () => { wf.classList.toggle("infos-an"); kopfZeile(); }, wf.classList.contains("infos-an")),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Statistik", statistik, offen === "Statistik"), kn("Infos bearbeiten", () => { wf.classList.toggle("infos-an"); kopfZeile(); sekt.infos.style.top = bar.offsetTop + bar.offsetHeight + "px"; /* am iPhone ist die Kopfzeile mehrzeilig: nicht verdecken */ }, wf.classList.contains("infos-an")),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
@@ -102,7 +102,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   function brett() {
     const k = el("div", "", "cols");
     for (const [st, n] of SP) { const sp = el("div", "", "col"); sp.append(el("h5", n)); const l = D.auf.filter((x) => (x.s || "offen") === st && passt(x)).slice(0, st === "erledigt" && !BF.q ? 6 : 20);
-      for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.setAttribute("aria-label", "Auftrag ausblenden"); w.onclick = () => fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "weg"), true); c.append(w);
+      for (const x of l) { const c = el("div", "", "card"), w = el("button", "×", "x"); w.title = "Ausblenden"; w.setAttribute("aria-label", "Auftrag ausblenden"); w.onclick = async () => { const pfad = () => new fs.FieldPath("eintraege", x.id, "weg"); await fs.updateDoc(ref("auftraege"), pfad(), true); merke("Auftrag ausgeblendet", () => fs.updateDoc(ref("auftraege"), pfad(), false)); }; c.append(w);
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
         if (x.z && st === "erledigt") c.append(el("p", "Kurz: " + x.z, "kurz"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
@@ -154,7 +154,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const ids of gr.values()) if (ids.length > 1) { ids.sort((a, b) => grad(b) - grad(a)); out.push({ art: "merge", key: "m" + ids.join("+"), behalte: ids[0], weg: ids.slice(1), text: "Doppelt: " + ids.map((i) => kn[i].n).join(" = ") + " → zusammenführen" }); }
     for (const [id, k] of Object.entries(kn)) if (id !== "fabian" && k.typ !== "projekt" && !grad(id)) out.push({ art: "lose", key: "l" + id, id, text: "Ohne Verbindung: " + k.n + " → entfernen" });
     return out.slice(0, 8); };
-  const wende = async (v) => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [];
+  const wende = async (v) => { const vor = D.netz; await wendeAn(v);
+    const d = netzUnterschied({ knoten: {}, kanten: [], ...vor }, { knoten: {}, kanten: [], ...D.netz });
+    if (d.knoten.length) merke(v.art === "lose" ? "Lose Notiz entfernt" : "Zusammengeführt", async () => { await fs.setDoc(ref("ki-gedaechtnis"), netzZurueck(D.netz, d).netz); }); };
+  const wendeAn = async (v) => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [];
     if (v.art === "lose") { await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.id), fs.deleteField()); return; }
     const bn = { ...kn[v.behalte] }; for (const w of v.weg) { bn.f = [...new Set([...(bn.f || []), ...(kn[w].f || [])])].slice(-12); bn.a = [...new Set([...(bn.a || []), kn[w].n, ...(kn[w].a || [])])].filter((x) => x !== bn.n).slice(0, 8); }
     const gesehen = new Set(), neuK = ka.map((e) => ({ ...e, von: v.weg.includes(e.von) ? v.behalte : e.von, zu: v.weg.includes(e.zu) ? v.behalte : e.zu })).filter((e) => e.von !== e.zu && !gesehen.has(e.von + "|" + e.zu + "|" + e.rel) && gesehen.add(e.von + "|" + e.zu + "|" + e.rel));

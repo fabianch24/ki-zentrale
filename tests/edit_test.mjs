@@ -24,4 +24,34 @@ pruefe(findeKnoten(N2, "Prüfung anmelden") === "pruefung-anmelden" && findeKnot
 const N3 = knotenLoeschen(N2, "pruefung-anmelden");
 pruefe(!N3.knoten["pruefung-anmelden"] && N3.kanten.length === 0 && knotenLoeschen(N2, "fabian") === null, "gelöscht, fabian geschützt");
 pruefe(knotenSpeichern(N0, null, { n: "x", typ: "unsinn", p: "volleyball" }).netz.knoten.x.typ === "ding", "Typ und Projekt geprüft");
+
+// Ab 22.12.2026: nichts still kürzen, Ergänzungen der KIs behalten, Rückgängig, Countdown
+{ const { netzUnterschied, netzZurueck, frist, fristRang } = await import("../konsole/edit.js");
+  const lang = "Zusammenfassung " + "x".repeat(400);
+  const N = { knoten: { fabian: { n: "Fabian", typ: "person", a: [], f: [], z: 1, t: 1 }, "alt-id": { n: "Anderer Name", typ: "fakt", a: ["a".repeat(80)], f: [lang, "kurz"], z: 1, t: 1 } }, kanten: [{ von: "alt-id", zu: "fabian", rel: "zu" }] };
+  let r = knotenSpeichern(N, "alt-id", { n: "Anderer Name", typ: "fakt", a: "a".repeat(80), f: lang + "\nkurz\nneu", basis: [lang, "kurz"] });
+  pruefe(r.id === "alt-id" && r.netz.knoten["alt-id"].f[0] === lang && r.netz.knoten["alt-id"].f.length === 3 && r.netz.knoten["alt-id"].a[0].length === 80, "lange Zeilen, Aliase und Kennung bleiben");
+  r = knotenSpeichern(N, "alt-id", { n: "Anderer Name", typ: "fakt", a: "", f: "kurz", basis: ["kurz"] });
+  pruefe(r.netz.knoten["alt-id"].f.includes(lang), "inzwischen ergänzte Zeile bleibt");
+  r = knotenSpeichern(N, "alt-id", { n: "Anderer Name", typ: "fakt", a: "", f: "kurz", basis: [lang, "kurz"] });
+  pruefe(r.netz.knoten["alt-id"].f.length === 1, "bewusst gelöschte Zeile bleibt gelöscht");
+  pruefe(knotenSpeichern(N, "alt-id", { n: "Anderer Name", typ: "fakt", f: "y".repeat(700) }).fehler, "zu lange neue Zeile meldet Fehler");
+  pruefe(knotenSpeichern(N, "alt-id", { n: "Anderer Name", typ: "fakt", f: Array.from({ length: 13 }, (_, i) => "z" + i).join("\n") }).fehler, "zu viele Zeilen melden Fehler");
+  pruefe(knotenSpeichern(N, "weg", { n: "Neu", typ: "fakt" }).fehler, "gelöschter Eintrag wird nicht neu angelegt");
+
+  const geloescht = knotenLoeschen(N, "alt-id"), d = netzUnterschied(N, geloescht);
+  const z = netzZurueck(geloescht, d);
+  pruefe(z.ausgelassen === 0 && z.netz.knoten["alt-id"].f[0] === lang && z.netz.kanten.length === 1, "Löschen zurückgenommen, mit Verbindung");
+  const geaendert = knotenSpeichern(N, "alt-id", { n: "Neu Benannt", typ: "fakt", f: "kurz" }).netz, d2 = netzUnterschied(N, geaendert);
+  const fremd = { ...geaendert, knoten: { ...geaendert.knoten, dazu: { n: "Dazu", typ: "fakt", a: [], f: [], t: 2 } } };
+  const z2 = netzZurueck(fremd, d2);
+  pruefe(z2.netz.knoten["alt-id"] && !z2.netz.knoten["neu-benannt"] && z2.netz.knoten.dazu && z2.netz.kanten.length === 1 && z2.netz.kanten[0].von === "alt-id", "Umbenennen zurück, Fremdes bleibt");
+  const fremd2 = { ...geaendert, knoten: { ...geaendert.knoten, "neu-benannt": { ...geaendert.knoten["neu-benannt"], f: ["von einer KI"] } } };
+  pruefe(netzZurueck(fremd2, d2).ausgelassen === 1 && netzZurueck(fremd2, d2).netz.knoten["neu-benannt"].f[0] === "von einer KI", "seither geänderter Eintrag wird nicht überschrieben");
+
+  const heute = new Date(2026, 11, 22, 0, 30), k = (...f) => ({ n: "T", f });
+  pruefe(frist(k("Abgabe 2026-12-22"), heute).text === "heute" && frist(k("2026-12-23"), heute).text === "morgen" && frist(k("2027-01-13"), heute).tage === 22 && frist(k("2026-12-20"), heute).text === "vor 2 Tagen", "Countdown");
+  pruefe(frist(k("Klausur 2027-02-11", "alt 2026-01-01", "2027-02-12"), heute).tage === 51 && frist(k("ohne Datum"), heute) === null && frist(k("2027-02-30"), heute) === null, "nächstes Datum, ungültige zählen nicht");
+  pruefe(fristRang(k("2026-12-23"), heute) < fristRang(k("2027-01-13"), heute) && fristRang(k("2027-01-13"), heute) < fristRang(k("2026-12-20"), heute) && fristRang(k("2026-12-20"), heute) < fristRang(k("x"), heute), "Reihenfolge");
+}
 console.log("edit_test: " + ok + " Prüfungen ok");

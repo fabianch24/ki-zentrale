@@ -1162,6 +1162,8 @@ authM.onAuthStateChanged(auth, zeige);
       const inhalt = typeof d.text === "string" ? d.text : null;
       if (inhalt === null || inhalt.length > 200000) return json(400, { meldung: "Text fehlt oder ist über 200 KB." });
       if (siehtGeheimAus(inhalt)) return json(400, { meldung: "Das sieht nach einem geheimen Schlüssel aus. Geheimnisse gehören nicht ins Repository." });
+      // Nichts überschreiben, was seit dem Laden dazugekommen ist (die KIs ändern diese Dateien oft)
+      if (typeof d.alt === "string" && String(await lies(pfad, zweig, ende, repo)) !== d.alt) return json(409, { meldung: "Die Datei wurde inzwischen geändert. Bitte „Neu laden“ und die Änderung neu eintragen." });
       const r = await repoWerkzeug("repo_aendern", { repo, zweig, nachricht: "Konsole: " + pfad + " bearbeitet", dateien: [{ pfad, inhalt }] }, ende);
       return json(200, { ok: true, meldung: String(r).slice(0, 300) }, { "cache-control": "no-store" });
     } catch (e) { return json(502, { meldung: String((e && e.message) || e).slice(0, 200) }); }
@@ -1706,11 +1708,11 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
 .neo :focus-visible{outline:2px solid #27e0ff;outline-offset:2px}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:700px){.neo input,.neo textarea,.neo select{font-size:16px}.neo button,.neo .bar-knopf{min-height:40px}.neo .cols{grid-template-columns:1fr}.neo .wf-bar{gap:6px}}
-.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px;overflow:auto}
+body:has(.neo){background:#04060c}.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px 12px 84px;overflow:auto}
 .ed-wurzel{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}.ed-wurzel .panel{padding:12px}
 .ed-form{display:grid;gap:8px;margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}.ed-feld{display:grid;gap:3px}.ed-form input,.ed-form select,.ed-form textarea{width:100%;box-sizing:border-box}
 .ed-liste{list-style:none;padding:0;margin:0;display:grid;gap:8px}.ed-liste>li{border-top:1px solid var(--line);padding-top:8px}.ed-liste li ul{margin:4px 0 0;padding-left:18px}.ed-kopf{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ed-kopf button{margin-left:auto}
-.ed-datei{font:12px/1.45 var(--font-mono);min-height:320px}.warn{color:#ff8d8d}
+.ed-datei{font:12px/1.45 var(--font-mono);min-height:320px}.ed-frist{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}.ed-frist.bald{border-color:#ffb020;color:#ffb020}.ed-frist.vorbei{opacity:.55}.ed-undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 12px;border-radius:12px;background:#0b1622;color:#e8f6ff;border:1px solid #27e0ff;box-shadow:0 6px 24px #000a}.ed-undo[hidden]{display:none}.ed-undo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.ed-undo button{white-space:nowrap}.warn{color:#ff8d8d}
 .neo .netz-sek canvas{border:1px solid var(--line)}
 
 

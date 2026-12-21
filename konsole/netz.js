@@ -2,7 +2,7 @@
    Liest nutzer/<uid>/daten/ki-gedaechtnis (Knoten, Kanten) live, zeigt es als drehbares 3D-Netz mit Suche, Pfad und „Vergessen“.
    Gepflegt wird das Netz von den Werkzeugen gedaechtnis_* der KI-Zentrale (alle Projekte, alle KIs), nicht von dieser Seite.
    Dateien: Quelle konsole/netz.js, bauen.py kopiert sie nach website/konsole-netz.js. Keine fremde Bibliothek. */
-import { knotenFormular, knotenSpeichern, knotenLoeschen, kanteAnlegen, kanteLoeschen, findeKnoten } from "/konsole-edit.js";
+import { knotenFormular, knotenSpeichern, knotenLoeschen, kanteAnlegen, kanteLoeschen, findeKnoten, schreibeNetz } from "/konsole-edit.js";
 const TYP = { person: "Person", ort: "Ort", organisation: "Organisation", projekt: "Projekt", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff",
   vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges", entscheidung: "Entscheidung", idee: "Idee", fakt: "Fakt", lektion: "Lektion", frage: "Frage", fehler: "Fehler", werkzeug: "Werkzeug", quelle: "Quelle" };
 const ARBEIT = new Set(["ordner", "datei"]), NABE = new Set(["projekt", "organisation", "ort", "person", "aufgabe"]);
@@ -105,20 +105,22 @@ export function zeigeNetz(box, { fs, db, uid }) {
       if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); detail.append(u); }
       if (bez.length) { const u = el("ul"); for (const e of bez) { const li = el("li"), a = e.von === sel ? e.zu : e.von, b = el("button", N.knoten[a].n, "chip"); b.type = "button"; b.onclick = () => waehle(a, true);
         li.append(...(e.von === sel ? [k.n + " " + e.rel + " ", b] : [b, " " + e.rel + " " + k.n]), el("span", e.k === "INFERRED" ? " (geschlossen)" : e.k === "AMBIGUOUS" ? " (unsicher)" : "", "leise"));
-        if (Z.bearb === sel) { const x = el("button", "×", "ghost"); x.type = "button"; x.title = "Verbindung entfernen"; x.onclick = async () => { try { await fs.setDoc(ref, kanteLoeschen(Z.N, e.von, e.zu, e.rel)); } catch (er) { detail.append(el("p", "Nicht gespeichert: " + er.code, "leise")); } }; li.append(x); } u.append(li); } detail.append(u); }
-      const speichere = async (n) => { try { await fs.setDoc(ref, n); return ""; } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } };
-      const eb = el("button", Z.bearb === sel ? "Bearbeiten schließen" : "Bearbeiten", "ghost"); eb.type = "button"; eb.onclick = () => { Z.bearb = Z.bearb === sel ? null : sel; zeichneAlles(); }; detail.append(eb);
-      if (Z.bearb === sel) {
-        detail.append(knotenFormular(k, { abbruch: () => { Z.bearb = null; zeichneAlles(); },
-          fertig: async (w) => { const r = knotenSpeichern(Z.N, sel, w); if (r.fehler) return r.fehler; const f = await speichere(r.netz); if (!f) { Z.bearb = null; Z.sel = r.id; Z.pfad = [r.id]; } return f; } }));
+        if (Z.bearb === sel) { const x = el("button", "×", "ghost"); x.type = "button"; x.title = "Verbindung entfernen"; x.onclick = async () => { try { await schreibeNetz(fs, ref, () => Z.N, kanteLoeschen(Z.N, e.von, e.zu, e.rel), "Verbindung entfernt: " + e.rel); } catch (er) { detail.append(el("p", "Nicht gespeichert: " + er.code, "leise")); } }; li.append(x); } u.append(li); } detail.append(u); }
+      const speichere = async (n, text) => { try { await schreibeNetz(fs, ref, () => Z.N, n, text); return ""; } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } };
+      const eb = el("button", Z.bearb === sel ? "Bearbeiten schließen" : "Bearbeiten", "ghost"); eb.type = "button"; eb.onclick = () => { Z.bearb = Z.bearb === sel ? null : sel; Z.form = null; zeichneAlles(); }; detail.append(eb);
+      if (Z.bearb === sel && Z.form && Z.form.id === sel) detail.append(Z.form.box); // offenes Formular behalten: Eingaben gehen beim Neuzeichnen nicht verloren
+      else if (Z.bearb === sel) {
+        const box = el("div"); Z.form = { id: sel, box }; detail.append(box);
+        box.append(knotenFormular(k, { abbruch: () => { Z.bearb = Z.form = null; zeichneAlles(); },
+          fertig: async (w) => { const r = knotenSpeichern(Z.N, sel, w); if (r.fehler) return r.fehler; const f = await speichere(r.netz, "Geändert: " + r.netz.knoten[r.id].n); if (!f) { Z.bearb = Z.form = null; Z.sel = r.id; Z.pfad = [r.id]; zeichneAlles(); } return f; } }));
         const kf = el("form", "", "ed-form"), ziel = el("input", "", "", { type: "text", placeholder: "Verbunden mit (Name eines Knotens)" }), rel = el("input", "", "", { type: "text", placeholder: "Beziehung, z. B. gehört zu", maxlength: "40" }), m = el("p", "", "leise"), ok = el("button", "Verbindung anlegen", "ghost"); ok.type = "submit";
         kf.append(el("b", "Neue Verbindung"), ziel, rel, ok, m);
-        kf.onsubmit = async (e) => { e.preventDefault(); const zid = findeKnoten(Z.N, ziel.value); if (!zid) { m.textContent = "Kein Knoten mit diesem Namen."; return; } const n = kanteAnlegen(Z.N, sel, zid, rel.value); if (!n) { m.textContent = "Das geht nicht."; return; } m.textContent = (await speichere(n)) || "Angelegt."; };
-        detail.append(kf);
+        kf.onsubmit = async (e) => { e.preventDefault(); const zid = findeKnoten(Z.N, ziel.value); if (!zid) { m.textContent = "Kein Knoten mit diesem Namen."; return; } const n = kanteAnlegen(Z.N, sel, zid, rel.value); if (!n) { m.textContent = "Das geht nicht."; return; } m.textContent = (await speichere(n, "Verbindung angelegt")) || "Angelegt."; };
+        box.append(kf);
       }
       if (sel !== "fabian") { const w = el("button", "Vergessen", "ghost"); w.type = "button"; w.onclick = async () => { if (!confirm("„" + k.n + "“ aus dem Gedächtnis löschen?")) return;
         const n = { ...Z.N, knoten: { ...Z.N.knoten }, kanten: Z.N.kanten.filter((e) => e.von !== sel && e.zu !== sel), t: Date.now() }; delete n.knoten[sel]; Z.sel = null; Z.pfad = [];
-        try { await fs.setDoc(ref, n); } catch (x) { detail.append(el("p", "Nicht gelöscht: " + x.code, "leise")); } }; detail.append(w); }
+        try { await schreibeNetz(fs, ref, () => Z.N, n, "Vergessen: " + k.n); } catch (x) { detail.append(el("p", "Nicht gelöscht: " + x.code, "leise")); } }; detail.append(w); }
     }
     const lo = alle.filter((id) => !haupt.has(id)).sort((a, b) => (N.knoten[b].t || 0) - (N.knoten[a].t || 0));
     if (lo.length) { lose.append(el("p", lo.length + " Knoten ohne Verbindung zum Netz (Claude kann sie mit gedaechtnis_pflegen einordnen):", "leise")); const c = el("div", "", "chips"); for (const id of lo.slice(0, 24)) c.append(knopfFuer(id)); lose.append(c); }

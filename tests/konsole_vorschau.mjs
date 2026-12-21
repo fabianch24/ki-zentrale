@@ -17,10 +17,26 @@ const store = {
  nutzung: { ki: { claude: {p:62,h:"Wochenlimit"}, codex:{p:20}, gemini:{} } },
  "ki-gedaechtnis": { knoten: { fabian:{n:"Fabian",typ:"person"}, kt:{n:"Klausurtrainer",typ:"projekt",p:"klausurtrainer"}, kb:{n:"Kraftbuch",typ:"projekt",p:"kraftbuch"}, st:{n:"Studium",typ:"projekt",p:"studium"}, f1:{n:"Abgabe Sb2",typ:"termin",p:"studium",f:["2026-12-20"]}, dup1:{n:"Test Eins",typ:"fakt",f:["a"]}, dup2:{n:"test-eins",typ:"fakt",f:["b"]}, lose1:{n:"Lose Notiz",typ:"fakt"} }, kanten: [{von:"fabian",zu:"kt",rel:"baut"},{von:"fabian",zu:"kb",rel:"baut"},{von:"fabian",zu:"st",rel:"studiert"},{von:"st",zu:"f1",rel:"hat"},{von:"dup1",zu:"kt",rel:"zu"},{von:"dup2",zu:"kb",rel:"zu"}] }
 };
-const subs = {};
-const fsx = { doc: (db, a, b, c, d) => ({ n: d || c }), onSnapshot: (ref, cb) => { const v = store[ref.n]; setTimeout(() => cb({ exists: () => !!v, data: () => v }), 10); return () => {}; },
-  updateDoc: async (...a) => { (window.__calls = window.__calls || []).push(a.length); }, setDoc: async () => {}, FieldPath: class { constructor(...a) { this.a = a; } }, deleteField: () => null, getDoc: async (r) => ({ exists: () => !!store[r.n], data: () => store[r.n] }), collection: () => ({}), query: (x) => x, getDocs: async () => ({ docs: [] }), serverTimestamp: () => 0 };
-window.fetch = async (u) => ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
+// Schein-Firestore mit echtem Verhalten: Schreiben ändert den Speicher und meldet es den Zuhörern (setDoc merge/mergeFields, updateDoc mit Feldpfaden)
+const subs = {}, klon = (x) => structuredClone(x), WEG = Symbol("weg"), schnapp = (n) => ({ exists: () => !!store[n], data: () => klon(store[n]) });
+const melde = (n) => (subs[n] || []).forEach((cb) => cb(schnapp(n)));
+const setze = (o, pfad, v) => { for (const k of pfad.slice(0, -1)) o = o[k] = o[k] || {}; if (v === WEG) delete o[pfad.at(-1)]; else o[pfad.at(-1)] = klon(v); };
+const tief = (z, q) => { for (const [k, v] of Object.entries(q)) { if (v && typeof v === "object" && !Array.isArray(v)) tief(z[k] = z[k] || {}, v); else z[k] = v; } };
+class FieldPath { constructor(...a) { this.a = a; } }
+const fsx = { doc: (db, a, b, c, d) => ({ n: d || c }), onSnapshot: (ref, cb) => { (subs[ref.n] = subs[ref.n] || []).push(cb); setTimeout(() => cb(schnapp(ref.n)), 10); return () => {}; },
+  updateDoc: async (ref, ...a) => { (window.__calls = window.__calls || []).push(a.length + 1); for (let i = 0; i < a.length; i += 2) setze(store[ref.n], a[i] instanceof FieldPath ? a[i].a : [a[i]], a[i + 1]); melde(ref.n); },
+  setDoc: async (ref, o, opt) => { (window.__calls = window.__calls || []).push(1); store[ref.n] = store[ref.n] || {};
+    if (opt && opt.mergeFields) for (const f of opt.mergeFields) { let v = o; for (const k of f.a) v = v[k]; setze(store[ref.n], f.a, v); } else if (opt && opt.merge) tief(store[ref.n], klon(o)); else store[ref.n] = klon(o); melde(ref.n); },
+  FieldPath, deleteField: () => WEG, getDoc: async (r) => schnapp(r.n), collection: () => ({}), query: (x) => x, getDocs: async () => ({ docs: [] }), serverTimestamp: () => 0 };
+window.__store = store; window.confirm = () => true;
+const dateien = { "klausurtrainer/UEBERGABE.md": "# Übergabe\\nStand: alles gut.\\n" };
+window.__dateien = dateien;
+const repodatei = async (u, o) => { const q = new URL(u, location.href).searchParams, d = o && o.body ? JSON.parse(o.body) : null, k = (d ? d.repo + "/" + d.pfad : q.get("repo") + "/" + q.get("pfad"));
+  const antwort = (status, j) => ({ ok: status < 300, status, json: async () => j });
+  if (!d) return k in dateien ? antwort(200, { text: dateien[k] }) : antwort(502, { meldung: "Datei nicht gefunden." });
+  if (typeof d.alt === "string" && dateien[k] !== d.alt) return antwort(409, { meldung: "Die Datei wurde inzwischen geändert." });
+  dateien[k] = d.text; return antwort(200, { ok: true }); };
+window.fetch = async (u, o) => String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
 const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
@@ -31,6 +47,46 @@ fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "ko
 // Voraussetzung: python3 bauen.py (erzeugt website/konsole-*.js) und Playwright (global). Aufruf: NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs
 const { chromium } = createRequire(import.meta.url)("playwright");
 const srv = http.createServer((q, s) => { const f = q.url === "/" ? "index.html" : q.url.slice(1).split("?")[0]; try { const b = fs.readFileSync(T + "/" + f); s.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : "text/html" }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
+// „Infos bearbeiten“ (ab 22.12.2026): anlegen, ändern, löschen, zurücknehmen, Fristen, Aufträge, Dateien
+async function infos(p, n) {
+  const pruefe = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
+  const st = () => p.evaluate(() => structuredClone(window.__store)), warte = () => p.waitForTimeout(150);
+  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
+  const ged = p.locator(".ed-wurzel > section").nth(0), auf = p.locator(".ed-wurzel > section").nth(1), dat = p.locator(".ed-wurzel > section").nth(2), leiste = p.locator(".ed-undo");
+  await ged.getByRole("button", { name: "Fristen & Termine" }).click(); await warte();
+  pruefe(await ged.locator(".ed-frist").count() >= 1 && /^(heute|morgen|gestern|in \d+ Tagen|vor \d+ Tagen)$/.test(await ged.locator(".ed-frist").first().innerText()), "Frist mit Countdown");
+  await ged.getByRole("button", { name: "+ Neu" }).click(); const f = ged.locator("form");
+  await f.locator("input[type=text]").first().fill("Testfrist Vorschau"); await f.locator("textarea").fill("Abgabe 2099-01-02"); 
+
+  await f.getByRole("button", { name: "Speichern" }).click(); await warte();
+  pruefe(!!(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"] && await ged.locator("form").count() === 0 && await ged.getByText("Testfrist Vorschau").count() === 1, "neue Frist gespeichert, Formular zu, Liste aktuell");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
+  pruefe(!(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"] && await ged.getByText("Testfrist Vorschau").count() === 0, "Anlegen zurückgenommen");
+  const li = ged.locator(".ed-liste > li", { hasText: "Abgabe Sb2" }); await li.getByRole("button", { name: "Bearbeiten" }).click();
+  await ged.locator("form").getByRole("button", { name: "Vergessen" }).click(); await warte();
+  pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Frist vergessen");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
+  const nach = (await st())["ki-gedaechtnis"]; pruefe(!!nach.knoten.f1 && nach.kanten.some((e) => e.zu === "f1"), "Vergessen zurückgenommen, Verbindung wieder da");
+  // Aufträge: Projekt leeren muss wirklich leeren
+  const karte = auf.locator(".ed-liste > li", { hasText: "Pausen-Uhr" }); await karte.getByRole("button", { name: "Bearbeiten" }).click();
+  await auf.locator("form select").nth(1).selectOption(""); await auf.locator("form").getByRole("button", { name: "Speichern" }).click(); await warte();
+  pruefe(!("p" in (await st()).auftraege.eintraege.a2), "Auftrag: Projekt entfernt bleibt entfernt");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
+  pruefe((await st()).auftraege.eintraege.a2.p === "kraftbuch", "Auftrag: Änderung zurückgenommen");
+  // Dateien: speichern, zurücknehmen, fremde Änderung nicht überschreiben
+  const ta = dat.locator("textarea"); await ta.fill("# Übergabe\nNeu.\n"); await dat.getByRole("button", { name: /Speichern/ }).click(); await warte();
+  pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "# Übergabe\nNeu.\n", "Datei gespeichert");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
+  pruefe((await ta.inputValue()).includes("alles gut") && (await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])).includes("alles gut"), "Datei zurückgenommen");
+  await p.evaluate(() => { window.__dateien["klausurtrainer/UEBERGABE.md"] = "von Claude geändert"; }); await ta.fill("meine Änderung"); await dat.getByRole("button", { name: /Speichern/ }).click(); await warte();
+  pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "von Claude geändert" && /inzwischen geändert/.test(await dat.innerText()) && await ta.inputValue() === "meine Änderung", "fremde Änderung wird nicht überschrieben, Eingabe bleibt");
+  const breit = await p.evaluate(() => { const e = document.querySelector(".s-infos"), r = []; for (const x of e.querySelectorAll("input,select,textarea,button")) { const b = x.getBoundingClientRect(); if (b.width && (b.right > innerWidth + 1 || b.left < -1)) r.push(x.tagName + " " + Math.round(b.left) + "-" + Math.round(b.right)); } return { quer: document.documentElement.scrollWidth - innerWidth, r }; });
+  pruefe(breit.quer <= 0 && !breit.r.length, "nichts ragt seitlich heraus " + JSON.stringify(breit));
+  await dat.getByRole("button", { name: "Neu laden" }).click(); await warte();
+  const frei = await p.evaluate(() => { const b = [...document.querySelectorAll(".bar-knopf")].find((x) => x.textContent === "Infos bearbeiten"); b.scrollIntoView(); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+  pruefe(frei, "Knopf „Infos bearbeiten“ bleibt zum Schließen erreichbar");
+  await p.screenshot({ path: T + "/infos-" + n + ".png" });
+}
 const port = srv.address().port, b = await chromium.launch(); let bad = 0;
 for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: sf }), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
@@ -42,6 +98,6 @@ for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
   if (n === "pc") { await p.locator("summary", { hasText: "Gedächtnis aufräumen" }).click(); const zb = p.getByRole("button", { name: "Zusammenführen" }); await zb.click(); await p.waitForTimeout(600); const c0 = await p.evaluate(() => (window.__calls || []).length); await p.getByRole("button", { name: "Wirklich?" }).click(); await p.waitForTimeout(300); const c1 = await p.evaluate(() => (window.__calls || []).length);
     if (c0 === 0 && c1 === 1) console.log("ok     Aufräumen: erst nach dem zweiten Klick wird geändert"); else { bad++; console.log("FEHLER Aufräumen: Aufrufe nach 1. Klick " + c0 + ", nach 2. Klick " + c1); } }
   if (n === "pc") { await p.locator(".bar-knopf", { hasText: "Statistik" }).click(); await p.waitForTimeout(200); const st = await p.locator(".statistik .st-spalte").count(); if (st === 7) console.log("ok     Statistik zeigt 7 Tage"); else { bad++; console.log("FEHLER Statistik: Spalten " + st); } await p.locator(".einbett-kopf button", { hasText: "Schließen" }).click(); }
-  const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
+  await infos(p, n); const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
 }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);
