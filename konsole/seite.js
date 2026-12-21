@@ -2,6 +2,7 @@
    Daten (alle unter nutzer/<uid>/daten/, nur Fabians Konto): protokoll (jeder Werkzeug-Aufruf, schreibt der Server), auftraege, nutzung, ki-gedaechtnis.
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeNetz } from "/konsole-netz.js";
+import { zeigeInfos } from "/konsole-edit.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]];
@@ -13,7 +14,7 @@ const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ?
 export function starte(box, { fs, db, uid, email, idToken }) {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
-  let netzAb = null;
+  let netzAb = null, infosAb = null;
   const wf = el("div", "", "wf neo"), bar = el("div", "", "wf-bar"), inhalt0 = el("div", "", "wf-main"); let inhalt = inhalt0;
   wf.append(bar, inhalt0); box.replaceChildren(wf);
   const sekt = {}, mk = (id, cls) => (sekt[id] = el("div", "", "sek s-" + id + (cls ? " " + cls : "")));
@@ -59,7 +60,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     } catch (e) { alt("Umzug fehlgeschlagen: " + (e && e.code || e)); }
   };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), ...(localStorage.getItem("umzug-fertig") ? [] : [(() => { const b = kn("Daten übernehmen", () => umzug(b), false); return b; })()]),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Infos bearbeiten", () => { wf.classList.toggle("infos-an"); kopfZeile(); }, wf.classList.contains("infos-an")), ...(localStorage.getItem("umzug-fertig") ? [] : [(() => { const b = kn("Daten übernehmen", () => umzug(b), false); return b; })()]),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
@@ -111,7 +112,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       D.log = ids.map((i) => ({ id: i, ...m[i] })); if (ids.length > 300) fs.updateDoc(ref("protokoll"), ...ids.slice(300).flatMap((i) => [new fs.FieldPath("e", i), fs.deleteField()])).catch(() => {}); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
-  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"));
-  bau("ki"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid });
-  return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); };
+  inhalt0.append(mk("ki"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"), mk("infos"));
+  bau("ki"); bau("hintergrund"); bau("faehig"); faLaden(); netzAb = zeigeNetz(sekt.netz, { fs, db, uid }); infosAb = zeigeInfos(sekt.infos, { fs, db, uid, idToken });
+  return () => { clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzAb) netzAb(); if (infosAb) infosAb(); };
 }

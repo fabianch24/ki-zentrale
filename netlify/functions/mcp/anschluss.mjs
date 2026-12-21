@@ -133,10 +133,10 @@ const WERKZEUGE = [
 // GitHub-Abläufe des Repositorys: Claude sieht Ergebnis und Fehlerzeilen ohne Browser (spart viele Tokens) und kann zwei
 // Abläufe starten. Schlüssel GITHUB_TOKEN der KI-Zentrale, braucht „Actions: Read“, zum Starten „Actions: Read and write“.
 // Ab der Trennung (11.12.2026, Fabian): drei Repos. Werkzeuge mit Feld repo arbeiten im Klausurtrainer, im Kraftbuch oder in der KI-Zentrale selbst.
-export const REPOS = ["klausurtrainer", "kraftbuch", "ki-zentrale"];
+export const REPOS = ["klausurtrainer", "kraftbuch", "ki-zentrale", "volleyball"];
 const ZWEIG_FELD = { type: "string", description: "Optional: Zweig, z. B. claude/mein-thema. Ohne Angabe main. Bei repo_aendern wird ein fehlender Zweig aus main angelegt." };
 export const zweigAus = (arg) => { const z = arg && arg.zweig; if (z === undefined || z === null || z === "") return "main"; if (typeof z !== "string" || !/^[\w][\w./-]{0,99}$/.test(z) || z.includes("..") || z.endsWith("/") || z.endsWith(".lock")) throw new Error("Ungültiger Zweigname: " + JSON.stringify(z)); return z; };
-const REPO_FELD = { type: "string", enum: REPOS, description: "Repository: klausurtrainer (Standard), kraftbuch oder ki-zentrale (dieser Connector)." };
+const REPO_FELD = { type: "string", enum: REPOS, description: "Repository: klausurtrainer (Standard), kraftbuch, ki-zentrale (dieser Connector) oder volleyball." };
 const ABLAEUFE = { klausurtrainer: ["vorlesungen.yml", "veroeffentlichen.yml", "ki-agent.yml"], kraftbuch: ["kraftbuch.yml", "rundmail.yml"], "ki-zentrale": [] };
 const STARTBAR = { klausurtrainer: ["vorlesungen.yml", "veroeffentlichen.yml"], kraftbuch: ["kraftbuch.yml"], "ki-zentrale": [] };
 const ALLE_STARTBAR = [...new Set(Object.values(STARTBAR).flat())];
@@ -1012,6 +1012,28 @@ authM.onAuthStateChanged(auth, zeige);
       return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name), info: KURZINFO[w.name] || (NUR_LESEN.has(w.name) ? "Nur lesen, nichts wird verändert." : "") }; });
     return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
   }
+  // Projektdateien in der Konsole bearbeiten (ab 21.12.2026): nur die Übergabe-Dokumente der Repos, nur Fabian. Lesen holt den Text, Speichern ist ein Commit (Standard: main; .md-Änderungen starten keinen GitHub-Lauf).
+  const KONSOLE_DATEIEN = /^(UEBERGABE|CLAUDE|LIESMICH|konzept)\.md$/;
+  async function repoDatei(req) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    if (!env("GITHUB_TOKEN")) return json(503, { meldung: "GITHUB_TOKEN fehlt." });
+    const q = new URL(req.url).searchParams, d = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const repo = String(d.repo || q.get("repo") || ""), pfad = String(d.pfad || q.get("pfad") || ""), zweig = String(d.zweig || q.get("zweig") || "main");
+    if (!REPOS.includes(repo)) return json(400, { meldung: "Unbekanntes Repo." });
+    if (!KONSOLE_DATEIEN.test(pfad)) return json(400, { meldung: "Nur UEBERGABE.md, CLAUDE.md, LIESMICH.md und konzept.md." });
+    try { zweigAus({ zweig }); } catch (e) { return json(400, { meldung: e.message }); }
+    const ende = jetzt() + 20000;
+    try {
+      if (req.method === "GET") return json(200, { text: String(await lies(pfad, zweig, ende, repo)), repo, pfad, zweig }, { "cache-control": "no-store" });
+      const inhalt = typeof d.text === "string" ? d.text : null;
+      if (inhalt === null || inhalt.length > 200000) return json(400, { meldung: "Text fehlt oder ist über 200 KB." });
+      if (siehtGeheimAus(inhalt)) return json(400, { meldung: "Das sieht nach einem geheimen Schlüssel aus. Geheimnisse gehören nicht ins Repository." });
+      const r = await repoWerkzeug("repo_aendern", { repo, zweig, nachricht: "Konsole: " + pfad + " bearbeitet", dateien: [{ pfad, inhalt }] }, ende);
+      return json(200, { ok: true, meldung: String(r).slice(0, 300) }, { "cache-control": "no-store" });
+    } catch (e) { return json(502, { meldung: String((e && e.message) || e).slice(0, 200) }); }
+  }
   // Video-Upload aus der Konsole (ab 13.12.2026): Die Seite schickt die Datei in Stücken (je 4 MiB) über diese Adresse an die Gemini-Dateischnittstelle, der Schlüssel bleibt auf dem Server.
   async function videoUpload(req, pfad) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
@@ -1419,6 +1441,11 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
 .neo .einbett{position:absolute;left:0;right:0;bottom:0;top:34px;z-index:5;display:flex;flex-direction:column;background:#04060c}.neo .einbett-kopf{display:flex;gap:14px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font:.8rem var(--font-mono)}.neo .einbett-kopf button{margin-left:auto}.neo .einbett iframe{flex:1;border:0;width:100%;background:#fff}
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
+.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px;overflow:auto}
+.ed-wurzel{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}.ed-wurzel .panel{padding:12px}
+.ed-form{display:grid;gap:8px;margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}.ed-feld{display:grid;gap:3px}.ed-form input,.ed-form select,.ed-form textarea{width:100%;box-sizing:border-box}
+.ed-liste{list-style:none;padding:0;margin:0;display:grid;gap:8px}.ed-liste>li{border-top:1px solid var(--line);padding-top:8px}.ed-liste li ul{margin:4px 0 0;padding-left:18px}.ed-kopf{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ed-kopf button{margin-left:auto}
+.ed-datei{font:12px/1.45 var(--font-mono);min-height:320px}.warn{color:#ff8d8d}
 .neo .netz-sek canvas{border:1px solid var(--line)}
 
 
@@ -1469,6 +1496,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
+      if (pfad === "/api/repodatei" && (req.method === "GET" || req.method === "POST")) return await repoDatei(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
       return json(404, { error: "not_found" });
