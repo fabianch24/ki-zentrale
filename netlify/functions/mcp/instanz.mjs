@@ -7,7 +7,7 @@ import { erstelle } from "../../../kern/kern.mjs";
 import { erstelleAnschluss } from "./anschluss.mjs";
 
 // Öffentliche Firebase-Kennung der Website (dieselbe wie in src/cloud.json; tests/anschluss_test.mjs prüft das).
-export const FIREBASE = {"apiKey": "AIzaSyA2RDFBhYB7TRuGvPVbT-yW67BZLd4Prj8", "authDomain": "prufungstrainer.firebaseapp.com", "projectId": "prufungstrainer", "storageBucket": "prufungstrainer.firebasestorage.app", "messagingSenderId": "464367447614", "appId": "1:464367447614:web:25a9c87901c0015eaaeb6f"};
+export const FIREBASE = {"apiKey": "AIzaSyDi5UpfoQOXfQA0WabKzNNcrpKCV6z5wQE", "authDomain": "ki-zentrale-e6dc0.firebaseapp.com", "projectId": "ki-zentrale-e6dc0", "storageBucket": "ki-zentrale-e6dc0.firebasestorage.app", "messagingSenderId": "336790776667", "appId": "1:336790776667:web:48a6c636737ae1b954087e"};
 const env = (k) => (globalThis.Netlify && globalThis.Netlify.env ? globalThis.Netlify.env.get(k) : undefined) ?? process.env[k];
 const holen = (...a) => fetch(...a);
 // Privater Speicher (Netlify Blobs, Free): hält nur den gemerkten Zugang für den Gemini-Arbeiter.

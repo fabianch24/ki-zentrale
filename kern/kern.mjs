@@ -399,7 +399,7 @@ const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")
 export function erstelle({ env, fetch: holen, material, projekt = null, plugins = [], jetzt = () => Date.now(), warte = (ms) => new Promise((r) => setTimeout(r, ms)), pruefeToken: tokenTest = null }) {
   const ERF = Array.isArray(material.erfahrungen) ? material.erfahrungen : []; // ab 5.59, aus material/ki-lernen.json
   const erfahrung = (text, fach) => erfahrungenText(erfahrungenFuer(ERF, text, { fach: fach && fach.length ? fach : null }));
-  const index = baueIndex(material), projektIndex = projekt ? baueIndex(projekt) : null, projektName = env("FIREBASE_PROJEKT") || "prufungstrainer";
+  const index = baueIndex(material), projektIndex = projekt ? baueIndex(projekt) : null, projektName = env("FIREBASE_PROJEKT") || "ki-zentrale-e6dc0";
   // Netlify bricht einen Aufruf nach 30 Sekunden ab (gemessen am 15.11.2026). Ein Aufruf darf deshalb höchstens FRIST dauern,
   // ein einzelner Versuch bei einem Modell höchstens VERSUCH, damit bei einem Hänger noch ein zweites Modell drankommt.
   const FRIST = Number(env("KI_FRIST_MS")) || 24000, VERSUCH = Number(env("KI_VERSUCH_MS")) || 14000;
