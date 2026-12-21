@@ -974,14 +974,16 @@ authM.onAuthStateChanged(auth, zeige);
     const hatAusschnitt = Object.keys(ausschnitt).length > 0;
     // Ausweich (ab 14.12.2026): jedes Gemini-Modell hat sein eigenes Gratis-Kontingent. Bei 429/500/503 kommt das nächste Modell, erst Flash, dann Flash-Lite (oder umgekehrt bei schnell).
     const reihe = arg.schnell ? ["gemini-lite", "gemini-flash"] : ["gemini-flash", "gemini-lite"];
-    const kandidaten = [...new Set(reihe.flatMap((m) => I.MODELLE[m].kandidaten))];
-    let letzterFehler = "";
+    const gruppe = {}; const kandidaten = [...new Set(reihe.flatMap((m) => I.MODELLE[m].kandidaten.map((k2) => (gruppe[k2] ??= m, k2))))];
+    let letzterFehler = "", langsamGruppe = "", zeitUeberschritten = false;
     for (const modell of kandidaten) {
       if (jetzt() > ende - 1000) break;
+      if (langsamGruppe && gruppe[modell] === langsamGruppe) continue; // zu langsam: dieselbe Modellart nicht nochmal
+      const letzte = kandidaten.slice(kandidaten.indexOf(modell) + 1).some((x) => gruppe[x] !== gruppe[modell] && x !== modell);
       const r = await holen(G + "/v1beta/models/" + modell + ":generateContent", { method: "POST", headers: { "x-goog-api-key": k, "content-type": "application/json" },
-        signal: AbortSignal.timeout(Math.max(ende - jetzt(), 1000)),
+        signal: AbortSignal.timeout(Math.max(Math.floor(letzte && !zeitUeberschritten ? (ende - jetzt()) * 0.55 : ende - jetzt()), 1000)),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ file_data: { ...(mime ? { mime_type: mime } : {}), file_uri: uri }, ...(hatAusschnitt ? { video_metadata: ausschnitt } : {}) }, { text: frage }] }], generationConfig: { maxOutputTokens: max, temperature: 0.2 } }) }).catch((e) => ({ ok: false, status: 0, fehler: e }));
-      if (!r.ok) { if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "HTTP " + r.status; continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
+      if (!r.ok) { if (r.status === 0 && letzte && !zeitUeberschritten && jetzt() < ende - 3000) { zeitUeberschritten = true; langsamGruppe = gruppe[modell]; letzterFehler = "zu langsam"; continue; } if (r.status === 0) return direkt ? "Gemini war zu langsam. Das Video in Stücken ansehen: von und bis in Sekunden angeben (z. B. von 0, bis 300)." : "Gemini war zu langsam. Erneut aufrufen mit datei: \"" + datei + "\" (das Video ist schon hochgeladen)."; const t = r.text ? await r.text() : ""; if ([404, 429, 500, 503].includes(r.status)) { letzterFehler = "HTTP " + r.status; continue; } return "Gemini-Fehler (HTTP " + r.status + "): " + t.slice(0, 300); }
       const j = await r.json();
       const antwortText = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || "").join("");
       return (antwortText || "(leere Antwort)") + "\n\n— Gemini (" + modell + ")" + (direkt ? ", " + (quelle || "Video") + " direkt" : ", datei: " + datei + (quelle ? " (" + quelle + ")" : ""));
