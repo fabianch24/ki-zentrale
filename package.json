@@ -9,6 +9,6 @@
   },
   "scripts": {
     "bauen": "python3 bauen.py",
-    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs && node tests/unimail_test.mjs && node tests/anleitungen_test.mjs && node tests/abholen_wache_test.mjs && node tests/edit_test.mjs && node tests/verlauf_test.mjs && node tests/schutz_test.mjs && node tests/arbeiter_montag_test.mjs && node tests/verlauf_test.mjs && node tests/schutz_test.mjs && node tests/arbeiter_montag_test.mjs && node --check konsole/seite.js && node --check konsole/netz.js"
+    "pruefen": "python3 bauen.py && node tests/anschluss_test.mjs && node tests/arbeiter_test.mjs && node tests/unimail_test.mjs && node tests/anleitungen_test.mjs && node tests/abholen_wache_test.mjs && node tests/edit_test.mjs && node tests/verlauf_test.mjs && node tests/routen_test.mjs && node tests/schutz_test.mjs && node tests/arbeiter_montag_test.mjs && node tests/verlauf_test.mjs && node tests/schutz_test.mjs && node tests/arbeiter_montag_test.mjs && node --check konsole/seite.js && node --check konsole/netz.js"
   }
 }

@@ -49,7 +49,7 @@ const NZ = { knoten: { a: { n: "Prüfungsanmeldung", typ: "termin", f: ["bis 31.
 ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldung?", 3, false)), "Suche: Synonym Klausur findet Prüfungsanmeldung");
 ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
-ok(netzPatch && netzPatch.f.lang && netzPatch.f.lang.f[0] === "Achtung: wichtig" && /^Zusammenfassung/.test(netzPatch.f.lang.f[1]) && netzPatch.f.lang.f.length === 6 && /fv/.test(netzPatch.url) && !/k1/.test(netzPatch.url), "Montag: langer Knoten wird verdichtet, Warnung bleibt, nur dieser Knoten wird geschrieben");
+ok(netzPatch && netzPatch.f.lang && netzPatch.f.lang.f[0] === "Achtung: wichtig" && /^Zusammenfassung/.test(netzPatch.f.lang.f[1]) && netzPatch.f.lang.f.length === 6 && /frueher/.test(netzPatch.url) && netzPatch.f.lang.frueher.length === 7 && netzPatch.f.lang.frueher.every((x) => /^bis \d{4}-\d\d-\d\d: /.test(x)) && !/k1/.test(netzPatch.url), "Montag: langer Knoten wird verdichtet, Warnung bleibt, nur dieser Knoten wird geschrieben");
 ok(Object.keys(e).some((k) => /^gw\d{8}$/.test(k)) && Object.keys(e).some((k) => /^gv\d{8}$/.test(k)), "Montag: Wartungsmeldung und Verdichtungsmeldung angelegt");
 blobs.arbeiterlauf = "0"; await A.arbeiter();
 ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");

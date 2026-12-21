@@ -167,7 +167,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (d.knoten.length) merke(v.art === "lose" ? "Lose Notiz entfernt" : "Zusammengeführt", async () => { await fs.setDoc(ref("ki-gedaechtnis"), netzZurueck(D.netz, d).netz); }); };
   const wendeAn = async (v) => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [];
     if (v.art === "lose") { await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.id), fs.deleteField()); return; }
-    const bn = { ...kn[v.behalte] }; for (const w of v.weg) { bn.f = [...new Set([...(bn.f || []), ...(kn[w].f || [])])].slice(-12); bn.a = [...new Set([...(bn.a || []), kn[w].n, ...(kn[w].a || [])])].filter((x) => x !== bn.n).slice(0, 8); }
+    const bn = { ...kn[v.behalte] }; for (const w of v.weg) { bn.f = [...new Set([...(bn.f || []), ...(kn[w].f || [])])]; bn.frueher = [...(bn.frueher || []), ...(kn[w].frueher || [])].slice(-20); bn.a = [...new Set([...(bn.a || []), kn[w].n, ...(kn[w].a || [])])].filter((x) => x !== bn.n).slice(0, 8); }
+    if (bn.f.length > 12) { const tag = new Date().toISOString().slice(0, 10); bn.frueher = [...bn.frueher, ...bn.f.slice(0, bn.f.length - 12).map((f) => "bis " + tag + ": " + f)].slice(-20); bn.f = bn.f.slice(-12); }
+    if (!bn.frueher.length) delete bn.frueher;
     const gesehen = new Set(), neuK = ka.map((e) => ({ ...e, von: v.weg.includes(e.von) ? v.behalte : e.von, zu: v.weg.includes(e.zu) ? v.behalte : e.zu })).filter((e) => e.von !== e.zu && !gesehen.has(e.von + "|" + e.zu + "|" + e.rel) && gesehen.add(e.von + "|" + e.zu + "|" + e.rel));
     await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.behalte), bn, ...v.weg.flatMap((w) => [new fs.FieldPath("knoten", w), fs.deleteField()]), "kanten", neuK); };
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
