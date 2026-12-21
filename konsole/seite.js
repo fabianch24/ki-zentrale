@@ -38,8 +38,28 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     kopf.append(el("b", name), el("a", "In neuem Tab öffnen", "", { href: url, target: "_blank", rel: "noopener" }), ...(/uni-frankfurt/.test(url) ? [el("span", "Bleibt es leer, blockiert die Uni das Einbetten: dann „In neuem Tab öffnen“.", "leise")] : []), x);
     fenster = el("div", "", "einbett"); fenster.append(kopf, fr); wf.append(fenster); kopfZeile();
   };
+  // Einmaliger Umzug (21.12.2026): kopiert die Daten der KI-Zentrale aus dem alten Firebase-Projekt prufungstrainer ins eigene Projekt. Nichts im alten wird gelöscht oder geändert (bleibt als Sicherung).
+  const ALT = {"apiKey": "AIzaSyA2RDFBhYB7TRuGvPVbT-yW67BZLd4Prj8", "authDomain": "prufungstrainer.firebaseapp.com", "projectId": "prufungstrainer", "appId": "1:464367447614:web:25a9c87901c0015eaaeb6f"}, UMZUG_DOKS = ["ki-gedaechtnis", "auftraege", "meldungen", "nutzung", "protokoll"];
+  const umzug = async (b) => {
+    const alt = (t) => { b.textContent = t; };
+    try {
+      alt("Anmelden beim alten Projekt …");
+      const V = "/firebase/12.19.0/", am = await import(V + "firebase-app.js"), au = await import(V + "firebase-auth.js"), fa = await import(V + "firebase-firestore.js");
+      const app = am.initializeApp(ALT, "alt"), auth = au.getAuth(app), r = await au.signInWithPopup(auth, new au.GoogleAuthProvider());
+      const adb = fa.getFirestore(app), bericht = [];
+      for (const n of UMZUG_DOKS) {
+        alt("Kopiere " + n + " …");
+        const q = await fa.getDoc(fa.doc(adb, "nutzer", r.user.uid, "daten", n));
+        if (!q.exists()) { bericht.push(n + ": leer"); continue; }
+        await fs.setDoc(ref(n), q.data());
+        const kontrolle = await fs.getDoc(ref(n));
+        bericht.push(n + (kontrolle.exists() && JSON.stringify(kontrolle.data()).length === JSON.stringify(q.data()).length ? ": ok" : ": PRÜFEN"));
+      }
+      localStorage.setItem("umzug-fertig", "1"); alt("Umzug fertig: " + bericht.join(", ")); console.log("Umzug", bericht);
+    } catch (e) { alt("Umzug fehlgeschlagen: " + (e && e.code || e)); }
+  };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), ...(localStorage.getItem("umzug-fertig") ? [] : [(() => { const b = kn("Daten übernehmen", () => umzug(b), false); return b; })()]),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
