@@ -142,7 +142,15 @@ ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status =
   ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
 }
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 38 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 41 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
+ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
+const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
+ok(/Sb1/.test(vg.result.messages[0].content.text) && vg.result.messages[0].role === "user", "prompts/get: Vorlage mit Argument");
+const kl = await (await post("/mcp/klein", { jsonrpc: "2.0", id: 5, method: "tools/list" }, { authorization: "Bearer " + t.access_token, accept: "application/json" })).json();
+ok(kl.result.tools.length === 15 && kl.result.tools.every((w) => w.name) && JSON.stringify(kl.result.tools).length < JSON.stringify(liste.result.tools).length / 2, "/mcp/klein: nur 15 Kernwerkzeuge, weniger als halb so groß");
+const kl401 = await post("/mcp/klein", { jsonrpc: "2.0", id: 6, method: "tools/list" }, {}); ok(kl401.status === 401 && /oauth-protected-resource\/mcp\/klein/.test(kl401.headers.get("www-authenticate")), "/mcp/klein: 401 verweist auf eigene Metadaten");
+const klMeta = await (await anfrage("/.well-known/oauth-protected-resource/mcp/klein")).json(); ok(/\/mcp\/klein$/.test(klMeta.resource), "/mcp/klein: Metadaten nennen die eigene Adresse");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -180,6 +188,12 @@ ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: 
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const hilfe = await anfrage("/konsole/hilfe"), hilfeT = await hilfe.text();
+ok(hilfe.status === 200 && /Hilfe/.test(hilfeT) && /tagesstart/.test(hilfeT) && /wochenplan/.test(hilfeT) && !/<script/i.test(hilfeT) && /default-src 'none'/.test(hilfe.headers.get("content-security-policy")), "Hilfe-Seite: öffentlich, ohne Skript, listet die Werkzeuge");
+const sic = await anfrage("/api/sicherung"); ok(sic.status === 401, "Sicherung ohne Anmeldung: 401");
+const st0 = await anfrage("/api/selbsttest"); ok(st0.status === 401, "Selbsttest ohne Anmeldung: 401");
+const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 40, "Selbsttest: Liste der prüfbaren Werkzeuge");
+const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
 const fa0 = await anfrage("/api/faehigkeiten");
 ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
 const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization: "Bearer id-fabian" } })).json();
@@ -198,12 +212,13 @@ const vx = await anfrage("/api/video/chunk?offset=0&ende=1&ziel=" + encodeURICom
 ok(vx.status === 400, "Video-Upload: fremde Ziel-Adresse abgelehnt");
 const vl2 = await ruf("video_ansehen", { liste: true });
 ok(!vl2.isError, "video_ansehen mit liste läuft");
-const ts = await ruf("tagesstart", {});
+const ts = await ruf("tagesstart", { voll: true });
 ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 ok(!/Uni-Mails/.test(ts.content[0].text), "tagesstart ohne Mail-Zugang: kein Mail-Abschnitt");
 Object.assign(ENV, { UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "pw" });
 mailNachbau = () => ({ on() {}, async connect() {}, async getMailboxLock() { return { release() {} }; }, async search() { return [5]; }, async *fetch() { yield { uid: 5, envelope: { date: new Date("2026-12-14T10:00:00Z"), subject: "Abgabe verschoben", from: [{ address: "doz@uni-frankfurt.de" }] }, flags: new Set() }; }, async logout() {} });
-const ts2 = await ruf("tagesstart", {});
+const ts2 = await ruf("tagesstart", { voll: true });
+{ const k = await ruf("tagesstart", {}); ok(!k.isError && k.content[0].text.length < 1500 && /Fristen:/.test(k.content[0].text) && /Aufträge:/.test(k.content[0].text), "tagesstart kompakt: unter 1.500 Zeichen (" + k.content[0].text.length + ")"); }
 ok(/Neue Uni-Mails/.test(ts2.content[0].text) && /Abgabe verschoben/.test(ts2.content[0].text), "tagesstart zeigt ungelesene Uni-Mails");
 mailNachbau = () => ({ on() {}, async connect() { throw new Error("kaputt"); }, async logout() {} });
 ok(!(await ruf("tagesstart", {})).isError, "tagesstart bei Mail-Fehler weiter ok");
@@ -340,5 +355,10 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
 }
+// Randfälle (17.12.2026): jedes Werkzeug mit leeren, falsch getypten und riesigen Argumenten: nie ein Absturz, immer eine geordnete Antwort
+{ const liste = (await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/list" })).json()).result.tools; let schlecht = [];
+  const Fälle = [{}, { suche: 5, text: {}, frage: [], anzahl: "abc", pfad: null }, { text: "x".repeat(200000), frage: "y".repeat(50000), suche: "z".repeat(50000), pfad: "../../etc/passwd", repo: "gibtesnicht" }, { suche: "'; DROP --", thema: "<script>alert(1)</script>", url: "javascript:alert(1)" }];
+  for (const w of liste) for (const [i, fall] of Fälle.entries()) { try { const r = await ruf(w.name, fall); if (!r || !Array.isArray(r.content) || typeof r.content[0].text !== "string") schlecht.push(w.name + "#" + i + " ohne geordnete Antwort"); } catch (e) { schlecht.push(w.name + "#" + i + " " + e.message); } }
+  ok(!schlecht.length, "Randfälle: " + schlecht.slice(0, 5).join("; ")); }
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);

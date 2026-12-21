@@ -1,0 +1,60 @@
+// Montags-Wächter (ab 16.12.2026): Gedächtnis-Wartung und Verdichten langer Knoten, mit festem Datum (Montag 21.12.2026) geprüft. Ableitung von arbeiter_test.mjs.
+Date.now = () => Date.UTC(2026, 11, 21, 10, 0, 0);
+// Gemini-Arbeiter und Router (ab 11.12.2026): geplante Funktion beantwortet Aufträge „für Gemini“, „automatisch“ geht bei Code-Arbeit an Claude.
+import { erstelleAnschluss, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
+let n = 0, fehler = 0;
+const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
+const FIREBASE = { apiKey: "k", projectId: "p" };
+let doc = { eintraege: {
+  a1abc: { x: "Fasse die Selbstwirksamkeit in drei Sätzen zusammen", an: "gemini", s: "offen", t: 1 },
+  a2abc: { x: "Ändere im Repo kraftbuch die Pausenuhr und pushe es", an: "auto", s: "offen", t: 2 },
+  a3abc: { x: "Übersetze: guten Tag", an: "auto", s: "offen", t: 3 },
+  a4abc: { x: "für Claude", an: "claude", s: "offen", t: 4 },
+  a6abc: { x: "uralt", an: "gemini", s: "erledigt", t: 1, te: 1 },
+  a7abc: { x: "Doppelt?", an: "egal", s: "arbeit", wer: "Codex", t: 1, te: Date.now() - 600000 },
+  a8abc: { x: "Wochenplan für 5 Tage", an: "gemini", s: "offen", t: 5 },
+  a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
+let netzPatch = null;
+const holen = async (url, opt = {}) => {
+  url = String(url);
+  if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
+  if (url.includes("ki-gedaechtnis") && !opt.method) { const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); return new Response(JSON.stringify({ fields: zuFirestore({ knoten: { k1: { n: "Abgabe Sb2 A5 " + morgen, typ: "termin", p: "studium" }, k2: { n: "Test Eins", typ: "fakt" }, k3: { n: "test-eins", typ: "fakt" }, lang: { n: "Langer Knoten", typ: "fakt", f: Array.from({ length: 11 }, (_, i) => "Fakt " + i + " " + "x".repeat(140)).concat(["Achtung: wichtig"]) } }, kanten: [] }).mapValue.fields }), { status: 200 }); }
+  if (opt.method === "PATCH" && JSON.parse(opt.body).fields.knoten) { netzPatch = { url, f: vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).knoten }; return new Response("{}", { status: 200 }); }
+  if (opt.method === "PATCH" && Object.keys(JSON.parse(opt.body).fields).length === 0) { delete doc.eintraege[/eintraege\.(\w+)/.exec(url)[1]]; return new Response("{}", { status: 200 }); }
+  if (opt.method === "PATCH") { const f = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege; for (const [id, w] of Object.entries(f)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
+  return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 });
+};
+const blobs = {};
+const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort, die deutlich länger als vierzig Zeichen ist, damit sie gilt.", id: "gem" }) } };
+const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
+ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
+ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
+blobs.zugang = JSON.stringify({ rt: "rt", uid: "u1" });
+const r = await A.arbeiter();
+const e = doc.eintraege;
+
+ok(e.a2abc.an === "claude" && e.a2abc.s === "offen", "automatisch + Code: wird an Claude geroutet");
+ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gemini erledigt (zweiter Auftrag im selben Lauf)");
+ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
+ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude bekommt Vorarbeit (Treffer aus Gedächtnis/Doku)");
+ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Morgenbriefing wird einmal am Tag angelegt");
+ok(e.a5abc.rh === "" && Object.values(e).some((y) => y.x === "Wochenrückblick" && y.rh === "taeglich" && y.s !== "erledigt"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
+ok(Object.keys(e).some((k) => /^fw\d{8}/.test(k) && e[k].an === "gemini"), "Fristen-Wächter: Frist morgen wird zum Auftrag");
+ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
+const zg = { rt: "rt", uid: "u1" };
+ok(/schon Codex/.test(await A.intern.werkzeug("auftrag_melden", { kennung: "a7abc", stand: "arbeit", wer: "Claude" }, zg)) && e.a7abc.wer === "Codex", "Einzelner Gewinner: übernommener Auftrag wird nicht doppelt genommen");
+ok(/angelegt/.test(await A.intern.werkzeug("auftrag_neu", { text: "Neu per Werkzeug", an: "auto", rhythmus: "woechentlich" }, zg)) && Object.values(e).some((y) => y.x === "Neu per Werkzeug" && y.rh === "woechentlich" && y.s === "offen"), "auftrag_neu legt einen Auftrag mit Rhythmus an");
+const NZ = { knoten: { a: { n: "Prüfungsanmeldung", typ: "termin", f: ["bis 31.01.2027 im Campusmanagement"], a: [], t: 1 }, b: { n: "Kraftbuch", typ: "projekt", f: ["Gym-App fürs iPhone"], a: [], t: Date.now() }, c: { n: "Netlify", typ: "ding", f: ["Veröffentlichen über deploy-site"], a: [], t: Date.now() } }, kanten: [] };
+ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldung?", 3, false)), "Suche: Synonym Klausur findet Prüfungsanmeldung");
+ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
+ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
+ok(netzPatch && netzPatch.f.lang && netzPatch.f.lang.f[0] === "Achtung: wichtig" && /^Zusammenfassung/.test(netzPatch.f.lang.f[1]) && netzPatch.f.lang.f.length === 6 && /fv/.test(netzPatch.url) && !/k1/.test(netzPatch.url), "Montag: langer Knoten wird verdichtet, Warnung bleibt, nur dieser Knoten wird geschrieben");
+ok(Object.keys(e).some((k) => /^gw\d{8}$/.test(k)) && Object.keys(e).some((k) => /^gv\d{8}$/.test(k)), "Montag: Wartungsmeldung und Verdichtungsmeldung angelegt");
+blobs.arbeiterlauf = "0"; await A.arbeiter();
+ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
+ok(blobs["sicherung-letzte"] === "2026-12-21" && /Doppelt/.test(blobs["sicherung-" + (Math.floor(Date.UTC(2026, 11, 21, 10) / (7 * 864e5)) % 4)] || ""), "Montag: wöchentliche Sicherung im Speicher");
+ok(Object.keys(e).some((k) => /^wp\d{8}$/.test(k)), "Montag: automatischer Wochenplan-Auftrag");
+const lk = await A.intern.werkzeug("lernkarten", { thema: "Morpheme", text: "Ein Morphem ist die kleinste bedeutungstragende Einheit (Folie 26).", anzahl: 5 }, zg);
+ok(/^1 Karten/.test(lk) && /Was ist ein Morphem/.test(lk) && /"ungeprueft":true/.test(lk), "lernkarten: JSON aus der Modellantwort, leere Karten verworfen");
+console.log(fehler ? `Arbeiter Montag: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter Montag: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);
