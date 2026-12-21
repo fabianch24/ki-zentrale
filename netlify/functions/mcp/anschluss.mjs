@@ -116,7 +116,7 @@ const WERKZEUGE = [
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
     description: "Ergänzt das gemeinsame Gedächtnis um Knoten (n, typ, p = Projekt, a = Aliase, f = Fakten) und Kanten (von, zu, rel). Gleiche Namen werden ein Knoten, wiederholte Kanten stärker. Nur Gesagtes oder Eindeutiges (EXTRACTED), sonst INFERRED. Typen z. B. entscheidung, regel, vorliebe, idee, fakt, lektion, frage, aufgabe, termin (Datum JJJJ-MM-TT).",
     inputSchema: { type: "object", properties: {
-      knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } } }, required: ["n"] } },
+      knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } }, ersetzt: { type: "array", items: { type: "string" }, description: "Ausschnitte überholter Fakten dieses Knotens (wandern nach „früher“)." } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
   { name: "gedaechtnis_weg", title: "Weg im Gedächtnis stärken",
     description: "Geht einen Weg im Gedächtnis entlang (z. B. Fach → Abgabe-Hinweise → APA-Zitierregeln) und stärkt jede benutzte Verbindung um 1, wie Lernen im Gehirn. Fehlt zwischen zwei bekannten Knoten eine Verbindung, wird sie angelegt. Aufrufen, nachdem Claude bei einer Aufgabe so vorgegangen ist.",
@@ -162,7 +162,8 @@ WERKZEUGE.push(
     inputSchema: { type: "object", properties: { repo: REPO_FELD, zweig: ZWEIG_FELD, pfad: { type: "string", description: "z. B. src/app/60-grafik.js" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 },
       unter: { type: "string", description: "Nur für die Liste: Ordner, z. B. src/inhalt" },
       pfade: { type: "array", maxItems: 8, items: { type: "string" }, description: "Optional: bis zu 8 Dateien mit einer gemeinsamen frage (statt einzeln zu lesen)." },
-      frage: { type: "string", description: "Ein kostenloses Modell liest die Datei und liefert nur die Antwort mit Zeilennummern (spart Tokens)." } } } },
+      frage: { type: "string", description: "Ein kostenloses Modell liest die Datei und liefert nur die Antwort mit Zeilennummern (spart Tokens)." },
+      gliederung: { type: "boolean", description: "Nur Funktionen/Überschriften mit Zeilennummern (erst das, dann gezielt von/bis)." } } } },
   { name: "repo_aendern", title: "Repository ändern (Commit)",
     description: "Ein Commit: pro Datei ersetzen (jedes alt genau einmal) oder inhalt (ganze/neue Datei); loeschen. Ohne zweig direkt auf main (Klausurtrainer: live; startet GitHub-Läufe), mit zweig bleibt main unberührt. Nie Schlüssel hineinschreiben.",
     inputSchema: { type: "object", properties: {
@@ -176,7 +177,8 @@ WERKZEUGE.push(
   { name: "repo_suchen", title: "Repository: Text suchen",
     description: "Findet Text im Repository auf main (oder auf zweig) und gibt Fundstellen als „Pfad:Zeile│Text“ zurück. Mit unter (Ordner, z. B. src/app) wird jede Datei dort durchsucht (bis 120 Dateien), ohne unter die Code-Suche von GitHub. Groß- und Kleinschreibung egal.",
     inputSchema: { type: "object", properties: { repo: REPO_FELD, zweig: ZWEIG_FELD, suche: { type: "string", description: "Gesuchter Text (kein Muster)." }, unter: { type: "string", description: "Optional: Ordner, z. B. src/app (Klausurtrainer) oder src (Kraftbuch)" },
-      anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." } }, required: ["suche"] } },
+      anzahl: { type: "integer", minimum: 1, maximum: 80, description: "Höchstens so viele Fundstellen (Standard 30)." },
+      kontext: { type: "integer", minimum: 0, maximum: 15, description: "So viele Zeilen davor und danach mitliefern (spart ein zweites Lesen; braucht unter)." } }, required: ["suche"] } },
   { name: "lagebericht", title: "Lagebericht in einem Aufruf",
     description: "Ein Aufruf statt vieler: letzter Lauf jedes GitHub-Ablaufs, Fehler der letzten 24 Stunden, neue Vorlesungen und Drive-Wissen, Stand der Texterkennung, offene App-Meldungen.",
     inputSchema: { type: "object", properties: {} } });
@@ -323,6 +325,25 @@ export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,2
 // Was nach einem Schlüssel aussieht, kommt nie ins Repository
 export const siehtGeheimAus = (s) => /AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{40,}|\bsk-(?:or-|proj-)?[0-9A-Za-z_-]{30,}|\bgsk_[0-9A-Za-z]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(String(s));
 // Ersetzungen anwenden: Jedes alt muss genau einmal vorkommen. Gibt { text } oder { fehler } zurück.
+// Gedächtnis mit Verlauf (ab 22.12.2026, Idee „Gültigkeit von Fakten“ aus Graph-Gedächtnissen): Ein Knoten zeigt höchstens 12 Fakten. Was weichen muss oder
+// abgelöst wird, wandert mit Datum nach „frueher“ statt zu verschwinden. Warnungen („Achtung:“, „Falle:“) werden nie verdrängt, solange es andere Fakten gibt.
+const WARNUNG = /^(achtung|falle)\b/i;
+export function nachFrueher(y, fakten, tag) {
+  if (fakten.length) y.frueher = [...(y.frueher || []), ...fakten.map((f) => "bis " + tag + ": " + f)].slice(-20);
+}
+export function begrenzeFakten(y, tag, max = 12) {
+  const f = [...(y.f || [])], weg = [];
+  while (f.length > max) { let i = f.findIndex((x) => !WARNUNG.test(x)); if (i < 0) i = 0; weg.push(...f.splice(i, 1)); }
+  y.f = f; nachFrueher(y, weg, tag); return weg.length;
+}
+// Zwei Fakten sagen fast dasselbe, aber mit anderen Zahlen oder Daten: wahrscheinlich ist der alte überholt
+export function widerspricht(alt, neu) {
+  const woerter = (t) => new Set(String(t).toLowerCase().match(/[a-zäöüß]{3,}/g) || []), zahlen = (t) => (String(t).match(/\d+(?:[.,:-]\d+)*/g) || []).join(" ");
+  const a = woerter(alt), b = woerter(neu), za = zahlen(alt), zb = zahlen(neu);
+  if (!za || !zb || za === zb || a.size < 2 || b.size < 2) return false;
+  const gleich = [...a].filter((x) => b.has(x)).length;
+  return gleich / (a.size + b.size - gleich) >= 0.6;
+}
 export function ersetzeGenau(text, liste) {
   let t = String(text);
   for (const [i, e] of (liste || []).entries()) {
@@ -516,7 +537,8 @@ authM.onAuthStateChanged(auth, zeige);
     return aus.slice(0, 3);
   }
   function merge(N, v) {
-    const t = jetzt(), finde = (name) => findeIn(N, name);
+    const t = jetzt(), finde = (name) => findeIn(N, name), tag = new Date(t).toISOString().slice(0, 10);
+    let abgeloest = 0, verdraengt = 0; const pruefen = [], nichtDa = [];
     const sicher = (name, typ) => { let id = finde(name); if (!id) { id = slug(name); if (!id) return null; N.knoten[id] = { n: String(name).slice(0, 60), typ: typ || "ding", a: [], f: [], z: 0, t, ...(v.wer ? { w: v.wer } : {}) }; ahnlich.push(...aehnlich(N, id)); } return id; };
     let k = 0, e = 0; const ahnlich = [];
     for (const x of v.knoten) {
@@ -524,7 +546,14 @@ authM.onAuthStateChanged(auth, zeige);
       if (y.typ === "ding" && x.typ) y.typ = x.typ;
       if (x.p) y.p = x.p;
       y.a = [...new Set([...(y.a || []), ...x.a])].filter((a) => slug(a) !== id).slice(0, 8);
-      y.f = [...new Set([...(y.f || []), ...x.f])].slice(-12); y.z = (y.z || 0) + 1; y.t = t;
+      // ersetzt: Ausschnitte alter Fakten, die nicht mehr gelten
+      for (const teil of x.ersetzt || []) {
+        const s0 = teil.toLowerCase(), alte = (y.f || []).filter((f) => f.toLowerCase().includes(s0) && !x.f.includes(f));
+        if (!alte.length) { nichtDa.push(teil); continue; }
+        y.f = y.f.filter((f) => !alte.includes(f)); nachFrueher(y, alte, tag); abgeloest += alte.length;
+      }
+      for (const neu of x.f) for (const alt of y.f || []) if (alt !== neu && widerspricht(alt, neu)) pruefen.push(y.n + ": „" + alt.slice(0, 80) + "“ ↔ „" + neu.slice(0, 80) + "“");
+      y.f = [...new Set([...(y.f || []), ...x.f])]; verdraengt += begrenzeFakten(y, tag); y.z = (y.z || 0) + 1; y.t = t;
     }
     for (const x of v.kanten) {
       const von = sicher(x.von), zu = sicher(x.zu); if (!von || !zu || von === zu) continue; e++;
@@ -549,7 +578,7 @@ authM.onAuthStateChanged(auth, zeige);
     }
     if (N.kanten.length > GD_MAX.kanten) N.kanten = N.kanten.sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, GD_MAX.kanten);
     N.t = t;
-    return { k, e, ahnlich };
+    return { k, e, ahnlich, abgeloest, verdraengt, pruefen: [...new Set(pruefen)].slice(0, 4), nichtDa };
   }
   // Weg entlanggehen (ab 5.23): jede benutzte Verbindung wird um 1 stärker, fehlende zwischen bekannten Knoten werden angelegt
   function weg(N, pfad, rel) {
@@ -578,7 +607,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (ziel && ziel !== id) {
         const y = N.knoten[ziel];
         y.a = [...new Set([...(y.a || []), ...(u.ohne_alias ? [] : [x.n]), ...(x.a || [])])].filter((a) => slug(a) !== ziel).slice(0, 8);
-        y.f = [...new Set([...(y.f || []), ...(x.f || [])])].slice(-12); y.z = (y.z || 0) + (x.z || 0); y.t = Math.max(y.t || 0, x.t || 0); if (typ) y.typ = typ;
+        y.f = [...new Set([...(y.f || []), ...(x.f || [])])]; y.frueher = [...(y.frueher || []), ...(x.frueher || [])].slice(-20); begrenzeFakten(y, new Date(jetzt()).toISOString().slice(0, 10)); y.z = (y.z || 0) + (x.z || 0); y.t = Math.max(y.t || 0, x.t || 0); if (typ) y.typ = typ;
         delete N.knoten[id]; umhaengen(id, ziel); aus.push("zusammengeführt: " + u.alt + " → " + y.n);
       } else {
         const y = { ...x, n: name, a: [...new Set([...(x.a || []), ...(u.ohne_alias ? [] : [x.n])])].filter((a) => slug(a) !== nid).slice(0, 8), ...(typ ? { typ } : {}) };
@@ -590,7 +619,9 @@ authM.onAuthStateChanged(auth, zeige);
       if (text(x.typ, 30)) y.typ = text(x.typ, 30);
       if (text(x.p, 30)) y.p = text(x.p, 30);
       if (Array.isArray(x.a)) y.a = [...new Set(x.a.map((a) => text(a, 60)).filter((a) => a && slug(a) !== id))].slice(0, 8);
-      if (Array.isArray(x.f)) y.f = [...new Set(x.f.map((f) => text(f, 300)).filter(Boolean))].slice(-12);
+      if (Array.isArray(x.f)) { // ersetzte Fakten bleiben unter „frueher“ nachlesbar
+        const neu = [...new Set(x.f.map((f) => text(f, 600)).filter(Boolean))], tag = new Date(jetzt()).toISOString().slice(0, 10);
+        nachFrueher(y, (y.f || []).filter((f) => !neu.includes(f) && !neu.includes(text(f, 600))), tag); y.f = neu; begrenzeFakten(y, tag); }
       aus.push("gesetzt: " + y.n);
     }
     for (const e of liste(arg.kanten_weg, 60)) {
@@ -652,7 +683,7 @@ authM.onAuthStateChanged(auth, zeige);
     const warn = (x) => (x.f || []).some((f) => /^(achtung|falle)\b/i.test(f)), sortF = (x) => [...(x.f || [])].sort((p, q) => /^(achtung|falle)\b/i.test(q) - /^(achtung|falle)\b/i.test(p));
     const reihe = [...nachbarn].filter((id) => N.knoten[id]).sort((p, q) => warn(N.knoten[q]) - warn(N.knoten[p]));
     const zeilen = reihe.slice(0, anzahl * 2).map((id) => { const x = N.knoten[id], treffer = voll || !woerter.length || auswahl.includes(id), f = sortF(x).map((t) => (treffer ? t : t.slice(0, 70))).slice(0, treffer ? 12 : 1);
-      return "- " + x.n + " (" + x.typ + (x.p ? " · " + x.p : "") + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
+      return "- " + x.n + " (" + x.typ + (x.p ? " · " + x.p : "") + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (voll && (x.frueher || []).length ? " [früher: " + x.frueher.slice(-3).join(" · ") + "]" : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
     const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
     return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
   }
@@ -846,13 +877,25 @@ authM.onAuthStateChanged(auth, zeige);
       return "Auftrag " + id + ": " + arg.stand + "." + (arg.stand === "erledigt" && !text(arg.beleg, 400) ? " Ohne Beleg: bitte beleg nachtragen (Commit-Link, Testergebnis oder Datei), sonst gilt er als unbelegt." : "");
     }
     if (name === "gedaechtnis_merken") {
-      const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60 });
+      const v = netzSauber({ knoten: arg.knoten, kanten: arg.kanten }, { knoten: 40, kanten: 60, fakten: 8, faktLang: 400 });
+      // ersetzt und das Kürzen beim Säubern: aus den rohen Angaben, dem gesäuberten Knoten zugeordnet
+      let gekuerzt = 0;
+      for (const roh of Array.isArray(arg.knoten) ? arg.knoten.slice(0, 40) : []) {
+        const x = v.knoten.find((y) => y.n === text(roh && roh.n, 60)); if (!x) continue;
+        const f = Array.isArray(roh.f) ? roh.f.filter((z) => typeof z === "string" && z.trim()) : []; gekuerzt += Math.max(0, f.length - 8) + f.slice(0, 8).filter((z) => z.trim().length > 400).length;
+        const er = (Array.isArray(roh.ersetzt) ? roh.ersetzt : []).map((z) => text(z, 200)).filter((z) => z.length >= 6).slice(0, 8); if (er.length) x.ersetzt = er;
+      }
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
       const { tok, netz } = await netzLesen(a), z = merge(netz, { ...v, wer: a.wer || "ki" });
       await netzSchreiben(a, tok, netz);
       const lose = netzLose(netz).lose.filter((id) => v.knoten.some((x) => findeIn(netz, x.n) === id)).map((id) => netz.knoten[id].n);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten."
         + (z.ahnlich.length ? " Möglicherweise doppelt: " + z.ahnlich.join("; ") + " (mit gedaechtnis_pflegen umbenennen/zusammenführen, falls gleich)." : "")
+        + (z.abgeloest ? " Abgelöst (liegt unter „früher“): " + z.abgeloest + " Fakt(en)." : "")
+        + (z.nichtDa.length ? " Nicht gefunden zum Ablösen: " + z.nichtDa.join("; ") + "." : "")
+        + (z.pruefen.length ? " Prüfen, widerspricht sich vielleicht: " + z.pruefen.join("; ") + " (alten mit ersetzt: [\"Ausschnitt\"] ablösen)." : "")
+        + (z.verdraengt ? " Knoten voll: " + z.verdraengt + " ältere(r) Fakt(en) nach „früher“ verschoben." : "")
+        + (gekuerzt ? " Achtung: " + gekuerzt + " Fakt(en) gekürzt oder weggelassen (höchstens 8 je Knoten und Aufruf, je 400 Zeichen)." : "")
         + (lose.length ? " Ohne Verbindung: " + lose.join(", ") + ". Bitte mit einer Kante an Fach, Vorlesung oder Fabian anbinden." : "");
     }
     if (name === "gedaechtnis_pflegen") {
@@ -1337,6 +1380,22 @@ authM.onAuthStateChanged(auth, zeige);
   const lies = (p, ref, ende, repo) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p, repo });
   // Text in einer Datei finden (Groß- und Kleinschreibung egal), Ausgabe „Pfad:Zeile│Text“
   const fundstellen = (pfad, inhalt, such, max) => { const aus = [], s = such.toLowerCase(); String(inhalt).split("\n").forEach((z, i) => { if (aus.length < max && z.toLowerCase().includes(s)) aus.push(pfad + ":" + (i + 1) + "│" + z.trim().slice(0, 200)); }); return aus; };
+  // Gliederung (ab 22.12.2026): was die Sitzungen sonst mit „grep -n“ suchen. Zeigt Überschriften, Funktionen, Klassen und Trennkommentare mit Zeilennummer.
+  const GLIEDER = [[/\.md$/i, /^#{1,4}\s/], [/\.py$/i, /^\s{0,8}(async\s+)?(def|class)\s/], [/\.css$/i, /^\/\*/],
+    [/\.(m?js|gs|ts|html)$/i, /^\s{0,2}(export\s+)?(default\s+)?(async\s+)?(function\*?|class)\s+\w|^\s{0,2}(export\s+)?(const|let)\s+\w+\s*=\s*(async\s*)?(\([^()]*\)|\w+)\s*=>|^(export\s+)?const\s+[A-ZÄÖÜ_0-9]{3,}\s*=|^\s{0,2}(\/\/|\/\*)\s*(-{3,}|={3,})|^<(script|style)\b/]];
+  const gliederung = (pfad, zeilen) => {
+    const art = GLIEDER.find(([d]) => d.test(pfad)); if (!art) return pfad + ": Für diese Dateiart gibt es keine Gliederung (md, py, js, html, css).";
+    let zaun = false; const aus = [];
+    zeilen.forEach((z, i) => { if (/\.md$/i.test(pfad) && /^```/.test(z)) zaun = !zaun; else if (!zaun && art[1].test(z)) aus.push(String(i + 1).padStart(5) + "│" + z.trimEnd().slice(0, 90)); });
+    let laenge = 0, n = 0; while (n < aus.length && laenge + aus[n].length < 16000) laenge += aus[n++].length + 1;
+    return pfad + " · " + zeilen.length + " Zeilen · " + aus.length + " Einträge" + (n < aus.length ? " (nur die ersten " + n + ")" : "") + "\n" + aus.slice(0, n).join("\n");
+  };
+  // Fundstellen mit Zeilen davor und danach; überlappende Ausschnitte werden eins
+  const ausschnitte = (pfad, inhalt, such, rand, max) => {
+    const z = String(inhalt).split("\n"), s = such.toLowerCase(), treffer = []; z.forEach((x, i) => { if (treffer.length < max && x.toLowerCase().includes(s)) treffer.push(i); });
+    const bloecke = []; for (const i of treffer) { const a = Math.max(0, i - rand), b = Math.min(z.length - 1, i + rand), l = bloecke[bloecke.length - 1]; if (l && a <= l[1] + 1) { l[1] = b; l[2].add(i); } else bloecke.push([a, b, new Set([i])]); }
+    return bloecke.map(([a, b, t]) => ({ n: t.size, text: "== " + pfad + " · " + (a + 1) + "–" + (b + 1) + "\n" + z.slice(a, b + 1).map((x, k) => String(a + k + 1).padStart(5) + (t.has(a + k) ? "▸" : "│") + x.slice(0, 300)).join("\n") }));
+  };
   const TEXT_DATEI = /\.(m?js|py|json|md|txt|css|html|yml|yaml|gs|toml|rules|sh|webmanifest)$/i;
   // Ohne Ordner nicht durchsucht (ab 5.53): Unterlagen, Lerninhalte und Bibliotheken; dafür gibt es unterlagen_suchen oder unter
   const GROSS_ORDNER = /^(material|wissen|selbsttests|vorlesungen|src\/inhalt|src\/firebase|src\/fonts|src\/icons|gym\/studien|studien|firebase|media)(\/|$)/;
@@ -1370,6 +1429,8 @@ authM.onAuthStateChanged(auth, zeige);
       const such = text(arg.suche, 200), max = Math.min(Math.max(Number(arg.anzahl) || 30, 1), 80), unter = text(arg.unter, 200).replace(/\/+$/, "");
       if (such.length < 2) throw new Error("suche braucht mindestens zwei Zeichen.");
       if (unter && !repoPfadOk(unter)) throw new Error("Ungültiger Ordner.");
+      const rand = Math.min(Math.max(Math.floor(Number(arg.kontext) || 0), 0), 15);
+      if (rand && !unter) throw new Error("kontext braucht unter: Ordner oder Datei.");
       if (!unter && Z === "main") { // ohne Ordner: Code-Suche von GitHub (nur main, Dateien bis 384 KB, kann nach Commits kurz hinterherhinken)
         try {
           const repo = vollerName(R);
@@ -1383,10 +1444,12 @@ authM.onAuthStateChanged(auth, zeige);
       const dateien = ((baum && baum.tree) || []).filter((x) => x.type === "blob" && TEXT_DATEI.test(x.path) && x.size <= 400000
         && (unter ? x.path === unter || x.path.startsWith(unter + "/") : !GROSS_ORDNER.test(x.path))).slice(0, unter ? 120 : 160);
       if (!dateien.length) return "Keine Textdateien " + (unter ? "unter " + unter : "im Repository") + ".";
-      const aus = []; let gelesen = 0;
-      for (let i = 0; i < dateien.length && aus.length < max && Date.now() < ende - 2500; i += 12) {
+      const aus = []; let gelesen = 0, gefunden = 0, laenge = 0;
+      for (let i = 0; i < dateien.length && (rand ? gefunden < max && laenge < 30000 : aus.length < max) && Date.now() < ende - 2500; i += 12) {
         const teile = await Promise.all(dateien.slice(i, i + 12).map((d) => L(d.path, Z, ende).then((t) => [d.path, t], () => [d.path, ""])));
-        for (const [p, t] of teile) { gelesen++; aus.push(...fundstellen(p, t, such, max - aus.length)); }
+        for (const [p, t] of teile) { gelesen++;
+          if (!rand) { aus.push(...fundstellen(p, t, such, max - aus.length)); continue; }
+          for (const b of ausschnitte(p, t, such, rand, max - gefunden)) if (laenge < 30000) { aus.push(b.text); gefunden += b.n; laenge += b.text.length; } }
       }
       return (aus.length ? aus.join("\n") : "Nichts gefunden.") + "\n(" + gelesen + " von " + dateien.length + " Dateien " + (unter ? "unter " + unter : "im Repository ohne material, wissen, src/inhalt und Bibliotheken") + " durchsucht)";
     }
@@ -1416,6 +1479,7 @@ authM.onAuthStateChanged(auth, zeige);
       }
       if (!repoPfadOk(arg.pfad)) throw new Error("Ungültiger Pfad.");
       const zeilen = String(await L(arg.pfad, Z, ende)).split("\n"), n = zeilen.length;
+      if (arg.gliederung) return gliederung(arg.pfad, zeilen);
       const von = Math.min(Math.max(Number(arg.von) || 1, 1), n), bis = Math.min(Math.max(Number(arg.bis) || (arg.frage ? n : von + 799), von), n);
       let aus = [], laenge = 0, ende2 = von - 1;
       for (let i = von - 1; i < bis; i++) { const z = String(i + 1).padStart(5) + "│" + zeilen[i]; if (laenge + z.length > 60000) break; aus.push(z); laenge += z.length + 1; ende2 = i + 1; }
@@ -1708,7 +1772,7 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
 .neo :focus-visible{outline:2px solid #27e0ff;outline-offset:2px}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:700px){.neo input,.neo textarea,.neo select{font-size:16px}.neo button,.neo .bar-knopf{min-height:40px}.neo .cols{grid-template-columns:1fr}.neo .wf-bar{gap:6px}}
-body:has(.neo){background:#04060c}.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px 12px 84px;overflow:auto}
+body:has(.neo){background:#04060c}.neo .wartet{display:block;width:100%;margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid #ffb020;background:rgba(255,176,32,.12);color:#ffcc66;font:inherit;cursor:pointer}.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px 12px 84px;overflow:auto}
 .ed-wurzel{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}.ed-wurzel .panel{padding:12px}
 .ed-form{display:grid;gap:8px;margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}.ed-feld{display:grid;gap:3px}.ed-form input,.ed-form select,.ed-form textarea{width:100%;box-sizing:border-box}
 .ed-liste{list-style:none;padding:0;margin:0;display:grid;gap:8px}.ed-liste>li{border-top:1px solid var(--line);padding-top:8px}.ed-liste li ul{margin:4px 0 0;padding-left:18px}.ed-kopf{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ed-kopf button{margin-left:auto}
@@ -1780,5 +1844,5 @@ authM.onAuthStateChanged(auth, async (u) => {
       return json(500, { error: "server_error" });
     }
   }
-  return { bearbeite, arbeiter, intern: { protokollBericht, verpacke, entpacke, merge, netzText, route, werkzeug, suchTerme } };
+  return { bearbeite, arbeiter, intern: { gliederung, ausschnitte, protokollBericht, verpacke, entpacke, merge, netzText, route, werkzeug, suchTerme } };
 }

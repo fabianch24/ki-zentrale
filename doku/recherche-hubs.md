@@ -21,3 +21,16 @@ Vorlagen (MCP prompts), Zwischenspeicher für gleiche Fragen, Handy-Meldung übe
 ## Offen
 - Werkzeuggruppen: umgesetzt als zweiter Connector `/mcp/klein` (15 Kernwerkzeuge, 60 % kleinere Liste). Von Tests abgedeckt (Liste, 401-Hinweis, Metadaten), aber noch nie mit echtem Claude verbunden: bei Problemen einfach den Connector entfernen, `/mcp` ist unberührt.
 - Wiederaufnehmbare Abläufe (Crewplane): lange Aufträge in Schritte teilen, Stand im Auftrag (Feld u) speichern.
+
+## Runde 22.12.2026 (Nachtschicht)
+Gelesen (teils gespeicherte Kopien, Anbieterangaben, nicht nachgeprüft): [Vergleich Gedächtnis-Server (getunblocked)](https://getunblocked.com/blog/memory-mcp-servers-compared/), [13 Gedächtnis-Server (mnemoverse)](https://mnemoverse.com/docs/library/memory-mcp-servers-compared), [claude-command-center](https://github.com/amirfish1/claude-command-center), [Kontext sparen bei MCP (mcp.directory)](https://mcp.directory/blog/mcp-context-bloat-fix-2026-tool-search-code-mode-progressive-disclosure). Keine Texte, Bilder oder Designs übernommen.
+
+| Was andere besser können | Nutzen | Aufwand | Entschieden |
+|---|---|---|---|
+| Fakten haben eine Gültigkeit, Überholtes bleibt nachlesbar (Zep/Graphiti) | hoch | klein | gebaut: „früher“, `ersetzt` |
+| Widersprüche erkennen (Supermemory) | hoch | klein | gebaut: Hinweis bei gleichen Wörtern mit anderen Zahlen |
+| Nur das Nötige an Ergebnis zurückgeben (Code Mode) | hoch | klein | gebaut: `gliederung`, `kontext` |
+| Nur echte Entscheidungen erreichen den Menschen (Decision Inbox) | mittel | klein | gebaut: „Rückfrage wartet auf dich“ |
+| Verlauf durchsuchen (claude-command-center) | mittel | klein | gebaut: Suche im Protokoll |
+| Suche mit Vektoren plus Stichwort (agentmemory) | mittel | mittel | offen: braucht Speicher für Vektoren |
+| Code-Ausführung statt vieler Werkzeuge | mittel | groß, Sicherheitsrisiko | nein |

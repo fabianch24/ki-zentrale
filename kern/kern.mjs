@@ -362,7 +362,7 @@ const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesu
 export function netzSauber(j, g = { knoten: 10, kanten: 12 }) { // Claude-Anschluss darf mehr auf einmal (Ordnerstruktur)
   const text = (x, max) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const liste = (x, n, max) => (Array.isArray(x) ? x.map((y) => text(y, max)).filter(Boolean).slice(0, n) : []);
-  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, 4, 200), ...(NETZ_PROJEKTE.includes(k && k.p) ? { p: k.p } : {}) })).filter((k) => k.n).slice(0, g.knoten);
+  const knoten = (j && Array.isArray(j.knoten) ? j.knoten : []).map((k) => ({ n: text(k && k.n, 60), typ: NETZ_TYPEN.includes(k && k.typ) ? k.typ : "ding", a: liste(k && k.a, 5, 60), f: liste(k && k.f, g.fakten || 4, g.faktLang || 200), ...(NETZ_PROJEKTE.includes(k && k.p) ? { p: k.p } : {}) })).filter((k) => k.n).slice(0, g.knoten);
   const kanten = (j && Array.isArray(j.kanten) ? j.kanten : []).map((e) => ({ von: text(e && e.von, 60), zu: text(e && e.zu, 60), rel: text(e && e.rel, 40), k: NETZ_K.includes(e && e.k) ? e.k : "INFERRED" })).filter((e) => e.von && e.zu && e.rel && e.von !== e.zu).slice(0, g.kanten);
   return { knoten, kanten };
 }

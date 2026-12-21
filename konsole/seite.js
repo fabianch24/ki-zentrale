@@ -61,7 +61,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
-  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); if (brettBox && brettBox.isConnected) brettBox.replaceChildren(brett()); bau("hintergrund"); };
+  // Während jemand in einem Bereich tippt, wird er nicht neu gezeichnet (jeder Werkzeugaufruf der KIs löst sonst ein Neuzeichnen aus und das Feld ist weg)
+  const tippt = (box) => { const a = document.activeElement; return !!(a && box && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox"); };
+  const entwurf = {}; // angefangene Antworten auf Rückfragen
+  const neuJetzt = () => { neuZeit = 0; kopfZeile(); bau("ki"); let spaeter = false;
+    if (brettBox && brettBox.isConnected) { if (tippt(brettBox)) spaeter = true; else brettBox.replaceChildren(brett()); }
+    if (tippt(sekt.hintergrund)) spaeter = true; else bau("hintergrund");
+    if (spaeter) neuZeit = setTimeout(neuJetzt, 1500); };
   const neu = () => { if (!neuZeit) neuZeit = setTimeout(neuJetzt, 400); };
 
   /* ---- Überblick ---- */
@@ -106,8 +112,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
         c.append(document.createTextNode((x.x || "").slice(0, 300)), el("span", " " + (x.an || "egal") + (x.p ? " · " + x.p : "") + (x.rh ? " · wiederholt" : ""), "leise mono"));
         if (x.z && st === "erledigt") c.append(el("p", "Kurz: " + x.z, "kurz"));
         if (x.e) c.append(el("p", (x.wer ? x.wer + ": " : "") + x.e.slice(0, st === "erledigt" ? 700 : 300), "leise")); if (st === "erledigt" && !x.b) c.append(el("p", "ohne Beleg", "leise")); if (x.r) c.append(el("p", x.r, "leise"));
-        if (st === "frage") { const ant = el("input", "", "", { placeholder: "Antwort …" }), senden = el("button", "Antworten", "bar-knopf"); senden.type = "button";
-          senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => idToken()).then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).catch(() => {}); };
+        if (st === "frage") { const ant = el("input", "", "", { placeholder: "Antwort …" }), senden = el("button", "Antworten", "bar-knopf"); senden.type = "button"; ant.value = entwurf[x.id] || ""; ant.oninput = () => { entwurf[x.id] = ant.value; };
+          senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; delete entwurf[x.id]; ant.blur(); fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => idToken()).then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).catch(() => {}); };
           c.append(ant, senden); } if (x.v && st === "offen") c.append(el("p", "Vorarbeit liegt bereit", "leise")); if (x.f) c.append(el("p", "Versuche: " + x.f + (x.s === "offen" && x.e ? " · letzter Fehler: " + String(x.e).slice(0, 160) : ""), "leise")); sp.append(c); }
       if (!l.length) sp.append(el("span", "–", "leise")); k.append(sp); }
     return k;
@@ -136,6 +142,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   ansichten.ki = () => {
     const jetzt = Date.now();
     const kis = el("div", "", "panel"); kis.append(el("h4", "KIs"));
+    const wartet = D.auf.filter((x) => x.s === "frage").length;
+    if (wartet) { const w = el("button", wartet === 1 ? "1 Rückfrage wartet auf dich ↓" : wartet + " Rückfragen warten auf dich ↓", "wartet"); w.type = "button"; w.onclick = () => { const k = brettBox && brettBox.querySelector(".card input"); if (k) { k.scrollIntoView({ block: "center" }); k.focus(); } }; kis.append(w); }
     for (const [w, n] of KIS) { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w], p = el("p"); p.append(el("span", "●", "punkt " + (mein && jetzt - mein.t < 36e5 ? "gruen" : mein && jetzt - mein.t < 864e5 ? "gelb" : "grau")), document.createTextNode(" " + n + ": zuletzt " + (mein ? vor(mein.t) : "nie gesehen") + (u && typeof u.p === "number" ? " · " + Math.round(u.p) + " % gemeldet" : ""))); kis.append(p); }
     const woche = Date.now() - 7 * 864e5, frei = D.auf.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > woche && /^(Gemini|Server)$/.test(x.wer || "")).length, claudeOffen = D.auf.filter((x) => (x.s || "offen") === "offen" && (x.an === "claude" || x.an === "codex")).length;
     const modellAufrufe = D.log.filter((e) => e.t > woche && e.m).length;
@@ -146,7 +154,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   function zeile(e) { const li = el("li", "", e.ok === false ? "fehler" : ""); li.append(el("time", zeit(e.t)), document.createTextNode(e.wer + " · " + e.w + (e.p ? " · " + e.p : "") + (e.q ? " · „" + e.q + "“" : "") + (e.ok === false ? " · Fehler" : ""))); return li; }
 
   /* ---- Hintergrund ---- */
-  const F = { wer: "", p: "" };
+  const F = { wer: "", p: "", q: "" };
   /* ---- Gedächtnis aufräumen (ab 17.12.2026): Vorschläge aus dem Netz, geändert wird nur nach zwei Klicks (Klick, dann „Wirklich?“) ---- */
   let pflegeOffen = false, sicher = "";
   const vorschlaege = () => { const N = D.netz || {}, kn = N.knoten || {}, ka = Array.isArray(N.kanten) ? N.kanten : [], norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9äöüß]/g, ""), gr = new Map(), grad = (id) => ka.filter((e) => e.von === id || e.zu === id).length, out = [];
@@ -174,9 +182,10 @@ export function starte(box, { fs, db, uid, email, idToken }) {
         z.append(el("span", v.text, "leise"), b); d.append(z); }
       d.append(el("p", "Geändert wird erst nach dem zweiten Klick. Das Gedächtnis sichert montags automatisch (Sicherung laden).", "leise")); inhalt.append(d); } }
     const fz = el("div", "", "zeile"); fz.append(sel("KI", [...KIS, ["ki", "unbekannt"]]), sel("Projekt", PROJEKTE.map((p) => [p.id, p.name])));
-    const l = D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p));
+    const passend = () => { const q = F.q.trim().toLowerCase(); return D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p) && (!q || [e.w, e.wer, e.p, e.q, e.ok === false ? "fehler" : ""].join(" ").toLowerCase().includes(q))); };
     if (!D.log.length) { inhalt.append(el("p", "Noch keine Aufrufe aufgezeichnet.", "leise")); return; }
-    const liste = el("div", "", "panel"), ul = el("ul", "", "feed"); liste.append(el("h4", "Aufrufe"), ul); ul.append(...(l.length ? l.slice(0, 150).map(zeile) : [el("li", "Nichts aufgezeichnet.")]));
+    const liste = el("div", "", "panel"), ul = el("ul", "", "feed"); liste.append(el("h4", "Aufrufe"), ul); const fuelle = () => { const l = passend(); ul.replaceChildren(...(l.length ? l.slice(0, 150).map(zeile) : [el("li", "Nichts aufgezeichnet.")])); }; fuelle();
+    const su = el("input", "", "", { type: "search", placeholder: "Aufrufe suchen, z. B. fehler" }); su.setAttribute("aria-label", "Protokoll durchsuchen"); su.value = F.q; su.oninput = () => { F.q = su.value; fuelle(); }; fz.append(su);
     inhalt.append(fz, liste);
   };
 

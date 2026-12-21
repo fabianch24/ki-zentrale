@@ -165,6 +165,7 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
       const kopfz = el("div", "", "ed-kopf"); const fr = k.typ === "termin" ? frist(k) : null;
       kopfz.append(el("b", k.n), ...(fr ? [el("span", fr.text, "ed-frist" + (fr.tage < 0 ? " vorbei" : fr.tage <= 3 ? " bald" : ""))] : []), el("span", " " + (TYPEN[k.typ] || k.typ) + (k.p ? " · " + (PROJEKTE[k.p] || k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"), knopf("Bearbeiten", () => { S.offen = id; zeichneGed(); }));
       li.append(kopfz); if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); li.append(u); }
+      if ((k.frueher || []).length) { const d = el("details"); d.append(el("summary", "Früher (" + k.frueher.length + ")", "leise")); const u = el("ul", "", "leise"); for (const f of k.frueher) u.append(el("li", f)); d.append(u); li.append(d); }
     }
     gedP.append(ul); if (ids.length > 80) gedP.append(el("p", "Nur die ersten 80 gezeigt: oben filtern.", "leise"));
   }

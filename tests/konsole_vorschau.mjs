@@ -28,7 +28,7 @@ const fsx = { doc: (db, a, b, c, d) => ({ n: d || c }), onSnapshot: (ref, cb) =>
   setDoc: async (ref, o, opt) => { (window.__calls = window.__calls || []).push(1); store[ref.n] = store[ref.n] || {};
     if (opt && opt.mergeFields) for (const f of opt.mergeFields) { let v = o; for (const k of f.a) v = v[k]; setze(store[ref.n], f.a, v); } else if (opt && opt.merge) tief(store[ref.n], klon(o)); else store[ref.n] = klon(o); melde(ref.n); },
   FieldPath, deleteField: () => WEG, getDoc: async (r) => schnapp(r.n), collection: () => ({}), query: (x) => x, getDocs: async () => ({ docs: [] }), serverTimestamp: () => 0 };
-window.__store = store; window.confirm = () => true;
+window.__store = store; window.__fsxLog = () => (subs.protokoll || []).forEach((cb) => cb(schnapp("protokoll"))); window.confirm = () => true;
 const dateien = { "klausurtrainer/UEBERGABE.md": "# Übergabe\\nStand: alles gut.\\n" };
 window.__dateien = dateien;
 const repodatei = async (u, o) => { const q = new URL(u, location.href).searchParams, d = o && o.body ? JSON.parse(o.body) : null, k = (d ? d.repo + "/" + d.pfad : q.get("repo") + "/" + q.get("pfad"));
@@ -98,6 +98,11 @@ for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
   if (n === "pc") { await p.locator("summary", { hasText: "Gedächtnis aufräumen" }).click(); const zb = p.getByRole("button", { name: "Zusammenführen" }); await zb.click(); await p.waitForTimeout(600); const c0 = await p.evaluate(() => (window.__calls || []).length); await p.getByRole("button", { name: "Wirklich?" }).click(); await p.waitForTimeout(300); const c1 = await p.evaluate(() => (window.__calls || []).length);
     if (c0 === 0 && c1 === 1) console.log("ok     Aufräumen: erst nach dem zweiten Klick wird geändert"); else { bad++; console.log("FEHLER Aufräumen: Aufrufe nach 1. Klick " + c0 + ", nach 2. Klick " + c1); } }
   if (n === "pc") { await p.locator(".bar-knopf", { hasText: "Statistik" }).click(); await p.waitForTimeout(200); const st = await p.locator(".statistik .st-spalte").count(); if (st === 7) console.log("ok     Statistik zeigt 7 Tage"); else { bad++; console.log("FEHLER Statistik: Spalten " + st); } await p.locator(".einbett-kopf button", { hasText: "Schließen" }).click(); }
+  { const pr = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
+    const ant = p.locator(".s-auf .card input"); await p.locator(".wartet").click(); pr(await ant.evaluate((e) => document.activeElement === e), "Hinweis „Rückfrage wartet“ springt zum Antwortfeld");
+    const neues = () => p.evaluate(() => window.__fsxLog()); await ant.fill("halb getippt"); await neues(); await p.waitForTimeout(700); pr(await ant.inputValue() === "halb getippt" && await ant.evaluate((e) => document.activeElement === e), "neue Daten löschen die angefangene Antwort nicht");
+    await ant.blur(); await neues(); await p.waitForTimeout(2200); pr(await ant.inputValue() === "halb getippt", "Entwurf bleibt nach Neuzeichnen");
+    const su = p.locator(".s-hintergrund input[type=search]"); await su.fill("fehler"); await neues(); await p.waitForTimeout(700); pr(await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill(""); await su.blur(); }
   await infos(p, n); const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
 }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);

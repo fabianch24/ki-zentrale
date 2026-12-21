@@ -298,6 +298,16 @@ const ul2 = await ruf("unterlagen_lesen", { kennung: "abcdefghijklmnop", seiten:
 ok(!ul2.isError && /Zweite Seite/.test(ul2.content[0].text) && !/Erste Seite/.test(ul2.content[0].text), "unterlagen_lesen: nur gewählte Seiten über die Kennung");
 ok(/Keine Datei/.test((await ruf("unterlagen_lesen", { name: "gibt es nicht" })).content[0].text), "unterlagen_lesen: nichts erfunden");
 ok((await ruf("repo_suchen", { suche: "x", unter: "src" })).isError && (await ruf("repo_suchen", { suche: "abc", unter: "../x" })).isError, "repo_suchen: zu kurze Suche und Pfad nach oben abgelehnt");
+ok(/10-kern\.js · \d+ Zeilen · \d+ Einträge/.test((await ruf("repo_lesen", { pfad: "src/app/10-kern.js", gliederung: true })).content[0].text), "repo_lesen gliederung: antwortet über den Connector");
+ok(/== src\/app\/10-kern\.js · \d+–\d+\n/.test((await ruf("repo_suchen", { suche: "const c", unter: "src", kontext: 1 })).content[0].text), "repo_suchen kontext: Ausschnitt mit Zeilen ringsum");
+ok((await ruf("repo_suchen", { suche: "const c", kontext: 2 })).isError, "repo_suchen kontext ohne unter abgelehnt");
+await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", typ: "termin", f: ["Abgabe Testarbeit bis 2027-01-13"] }] });
+const gmw1 = (await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", f: ["Abgabe Testarbeit bis 2027-01-20"] }] })).content[0].text;
+ok(/widerspricht sich vielleicht: Verlaufstest/.test(gmw1), "gedaechtnis_merken meldet Widerspruch");
+const gmw2 = (await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", ersetzt: ["2027-01-13", "gibt es nicht"], f: ["x".repeat(500)] }] })).content[0].text;
+ok(/Abgelöst \(liegt unter „früher“\): 1/.test(gmw2) && /Nicht gefunden zum Ablösen: gibt es nicht/.test(gmw2) && /1 Fakt\(en\) gekürzt/.test(gmw2), "gedaechtnis_merken: ersetzt und Kürzung gemeldet: " + gmw2);
+const gmw3 = (await ruf("gedaechtnis_suchen", { suche: "Verlaufstest", voll: true })).content[0].text;
+ok(/früher: bis \d{4}-\d\d-\d\d: Abgabe Testarbeit bis 2027-01-13/.test(gmw3) && !/früher: /.test((await ruf("gedaechtnis_suchen", { suche: "Verlaufstest" })).content[0].text), "gedaechtnis_suchen zeigt Früheres nur mit voll");
 const lb = await ruf("lagebericht", {});
 ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");
 GIT.konflikt = true;
