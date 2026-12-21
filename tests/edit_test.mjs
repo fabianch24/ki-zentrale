@@ -1,0 +1,27 @@
+// Test der Bearbeiten-Funktionen der Konsole (konsole/edit.js): Knoten anlegen, ändern, umbenennen, löschen, Verbindungen.
+import assert from "node:assert/strict";
+globalThis.document = { createElement: () => ({}) };
+const { knotenSpeichern, knotenLoeschen, kanteAnlegen, kanteLoeschen, findeKnoten, slug } = await import("../konsole/edit.js");
+let ok = 0; const pruefe = (b, t) => { assert.ok(b, t); ok++; };
+const N0 = { knoten: { fabian: { n: "Fabian", typ: "person", a: [], f: [], z: 1, t: 1 }, klausurtrainer: { n: "Klausurtrainer", typ: "projekt", a: [], f: [], z: 1, t: 1 } }, kanten: [] };
+let r = knotenSpeichern(N0, null, { n: "Prüfungsanmeldung", typ: "termin", p: "studium", a: "Anmeldung", f: "Bis 2027-01-31\n\n  Online  " });
+pruefe(r.id === "pruefungsanmeldung" && r.netz.knoten[r.id].f.length === 2 && r.netz.knoten[r.id].p === "studium", "neu angelegt");
+pruefe(r.netz.kanten.some((e) => e.von === r.id && e.zu === "fabian"), "nicht lose: an Fabian gehängt");
+pruefe(Object.keys(N0.knoten).length === 2, "Original unverändert");
+const N1 = r.netz;
+pruefe(knotenSpeichern(N1, null, { n: "" , typ: "fakt"}).fehler, "Name fehlt");
+pruefe(knotenSpeichern(N1, null, { n: "prüfungsanmeldung", typ: "fakt" }).fehler, "Doppelter Name");
+pruefe(knotenSpeichern(N1, "fabian", { n: "Peter", typ: "person" }).fehler, "fabian bleibt");
+r = knotenSpeichern(N1, "pruefungsanmeldung", { n: "Prüfung anmelden", typ: "aufgabe", p: "", a: "", f: "Frist 2027-01-31" });
+pruefe(r.id === "pruefung-anmelden" && !r.netz.knoten["pruefungsanmeldung"] && !("p" in r.netz.knoten[r.id]), "umbenannt, Projekt entfernt");
+pruefe(r.netz.kanten.every((e) => e.von !== "pruefungsanmeldung" && e.zu !== "pruefungsanmeldung"), "Kanten umgehängt");
+const N2 = kanteAnlegen(r.netz, "pruefung-anmelden", "klausurtrainer", "betrifft");
+pruefe(N2.kanten.length === r.netz.kanten.length + 1, "Kante angelegt");
+pruefe(kanteAnlegen(N2, "pruefung-anmelden", "klausurtrainer", "betrifft").kanten.length === N2.kanten.length, "keine doppelte Kante");
+pruefe(kanteAnlegen(N2, "x", "klausurtrainer", "a") === null, "Kante zu unbekanntem Knoten");
+pruefe(kanteLoeschen(N2, "pruefung-anmelden", "klausurtrainer", "betrifft").kanten.length === N2.kanten.length - 1, "Kante gelöscht");
+pruefe(findeKnoten(N2, "Prüfung anmelden") === "pruefung-anmelden" && findeKnoten(N2, "nix") === null, "finden");
+const N3 = knotenLoeschen(N2, "pruefung-anmelden");
+pruefe(!N3.knoten["pruefung-anmelden"] && N3.kanten.length === 0 && knotenLoeschen(N2, "fabian") === null, "gelöscht, fabian geschützt");
+pruefe(knotenSpeichern(N0, null, { n: "x", typ: "unsinn", p: "volleyball" }).netz.knoten.x.typ === "ding", "Typ und Projekt geprüft");
+console.log("edit_test: " + ok + " Prüfungen ok");
