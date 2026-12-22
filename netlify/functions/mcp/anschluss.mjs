@@ -517,14 +517,28 @@ authM.onAuthStateChanged(auth, zeige);
   const netzUrl = (uid, doc = "ki-gedaechtnis") => "https://firestore.googleapis.com/v1/projects/" + firebase.projectId + "/databases/(default)/documents/nutzer/" + encodeURIComponent(uid) + "/daten/" + doc;
   async function netzLesen(a) {
     const tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
-    if (r.status === 404) return { tok, netz: { v: 1, knoten: {}, kanten: [], t: 0, uid: a.uid } };
+    if (r.status === 404) return { tok, netz: { v: 1, knoten: {}, kanten: [], t: 0, uid: a.uid }, stand: null };
     if (!r.ok) throw new Error("Gedächtnis nicht lesbar (Firestore " + r.status + ").");
     const doc = await r.json(), netz = vonFirestore({ mapValue: { fields: doc.fields || {} } }) || {};
-    return { tok, netz: { v: 1, knoten: netz.knoten || {}, kanten: Array.isArray(netz.kanten) ? netz.kanten : [], t: netz.t || 0, uid: netz.uid || a.uid } };
+    return { tok, netz: { v: 1, knoten: netz.knoten || {}, kanten: Array.isArray(netz.kanten) ? netz.kanten : [], t: netz.t || 0, uid: netz.uid || a.uid }, stand: doc.updateTime };
   }
-  async function netzSchreiben(a, tok, netz) {
-    const r = await holen(netzUrl(a.uid), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: zuFirestore(netz).mapValue.fields }), signal: AbortSignal.timeout(8000) });
-    if (!r.ok) throw new Error("Gedächtnis nicht gespeichert (Firestore " + r.status + ").");
+  // stand = updateTime beim Lesen (null: Dokument gab es noch nicht). Firestore schreibt dann nur, wenn seither niemand anderes geschrieben hat.
+  async function netzSchreiben(a, tok, netz, stand) {
+    const bedingung = stand ? "?currentDocument.updateTime=" + encodeURIComponent(stand) : stand === null ? "?currentDocument.exists=false" : "";
+    const r = await holen(netzUrl(a.uid) + bedingung, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: zuFirestore(netz).mapValue.fields }), signal: AbortSignal.timeout(8000) });
+    if (r.ok) return;
+    const grund = bedingung ? await r.text().catch(() => "") : "";
+    throw Object.assign(new Error("Gedächtnis nicht gespeichert (Firestore " + r.status + ")."), { konflikt: bedingung !== "" && (r.status === 409 || r.status === 412 || /FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/.test(grund)) });
+  }
+  // Gedächtnis ändern (ab 22.12.2026): Mehrere Sitzungen schreiben oft gleichzeitig. Ohne Prüfung gewann die letzte, und das Gemerkte der anderen war weg.
+  // Bei einem Zusammenstoß wird neu gelesen und die Änderung auf dem neuen Stand wiederholt. aendere(netz) darf { nicht: true } liefern (nichts schreiben).
+  async function netzAendern(a, aendere) {
+    for (let versuch = 0; ; versuch++) {
+      const { tok, netz, stand } = await netzLesen(a), aus = aendere(netz);
+      if (aus && aus.nicht) return { netz, aus };
+      try { await netzSchreiben(a, tok, netz, stand); return { netz, aus }; }
+      catch (e) { if (!e.konflikt || versuch >= 4) throw e; await new Promise((ok) => setTimeout(ok, 80 * (versuch + 1) + Math.random() * 120)); }
+    }
   }
   const findeIn = (N, name) => { const id = slug(name); if (!id) return null; if (N.knoten[id]) return id; for (const [k, x] of Object.entries(N.knoten)) if ((x.a || []).some((y) => slug(y) === id)) return k; return null; };
   // Wie gdMerge in der App (src/app/86-gedaechtnis.js): gleiche Namen und Aliase = ein Knoten, Fakten und Kanten ergänzen.
@@ -890,8 +904,7 @@ authM.onAuthStateChanged(auth, zeige);
         const er = (Array.isArray(roh.ersetzt) ? roh.ersetzt : []).map((z) => text(z, 200)).filter((z) => z.length >= 6).slice(0, 8); if (er.length) x.ersetzt = er;
       }
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
-      const { tok, netz } = await netzLesen(a), z = merge(netz, { ...v, wer: a.wer || "ki" });
-      await netzSchreiben(a, tok, netz);
+      const { netz, aus: z } = await netzAendern(a, (n) => merge(n, { ...v, wer: a.wer || "ki" }));
       const lose = netzLose(netz).lose.filter((id) => v.knoten.some((x) => findeIn(netz, x.n) === id)).map((id) => netz.knoten[id].n);
       return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten."
         + (z.ahnlich.length ? " Möglicherweise doppelt: " + z.ahnlich.join("; ") + " (mit gedaechtnis_pflegen umbenennen/zusammenführen, falls gleich)." : "")
@@ -903,8 +916,7 @@ authM.onAuthStateChanged(auth, zeige);
         + (lose.length ? " Ohne Verbindung: " + lose.join(", ") + ". Bitte mit einer Kante an Fach, Vorlesung oder Fabian anbinden." : "");
     }
     if (name === "gedaechtnis_pflegen") {
-      const { tok, netz } = await netzLesen(a), p = pflegen(netz, arg || {});
-      if (p.aus.length) await netzSchreiben(a, tok, netz);
+      const { netz, aus: p } = await netzAendern(a, (n) => { const x = pflegen(n, arg || {}); return x.aus.length ? x : { ...x, nicht: true }; });
       const teile = [p.aus.length ? "Erledigt:\n" + p.aus.join("\n") : "", p.fehlt.length ? "Nicht im Gedächtnis: " + p.fehlt.join(", ") : ""].filter(Boolean);
       if (arg && arg.liste) teile.push(netzListe(netz));
       return teile.join("\n\n") || "Nichts zu tun (liste, loeschen, umbenennen, setzen oder kanten_weg angeben).";
@@ -912,9 +924,8 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "gedaechtnis_weg") {
       const pfad = (Array.isArray(arg.pfad) ? arg.pfad : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 8);
       if (pfad.length < 2) return "Ein Weg braucht mindestens zwei Knoten.";
-      const { tok, netz } = await netzLesen(a), w = weg(netz, pfad, text(arg.rel, 40));
+      const { aus: w } = await netzAendern(a, (n) => { const x = weg(n, pfad, text(arg.rel, 40)); return x.fehlt.length ? { ...x, nicht: true } : x; });
       if (w.fehlt.length) return "Nicht im Gedächtnis: " + w.fehlt.join(", ") + ". Erst mit gedaechtnis_merken anlegen.";
-      await netzSchreiben(a, tok, netz);
       return "Weg gestärkt:\n" + w.aus.join("\n");
     }
     if (name === "kontext") { // ab 5.53: Gedächtnis zum Fach und Stellen aus den Unterlagen in einem Aufruf

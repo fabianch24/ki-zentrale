@@ -18,7 +18,7 @@ const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
 const protokollZeilen = [];
-let firestore = null, modellAufrufe = 0, ablageRuf = null;
+let dazwischen = null, konflikte = 0, stand = 0, firestore = null, modellAufrufe = 0, ablageRuf = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
@@ -34,7 +34,10 @@ const holen = async (url, opt = {}) => {
   if (url.includes("firestore.googleapis.com")) {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
     if (opt.method === "PATCH" && url.includes("/daten/protokoll")) { protokollZeilen.push({ url, ...JSON.parse(opt.body) }); return antwortJson({}); } // Ereignisprotokoll (nicht das Gedächtnis)
-    if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
+    if (opt.method === "PATCH") {
+      // Zusammenstoß nachstellen: eine andere Sitzung schreibt zwischen Lesen und Speichern
+      if (dazwischen && /currentDocument\./.test(url)) { dazwischen(); dazwischen = null; konflikte++; return antwortJson({ error: { status: "FAILED_PRECONDITION" } }, 400); }
+      const { updateTime, ...doc } = JSON.parse(opt.body); firestore = { ...doc, updateTime: "2026-12-22T00:00:0" + (++stand % 10) + "Z" }; return antwortJson({ ...firestore, name: "x" }); }
     return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
   }
   if (url.startsWith("https://api.github.com/search/code?")) { // Code-Suche von GitHub (ab 5.50)
@@ -378,6 +381,12 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
 }
+{ // Gleichzeitiges Merken (22.12.2026): nichts geht verloren
+  await ruf("gedaechtnis_merken", { knoten: [{ n: "Grundstock", typ: "fakt" }] });
+  dazwischen = () => { firestore.fields.knoten.mapValue.fields["von-anderer-sitzung"] = { mapValue: { fields: { n: { stringValue: "Von anderer Sitzung" }, typ: { stringValue: "fakt" }, f: { arrayValue: {} } } } }; };
+  const r = await ruf("gedaechtnis_merken", { knoten: [{ n: "Eigener Eintrag", typ: "fakt" }] });
+  const k = firestore.fields.knoten.mapValue.fields;
+  ok(!r.isError && konflikte === 1 && k["von-anderer-sitzung"] && k["eigener-eintrag"], "gedaechtnis_merken: bei Zusammenstoß neu gelesen, beide Einträge bleiben"); }
 // Randfälle (17.12.2026): jedes Werkzeug mit leeren, falsch getypten und riesigen Argumenten: nie ein Absturz, immer eine geordnete Antwort
 { const liste = (await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/list" })).json()).result.tools; let schlecht = [];
   const Fälle = [{}, { suche: 5, text: {}, frage: [], anzahl: "abc", pfad: null }, { text: "x".repeat(200000), frage: "y".repeat(50000), suche: "z".repeat(50000), pfad: "../../etc/passwd", repo: "gibtesnicht" }, { suche: "'; DROP --", thema: "<script>alert(1)</script>", url: "javascript:alert(1)" }];
