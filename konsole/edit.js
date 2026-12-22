@@ -234,8 +234,8 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
     dateiP.replaceChildren(el("h4", "Projektstand & Übergaben (Dateien im Repo)"), el("p", "Die Übergabe-Dokumente, die jede Claude-Sitzung zuerst liest. Nur diese vier Dateien je Repo.", "leise"), z, ta, m);
     laden();
   }
-  const abos = [fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.N = d.exists() ? { knoten: {}, kanten: [], ...d.data() } : { knoten: {}, kanten: [] }; if (S.offen === null) zeichneGed(); }, () => {}),
-    fs.onSnapshot(ref("auftraege"), (d) => { D.auf = (d.exists() && d.data().eintraege) || {}; if (aufOffen === null) zeichneAuf(); }, () => {})];
+  const abos = [fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.N = d.exists() ? { knoten: {}, kanten: [], ...d.data() } : { knoten: {}, kanten: [] }; if (S.offen === null) zeichneGed(); }, (e) => gedP.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise"))),
+    fs.onSnapshot(ref("auftraege"), (d) => { D.auf = (d.exists() && d.data().eintraege) || {}; if (aufOffen === null) zeichneAuf(); }, (e) => aufP.replaceChildren(el("p", "Aufträge nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise")))];
   zeichneGed(); zeichneAuf(); zeichneDatei();
   return () => abos.forEach((a) => a());
 }
