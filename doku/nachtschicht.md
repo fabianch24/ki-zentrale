@@ -20,3 +20,4 @@
 - Gedächtnis bearbeiten: neuer Filter „Neu (7 Tage)“, um zu sehen, was die KIs zuletzt gemerkt haben.
 - Bearbeiten im Gedächtnisnetz (mittlere Spalte) im Browser getestet (PC und Handy), keine Fehler.
 - `/konsole?auftrag=…` füllt das Auftragsfeld (für iPhone-Kurzbefehl und Teilen-Menü), sendet nie von selbst.
+- `lagebericht` zeigt den Live-Stand der KI-Zentrale und warnt, wenn er nicht auf main ist (so ging am 21.12. Arbeit verloren). Lesefehler in „Infos bearbeiten“ werden angezeigt. Uni-Mail, Lernkarten, Video-Lernzettel zählen im Protokoll als Studium.

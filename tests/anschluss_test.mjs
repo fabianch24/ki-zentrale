@@ -44,6 +44,8 @@ const holen = async (url, opt = {}) => {
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
     return /q=const%20b/.test(url) ? antwortJson({ items: [{ path: "src/app/10-kern.js", text_matches: [{ fragment: "const a = 1;\nconst b = 2;" }] }] }) : antwortJson({ items: [] });
   }
+  if (url === "https://fabians-ki-zentrale.netlify.app/stand.json") return new Response(JSON.stringify({ commit: "a".repeat(40), zweig: "claude/test" }), { status: 200 });
+  if (url.startsWith("https://api.github.com/repos/fabianch24/ki-zentrale/compare/")) return new Response(JSON.stringify({ ahead_by: 2, status: "ahead" }), { status: 200 });
   if (url.startsWith("https://api.github.com/repos/fabianch24/kraftbuch/")) { // ab der Trennung: zweites Repo
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
     const p = url.slice(url.indexOf("/kraftbuch/") + 10);
@@ -313,6 +315,7 @@ const gmw3 = (await ruf("gedaechtnis_suchen", { suche: "Verlaufstest", voll: tru
 ok(/früher: bis \d{4}-\d\d-\d\d: Abgabe Testarbeit bis 2027-01-13/.test(gmw3) && !/früher: /.test((await ruf("gedaechtnis_suchen", { suche: "Verlaufstest" })).content[0].text), "gedaechtnis_suchen zeigt Früheres nur mit voll");
 const lb = await ruf("lagebericht", {});
 ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");
+ok(/KI-Zentrale live: Commit aaaaaaa \(Zweig claude\/test\), 2 Commits davon fehlen auf main/.test(lb.content[0].text), "lagebericht warnt, wenn live ein Stand läuft, der nicht auf main ist");
 GIT.konflikt = true;
 const ra = await ruf("repo_aendern", { nachricht: "5.18: Test", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "const b = 2;", neu: "const b = 20;" }] }, { pfad: "neu/datei.txt", inhalt: "hallo" }], loeschen: ["README.md"] });
 ok(!ra.isError && /Commit neu1234 auf klausurtrainer\/main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");

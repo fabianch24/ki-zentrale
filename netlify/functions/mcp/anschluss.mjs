@@ -1322,6 +1322,13 @@ authM.onAuthStateChanged(auth, zeige);
         catch (e) { return r + ": nicht lesbar (" + meldung(e) + ")"; } }));
       return "Letzter Commit: " + zeilen.join(" · ");
     });
+    // Ab 22.12.2026: Läuft live ein Stand, der nicht auf main ist? (Am 21.12. ging so Arbeit verloren.) Die Website nennt ihren Commit in stand.json.
+    await teil("Live-Stand", async () => {
+      const r = await holen("https://fabians-ki-zentrale.netlify.app/stand.json", { signal: AbortSignal.timeout(3000) }), st = await r.json(), c = String(st.commit || "");
+      if (!/^[0-9a-f]{40}$/.test(c)) throw new Error("stand.json ohne Commit");
+      const v = await gh("/compare/main..." + c, ende, { repo: "ki-zentrale" });
+      return "KI-Zentrale live: Commit " + c.slice(0, 7) + " (Zweig " + String(st.zweig || "?").slice(0, 80) + ")" + (v.ahead_by > 0 ? ", " + v.ahead_by + " Commits davon fehlen auf main. Änderungen und Veröffentlichungen von diesem Zweig aus machen, nicht von main." : ", auf main enthalten.");
+    });
     await teil("Texterkennung", async () => {
       const st = JSON.parse(await lies("wissen/stand.json", "main", ende)).dateien || {}, w = Object.values(st);
       const ocr = w.filter((x) => x.ocr), ohne = w.filter((x) => !x.datei);
