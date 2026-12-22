@@ -1,34 +1,33 @@
 # KI-Zentrale
 
-Fabians Connector für Claude (MCP-Server mit OAuth): Unterlagen und Drive-Wissen durchsuchen, Gedächtnis, kostenlose Modelle
-für Massenarbeit (`ki_frage`, `ki_rat`), Dokumente\Claude lesen und ändern, und die drei Repos lesen und ändern
-(`repo_*`, `github_*`, `lagebericht`; Feld `repo`: `klausurtrainer` (Standard), `kraftbuch`, `ki-zentrale`).
-Ziel: Claude arbeitet mit weniger Aufrufen und Tokens.
+Fabians Connector für Claude, Codex und Gemini (MCP-Server mit OAuth): Unterlagen und Drive-Wissen durchsuchen, gemeinsames
+Gedächtnis, kostenlose Modelle für Massenarbeit, Aufträge, Uni-Mail (nur lesen), Dokumente\Claude lesen und ordnen, Repos
+lesen und ändern (`repo`: klausurtrainer, kraftbuch, ki-zentrale, volleyball). Ziel: weniger Aufrufe und Tokens.
 
-Eigenes Repo seit 11.12.2026. Vorher Funktion `mcp` im Repo `klausurtrainer` (Verlauf übernommen).
+Adressen: `/mcp` (alle Werkzeuge), `/mcp/klein` (Kernwerkzeuge), `/konsole` (Leitstelle im Browser), `/konsole/hilfe`.
 
 ## Aufbau
 
-- `netlify/functions/mcp/mcp.mjs` – Netlify-Funktion, Pfade `/mcp`, `/oauth/*`, `/.well-known/*`
-- `netlify/functions/mcp/anschluss.mjs` – Werkzeuge, OAuth, Anmeldeseite (Google-Anmeldung über Firebase `prufungstrainer`)
-- `kern/kern.mjs`, `kern/plugins/` – Modelle, Suche (BM25), Regeln. Kopie des Kerns aus `klausurtrainer/netlify/functions/ki/`
-  (dort nutzt ihn weiter der KI-Chat in der App). Änderungen am Kern gehen nicht automatisch in die andere Kopie.
-- `kern/material.mjs`, `kern/projekt.mjs` – entstehen beim Bauen aus dem Repo `klausurtrainer`, nicht im Git
-- `konsole/seite.js`, `konsole/netz.js` – Konsole (Überblick, Gedächtnisnetz, Aufträge, Hintergrund), bauen.py kopiert sie nach `website/`
-- `kern/verbund.mjs`, `konsole/verbund.js`, `netlify/functions/verbund/`, `server/` – KI-Verbund (Warteschlange, Seite /verbund, Server-Arbeiter), siehe `doku/verbund.md`
-- `firebase/` – Firebase-SDK für die Anmeldeseite, `cloud.json` – öffentliche Firebase-Kennung
+- `netlify/functions/mcp/anschluss.mjs`: Werkzeuge, OAuth, Konsolenseite, Server-Arbeiter. Nie ganz lesen (`grep -n`, Ausschnitte).
+- `netlify/functions/mcp/mcp.mjs`: welche Adressen an der Funktion hängen (neue Adresse hier eintragen, `tests/routen_test.mjs` prüft das).
+- `netlify/functions/mcp/instanz.mjs`, `anleitungen.mjs`, `unimail.mjs`: Instanz, Skills/Dateien/Doku, Uni-Mail.
+- `netlify/functions/gemini-arbeiter/` (alle 5 Min.: kostenlose Aufträge, Morgenbriefing um 5 Uhr, Montags-Wartung), `abholen-wache/`.
+- `kern/`: Modelle, Suche, Regeln (Kopie aus `klausurtrainer/netlify/functions/ki`, Änderungen gehen nicht automatisch hinüber).
+  `kern/material.mjs` und `projekt.mjs` entstehen beim Bauen, nicht im Git.
+- `konsole/seite.js` (Konsole), `edit.js` (Infos bearbeiten, Rückgängig, Fristen), `netz.js` (Gedächtnisnetz).
+- Anmeldung und Daten: eigenes Firebase-Projekt `ki-zentrale-e6dc0`, Daten unter `nutzer/<uid>/daten/`.
 
 ## Bauen, prüfen, veröffentlichen
 
 ```
-git clone https://github.com/fabianch24/klausurtrainer ../klausurtrainer   # für das Wissen
-python3 bauen.py                    # oder KLAUSURTRAINER=/pfad python3 bauen.py
-node tests/anschluss_test.mjs
-node tests/verbund_test.mjs && node tests/server_test.mjs   # KI-Verbund
+git clone https://github.com/fabianch24/klausurtrainer ../klausurtrainer   # Wissen; kraftbuch daneben für die Doku-Suche
+npm ci
+bash werkzeug/vorbereiten.sh          # bauen, alle Tests, Live-Stand prüfen, Ordner /tmp/deploy füllen
+NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs   # Konsole im Browser mit Scheindaten (PC und Handy)
 ```
 
-Veröffentlichen: Netlify-Seite `fabians-ki-zentrale`, Ordner `website/` mit `netlify/functions` (kein Build bei Netlify).
-Neue Vorlesungen oder Drive-Wissen im Klausurtrainer kommen erst mit dem nächsten Veröffentlichen der KI-Zentrale an.
+Danach Netlify deploy-site (Seite `fabians-ki-zentrale`, Site-ID in UEBERGABE.md). Neue Vorlesungen und Drive-Wissen aus dem
+Klausurtrainer kommen erst mit dem nächsten Veröffentlichen an.
 
-Umgebungsvariablen der Seite (wie früher auf prufungstrainer): `GITHUB_TOKEN` (braucht Zugriff auf alle drei Repos:
-Contents, Actions, Workflows), `KI_ANSCHLUSS_GEHEIM`, Modellschlüssel (`GEMINI_API_KEY`, `GROQ_API_KEY`, …), `KI_*`.
+Umgebungsvariablen der Seite: `GITHUB_TOKEN`, `KI_ANSCHLUSS_GEHEIM`, `KI_NUTZER` (E-Mail), Modellschlüssel (`GEMINI_API_KEY`,
+`GROQ_API_KEY`, …), `UNI_MAIL_*`, `KI_*`. Schalter: `GEMINI_ARBEITER=aus`, `MORGENBRIEFING=aus`, `WAECHTER=aus`, `ABHOLEN_WACHE=aus`.

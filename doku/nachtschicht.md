@@ -16,3 +16,4 @@
 - Zugriff ohne Anmeldung geprüft (Firestore und /api/*: alles 401/403). tagesstart rechnet mit deutschem Datum. werkzeug/vorbereiten.sh als ein Befehl zum Veröffentlichen.
 - Runde 3 (ab 01:00 Uhr): Gleichzeitiges Merken mehrerer Sitzungen konnte Einträge verlieren; jetzt prüft Firestore den Stand und es wird wiederholt.
 - Runde 4 (ab 02:00 Uhr): Änderungen aus der Konsole überschreiben nicht mehr das ganze Gedächtnis, nur die eigene Änderung (Firestore-Transaktion).
+- Ab 06:10 Uhr: Morgenbriefing um 5 Uhr geprüft (da, richtiges Datum). LIESMICH.md neu (war veraltet). Überholten Gedächtnis-Eintrag zum main-Stand abgelöst. Skill-Vorschlag ki-zentrale-nutzen (gliederung, kontext, ersetzt).
