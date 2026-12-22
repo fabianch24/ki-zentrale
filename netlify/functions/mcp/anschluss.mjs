@@ -1553,7 +1553,7 @@ authM.onAuthStateChanged(auth, zeige);
   // Ereignisprotokoll (ab 11.12.2026, Fabian: „ich will alles verfolgen können“): jeder Werkzeug-Aufruf schreibt eine Zeile nach
   // nutzer/<uid>/daten/protokoll, Feld e.<kennung> {t, wer, w (Werkzeug), p (Projekt), ms, ok, n (Antwortgröße), q (kurze Anfrage)}. Nur Metadaten,
   // keine Antworten. Die Konsole liest live und räumt auf über 300 Zeilen auf. Fehler hier stören nie den Aufruf.
-  const PROJEKT_VON = (name, arg) => (arg && ["klausurtrainer", "kraftbuch", "ki-zentrale"].includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
+  const PROJEKT_VON = (name, arg) => (arg && ["klausurtrainer", "kraftbuch", "ki-zentrale"].includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
   async function protokoll(a, name, arg, ms, ok, n, modelle) {
     if (!a || !a.rt) return;
     try {
