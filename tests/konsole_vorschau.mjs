@@ -34,15 +34,20 @@ const dateien = { "klausurtrainer/UEBERGABE.md": "# Übergabe\\nStand: alles gut
 window.__dateien = dateien;
 const repodatei = async (u, o) => { const q = new URL(u, location.href).searchParams, d = o && o.body ? JSON.parse(o.body) : null, k = (d ? d.repo + "/" + d.pfad : q.get("repo") + "/" + q.get("pfad"));
   const antwort = (status, j) => ({ ok: status < 300, status, json: async () => j });
+  if (!d && q.get("liste")) return antwort(200, { dateien: Object.keys(dateien).filter((x) => x.startsWith(q.get("repo") + "/")).map((x) => ({ pfad: x.slice(q.get("repo").length + 1) })) });
   if (!d) return k in dateien ? antwort(200, { text: dateien[k] }) : antwort(502, { meldung: "Datei nicht gefunden." });
   if (typeof d.alt === "string" && dateien[k] !== d.alt) return antwort(409, { meldung: "Die Datei wurde inzwischen geändert." });
   dateien[k] = d.text; return antwort(200, { ok: true }); };
-window.fetch = async (u, o) => String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
+const drive = async (u, o) => { const q = new URL(u, location.href).searchParams, d = o && o.body ? JSON.parse(o.body) : null, ok = (j) => ({ ok: true, status: 200, json: async () => j });
+  if (d) { window.__drive = d; return ok({ stand: "s2" }); }
+  if (q.get("datei")) return ok({ text: "# Leitfaden\\n- **Eins**\\n", stand: "s1" });
+  return ok({ eintraege: q.get("pfad") ? [{ name: "Leitfaden.md", ordner: false }] : [{ name: "Koordinator", ordner: true }] }); };
+window.fetch = async (u, o) => String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
 const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
 h = h.slice(0, i) + mock + h.slice(j + 9); h = h.replace(/<link rel="modulepreload" href="\/firebase[^>]*>/g, "");
-fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
+fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
 
 // Vorschau mit Scheindaten (ab 16.12.2026): zeichnet die Konsole ohne Anmeldung und macht Bilder (pc.png, handy.png in <Temp>/konsole-*), meldet JavaScript-Fehler.
 // Voraussetzung: python3 bauen.py (erzeugt website/konsole-*.js) und Playwright (global). Aufruf: NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs
@@ -52,9 +57,9 @@ const srv = http.createServer((q, s) => { const f = q.url === "/" || q.url.start
 async function infos(p, n) {
   const pruefe = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
   const st = () => p.evaluate(() => structuredClone(window.__store)), warte = () => p.waitForTimeout(150);
-  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
-  const ged = p.locator(".ed-wurzel > section").nth(0), auf = p.locator(".ed-wurzel > section").nth(1), dat = p.locator(".ed-wurzel > section").nth(2), leiste = p.locator(".ed-undo");
-  await ged.getByRole("button", { name: "Neu (7 Tage)" }).click(); await warte(); pruefe(/Einträge/.test(await ged.innerText()), "Neu (7 Tage) zeigt zuletzt Gemerktes");
+  await p.locator(".ged-reiter button", { hasText: "Einträge bearbeiten" }).click(); await warte();
+  const ged = p.locator(".ged-box"), auf = p.locator(".s-infos .ed-wurzel > section"), leiste = p.locator(".ed-undo"), knopf = (t) => p.locator(".bar-knopf", { hasText: t });
+  await ged.getByRole("button", { name: "Neu (7 Tage)" }).click(); await warte(); pruefe(/Eintr(ag|äge)/.test(await ged.innerText()), "Neu (7 Tage) zeigt zuletzt Gemerktes");
   await ged.getByRole("button", { name: "Fristen & Termine" }).click(); await warte();
   pruefe(await ged.locator(".ed-frist").count() >= 1 && /^(heute|morgen|gestern|in \d+ Tagen|vor \d+ Tagen)$/.test(await ged.locator(".ed-frist").first().innerText()), "Frist mit Countdown");
   await ged.getByRole("button", { name: "+ Neu" }).click(); const f = ged.locator("form");
@@ -69,9 +74,11 @@ async function infos(p, n) {
   pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Frist vergessen");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
   const nach = (await st())["ki-gedaechtnis"]; pruefe(!!nach.knoten.f1 && nach.kanten.some((e) => e.zu === "f1"), "Vergessen zurückgenommen, Verbindung wieder da");
+  await ged.locator(".ed-liste > li", { hasText: "Abgabe Sb2" }).getByRole("button", { name: "Erledigt ✓" }).click(); await warte(); pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Erledigt ✓ nimmt den Eintrag weg");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(!!(await st())["ki-gedaechtnis"].knoten.f1, "Erledigt zurückgenommen");
   // Gedächtnisnetz (mittlere Spalte): Knoten wählen, bearbeiten, Verbindung anlegen und entfernen, zurücknehmen
-  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
-  const netz = p.locator(".s-netz"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte();
+  await p.locator(".ged-reiter button", { hasText: "Netz" }).click(); await warte();
+  const netz = p.locator(".netz-box"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte();
   await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
   const nf = netz.locator("form").first(); await nf.locator("textarea").fill("halb getippt");
   await p.evaluate(() => window.__fsxMelde("ki-gedaechtnis")); await warte(); pruefe(await netz.locator("form textarea").first().inputValue() === "halb getippt", "Netz: neue Daten löschen die Eingabe nicht");
@@ -85,29 +92,38 @@ async function infos(p, n) {
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(await hat(), "Netz: Entfernen zurückgenommen");
   await netz.getByRole("button", { name: "Vergessen" }).last().click(); await warte(); pruefe(!(await st())["ki-gedaechtnis"].knoten.lose1, "Netz: Knoten vergessen");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(!!(await st())["ki-gedaechtnis"].knoten.lose1 && await hat(), "Netz: Vergessen zurückgenommen");
-  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
+  await knopf("Aufträge bearbeiten").click(); await warte();
   // Aufträge: Projekt leeren muss wirklich leeren
   const karte = auf.locator(".ed-liste > li", { hasText: "Pausen-Uhr" }); await karte.getByRole("button", { name: "Bearbeiten" }).click();
   await auf.locator("form select").nth(1).selectOption(""); await auf.locator("form").getByRole("button", { name: "Speichern" }).click(); await warte();
   pruefe(!("p" in (await st()).auftraege.eintraege.a2), "Auftrag: Projekt entfernt bleibt entfernt");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
   pruefe((await st()).auftraege.eintraege.a2.p === "kraftbuch", "Auftrag: Änderung zurückgenommen");
-  // Dateien: speichern, zurücknehmen, fremde Änderung nicht überschreiben
-  const ta = dat.locator("textarea"); await ta.fill("# Übergabe\nNeu.\n"); await dat.getByRole("button", { name: /Speichern/ }).click(); await warte();
+  // Dokumente: nur vorhandene Dateien, ansehen, bearbeiten, speichern, zurücknehmen, fremde Änderung, Drive
+  await knopf("Dokumente").click(); await warte();
+  const dk = p.locator(".s-doku"), dat = dk.locator(".dk-inhalt").first();
+  pruefe(await dk.locator(".dk-datei").count() === 1, "Dokumentliste zeigt nur vorhandene Dateien");
+  await dk.locator(".dk-datei").first().click(); await warte(); pruefe(await dat.locator(".dk-text h1").innerText() === "Übergabe", "Markdown wird lesbar angezeigt");
+  await dat.getByRole("button", { name: "Bearbeiten" }).click(); const ta = dat.locator("textarea"); await ta.fill("# Übergabe\nNeu.\n"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
   pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "# Übergabe\nNeu.\n", "Datei gespeichert");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
   pruefe((await ta.inputValue()).includes("alles gut") && (await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])).includes("alles gut"), "Datei zurückgenommen");
-  await p.evaluate(() => { window.__dateien["klausurtrainer/UEBERGABE.md"] = "von Claude geändert"; }); await ta.fill("meine Änderung"); await dat.getByRole("button", { name: /Speichern/ }).click(); await warte();
+  await p.evaluate(() => { window.__dateien["klausurtrainer/UEBERGABE.md"] = "von Claude geändert"; }); await ta.fill("meine Änderung"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
   pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "von Claude geändert" && /inzwischen geändert/.test(await dat.innerText()) && await ta.inputValue() === "meine Änderung", "fremde Änderung wird nicht überschrieben, Eingabe bleibt");
-  const breit = await p.evaluate(() => { const e = document.querySelector(".s-infos"), r = []; for (const x of e.querySelectorAll("input,select,textarea,button")) { const b = x.getBoundingClientRect(); if (b.width && (b.right > innerWidth + 1 || b.left < -1)) r.push(x.tagName + " " + Math.round(b.left) + "-" + Math.round(b.right)); } return { quer: document.documentElement.scrollWidth - innerWidth, r }; });
-  pruefe(breit.quer <= 0 && !breit.r.length, "nichts ragt seitlich heraus " + JSON.stringify(breit));
+  await ta.fill("von Claude geändert");
   await dat.getByRole("button", { name: "Neu laden" }).click(); await warte();
-  const frei = await p.evaluate(() => { const b = [...document.querySelectorAll(".bar-knopf")].find((x) => x.textContent === "Infos bearbeiten"); b.scrollIntoView(); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
-  pruefe(frei, "Knopf „Infos bearbeiten“ bleibt zum Schließen erreichbar");
-  await p.screenshot({ path: T + "/infos-" + n + ".png" });
+  await dk.locator("summary", { hasText: "Drive" }).click(); await warte(); await dk.locator("summary", { hasText: "Koordinator" }).click(); await warte();
+  await dk.locator(".dk-datei", { hasText: "Leitfaden.md" }).click(); await warte(); await dat.getByRole("button", { name: "Bearbeiten" }).click(); await dat.locator("textarea").fill("neu"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
+  pruefe((await p.evaluate(() => window.__drive)).stand === "s1" && (await p.evaluate(() => window.__drive)).pfad === "Koordinator/Leitfaden.md", "Drive-Datei gespeichert mit Stand");
+  await p.screenshot({ path: T + "/doku-" + n + ".png" });
+  const breit = await p.evaluate(() => { const e = document.querySelector(".s-doku"), r = []; for (const x of e.querySelectorAll("input,select,textarea,button")) { const b = x.getBoundingClientRect(); if (b.width && (b.right > innerWidth + 1 || b.left < -1)) r.push(x.tagName + " " + Math.round(b.left) + "-" + Math.round(b.right)); } return { quer: document.documentElement.scrollWidth - innerWidth, r }; });
+  pruefe(breit.quer <= 0 && !breit.r.length, "nichts ragt seitlich heraus " + JSON.stringify(breit));
+  const frei = await p.evaluate(() => { const b = [...document.querySelectorAll(".bar-knopf")].find((x) => x.textContent === "Dokumente"); b.scrollIntoView(); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+  pruefe(frei, "Knopf „Dokumente“ bleibt zum Schließen erreichbar");
+  await knopf("Dokumente").click(); await p.locator(".ged-reiter button", { hasText: "Einträge bearbeiten" }).click(); await warte(); await p.screenshot({ path: T + "/liste-" + n + ".png" }); await p.locator(".ged-reiter button", { hasText: "Netz" }).click(); await warte(); await p.screenshot({ path: T + "/netz-" + n + ".png" });
 }
 const port = srv.address().port, b = await chromium.launch(); let bad = 0;
-for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
+for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["breit", 1920, 1080, 1], ["handy", 390, 844, 2]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: sf }), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
   await p.goto("http://localhost:" + port + "/"); await p.waitForTimeout(1500); await p.screenshot({ path: T + "/" + n + ".png", fullPage: n === "handy" });
   if (n === "pc") { const kz = await p.locator(".s-auf .kurz").count(); if (kz < 1) { bad++; console.log("FEHLER Kurzfassung (z) fehlt auf der Karte"); } else console.log("ok     Kurzfassung steht auf der erledigten Karte"); }

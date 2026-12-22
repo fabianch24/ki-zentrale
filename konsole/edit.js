@@ -1,6 +1,6 @@
 /* Bearbeiten in der Konsole (ab 21.12.2026, Fabian: alle Infos von der Website aus bearbeitbar).
    Drei Teile, alle nur für Fabians Konto: (1) Gedächtnisknoten anlegen/ändern/löschen (Regeln, Fristen, Entscheidungen, Offenes …),
-   (2) Aufträge anlegen/ändern/löschen, (3) Projektstand: UEBERGABE.md, CLAUDE.md, LIESMICH.md, konzept.md der Repos lesen und speichern (Server /api/repodatei).
+   (2) Aufträge anlegen/ändern/löschen, (3) Dokumente: konsole/doku.js.
    Leitlinie bleibt: nur Infos über KIs und Projekte, keine Lerninhalte der Apps. Quelle konsole/edit.js, bauen.py kopiert nach website/konsole-edit.js. */
 export const TYPEN = { regel: "Regel", termin: "Frist / Termin", frage: "Offener Punkt (Frage)", aufgabe: "Offener Punkt (Aufgabe)", entscheidung: "Entscheidung", vorliebe: "Vorliebe", idee: "Idee", fakt: "Fakt", lektion: "Lektion", fehler: "Fehler", ziel: "Ziel", projekt: "Projekt", person: "Person", ort: "Ort", organisation: "Organisation", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff", werkzeug: "Werkzeug", quelle: "Quelle", ordner: "Ordner", datei: "Datei", ding: "Sonstiges" };
 export const PROJEKTE = { "": "(kein Projekt)", klausurtrainer: "Klausurtrainer", kraftbuch: "Kraftbuch", "ki-zentrale": "KI-Zentrale", studium: "Studium", volleyball: "Volleyball", privat: "Privat", allgemein: "Allgemein" };
@@ -148,17 +148,16 @@ export function knotenFormular(k, { fertig, abbruch, loeschen, vorbelegt }) {
     p = auswahl(NETZ_P.map((v) => [v, PROJEKTE[v]]), (k && k.p) || (vorbelegt && vorbelegt.p) || ""), a = el("input", "", "", { type: "text", placeholder: "Auch bekannt als (mit Komma getrennt)" }), fa = el("textarea", "", "", { rows: "5", placeholder: "Eine Info pro Zeile. Bei Fristen mit Datum JJJJ-MM-TT, z. B. „Abgabe 2027-01-13“." });
   n.value = (k && k.n) || ""; a.value = ((k && k.a) || []).join(", "); fa.value = ((k && k.f) || []).map(glatt).join("\n"); const basis = k ? [...(k.f || [])] : null;
   const meld = el("p", "", "leise"), sp = el("button", "Speichern", "ak"); sp.type = "submit";
-  f.append(feld("Name", n), feld("Art", typ), feld("Projekt", p), feld("Auch", a), feld("Infos", fa), meld, el("div"));
+  f.append(feld("Name", n), feld("Art", typ), feld("Projekt", p), feld("Auch", a), feld("Infos", fa), meld, el("div", "", "ed-knoepfe"));
   f.lastChild.append(sp, knopf("Abbrechen", abbruch), ...(loeschen ? [knopf("Vergessen", loeschen, "ghost warn")] : []));
   f.onsubmit = async (e) => { e.preventDefault(); sp.disabled = true; meld.textContent = "Speichert …"; const r = await fertig({ n: n.value, typ: typ.value, p: p.value, a: a.value, f: fa.value, basis }); sp.disabled = false; meld.textContent = r || ""; };
   return f;
 }
 
 /* ---- Die Panels ---- */
-export function zeigeInfos(box, { fs, db, uid, idToken }) {
-  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { N: { knoten: {}, kanten: [] }, auf: {} }, S = { gruppe: "regel", p: "", suche: "", offen: null };
-  const wurzel = el("div", "", "ed-wurzel"); box.append(wurzel);
-  const gedP = el("section", "", "panel"), aufP = el("section", "", "panel"), dateiP = el("section", "", "panel"); wurzel.append(gedP, aufP, dateiP);
+// Gedächtnis als Liste zum Bearbeiten (ab 22.12.2026 direkt in der Gedächtnis-Spalte)
+export function zeigeGedaechtnis(gedP, { fs, db, uid }) {
+  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { N: { knoten: {}, kanten: [] } }, S = { gruppe: "offen", p: "", suche: "", offen: null };
   const speichereNetz = (n, text) => schreibeNetz(fs, ref("ki-gedaechtnis"), () => D.N, n, text);
   /* (1) Gedächtnis */
   function zeichneGed() {
@@ -172,7 +171,7 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
     if (S.offen === "+") gedP.append(knotenFormular(null, { vorbelegt: { typ: gr[2][0] || "fakt", p: S.p }, abbruch, fertig: async (w) => { const r = knotenSpeichern(D.N, null, w); if (r.fehler) return r.fehler; try { await speichereNetz(r.netz, "Angelegt: " + r.netz.knoten[r.id].n); S.offen = null; zeichneGed(); } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } } }));
     let ids = Object.keys(N.knoten).filter((id) => (gr[0] === "neu" ? (N.knoten[id].t || 0) > Date.now() - 7 * 864e5 : gr[2].includes(N.knoten[id].typ)) && (!S.p || N.knoten[id].p === S.p) && (!q || slug([N.knoten[id].n, ...(N.knoten[id].f || [])].join(" ")).includes(q)));
     ids.sort((a, b) => (S.gruppe === "termin" ? fristRang(N.knoten[a]) - fristRang(N.knoten[b]) : (N.knoten[b].t || 0) - (N.knoten[a].t || 0)));
-    gedP.append(el("p", ids.length + " Einträge", "leise"));
+    gedP.append(el("p", ids.length + (ids.length === 1 ? " Eintrag" : " Einträge"), "leise"));
     const ul = el("ul", "", "ed-liste");
     for (const id of ids.slice(0, 80)) {
       const k = N.knoten[id], li = el("li"); ul.append(li);
@@ -180,12 +179,19 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
         fertig: async (w) => { const r = knotenSpeichern(D.N, id, w); if (r.fehler) return r.fehler; try { await speichereNetz(r.netz, "Geändert: " + r.netz.knoten[r.id].n); S.offen = null; zeichneGed(); } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } },
         loeschen: id === "fabian" ? null : async () => { if (!confirm("„" + k.n + "“ aus dem Gedächtnis löschen?")) return; const n = knotenLoeschen(D.N, id); if (n) try { await speichereNetz(n, "Vergessen: " + k.n); S.offen = null; zeichneGed(); } catch (x) { alert("Nicht gelöscht: " + (x.code || x.message)); } } })); continue; }
       const kopfz = el("div", "", "ed-kopf"); const fr = k.typ === "termin" ? frist(k) : null;
-      kopfz.append(el("b", k.n), ...(fr ? [el("span", fr.text, "ed-frist" + (fr.tage < 0 ? " vorbei" : fr.tage <= 3 ? " bald" : ""))] : []), el("span", " " + (TYPEN[k.typ] || k.typ) + (k.p ? " · " + (PROJEKTE[k.p] || k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"), knopf("Bearbeiten", () => { S.offen = id; zeichneGed(); }));
+      kopfz.append(el("b", k.n), ...(fr ? [el("span", fr.text, "ed-frist" + (fr.tage < 0 ? " vorbei" : fr.tage <= 3 ? " bald" : ""))] : []), el("span", " " + (TYPEN[k.typ] || k.typ) + (k.p ? " · " + (PROJEKTE[k.p] || k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"), knopf("Bearbeiten", () => { S.offen = id; zeichneGed(); }), ...(["termin", "frage", "aufgabe"].includes(k.typ) ? [knopf("Erledigt ✓", async () => { const n = knotenLoeschen(D.N, id); if (!n) return; try { await speichereNetz(n, "Erledigt: " + k.n); zeichneGed(); } catch (x) { alert("Nicht gespeichert: " + (x.code || x.message)); } }, "ghost ed-fertig")] : []));
       li.append(kopfz); if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); li.append(u); }
       if ((k.frueher || []).length) { const d = el("details"); d.append(el("summary", "Früher (" + k.frueher.length + ")", "leise")); const u = el("ul", "", "leise"); for (const f of k.frueher) u.append(el("li", f)); d.append(u); li.append(d); }
     }
     gedP.append(ul); if (ids.length > 80) gedP.append(el("p", "Nur die ersten 80 gezeigt: oben filtern.", "leise"));
   }
+  zeichneGed();
+  return fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.N = d.exists() ? { knoten: {}, kanten: [], ...d.data() } : { knoten: {}, kanten: [] }; if (S.offen === null) zeichneGed(); }, (e) => gedP.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise")));
+}
+
+export function zeigeAuftraege(box, { fs, db, uid }) {
+  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { auf: {} };
+  const wurzel = el("div", "", "ed-wurzel"), aufP = el("section", "", "panel"); box.append(wurzel); wurzel.append(aufP);
   /* (2) Aufträge */
   const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" }, AN = { egal: "egal", claude: "Claude", codex: "Codex", gemini: "Gemini" };
   let aufOffen = null, zeigeErledigt = false;
@@ -197,7 +203,7 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
     const lb = el("label", "", "leise"); lb.append(ch, document.createTextNode(" auch erledigte zeigen")); z.append(knopf("+ Neuer Auftrag", () => { aufOffen = "+"; zeichneAuf(); }, "ak"), lb); aufP.append(z);
     const form = (id, a) => {
       const f = el("form", "", "ed-form"), x = el("textarea", "", "", { rows: "4", placeholder: "Was soll gemacht werden?" }), an = auswahl(Object.entries(AN), a.an || "egal"), pr = auswahl(Object.entries(PROJEKTE), a.p || ""), s = auswahl(Object.entries(STAND), a.s || "offen"), e = el("textarea", "", "", { rows: "2", placeholder: "Ergebnis (optional)" }), m = el("p", "", "leise"), sp = el("button", "Speichern", "ak");
-      x.value = a.x || ""; e.value = a.e || ""; sp.type = "submit"; f.append(feld("Auftrag", x), feld("Für", an), feld("Projekt", pr), feld("Stand", s), feld("Ergebnis", e), m, el("div")); f.lastChild.append(sp, knopf("Abbrechen", () => { aufOffen = null; zeichneAuf(); }), ...(id ? [knopf("Löschen", async () => { if (!confirm("Auftrag löschen?")) return; try { await schreibeAuftrag(id, { ...(D.auf[id] || a), weg: true }, "Auftrag gelöscht"); aufOffen = null; zeichneAuf(); } catch (er) { m.textContent = "Nicht gelöscht: " + (er.code || er.message); } }, "ghost warn")] : []));
+      x.value = a.x || ""; e.value = a.e || ""; sp.type = "submit"; f.append(feld("Auftrag", x), feld("Für", an), feld("Projekt", pr), feld("Stand", s), feld("Ergebnis", e), m, el("div", "", "ed-knoepfe")); f.lastChild.append(sp, knopf("Abbrechen", () => { aufOffen = null; zeichneAuf(); }), ...(id ? [knopf("Löschen", async () => { if (!confirm("Auftrag löschen?")) return; try { await schreibeAuftrag(id, { ...(D.auf[id] || a), weg: true }, "Auftrag gelöscht"); aufOffen = null; zeichneAuf(); } catch (er) { m.textContent = "Nicht gelöscht: " + (er.code || er.message); } }, "ghost warn")] : []));
       f.onsubmit = async (ev) => { ev.preventDefault(); const t = x.value.trim().slice(0, 4000); if (!t) { m.textContent = "Der Auftragstext fehlt."; return; }
         const nid = id || "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
         // Nur übernehmen, was im Formular wirklich geändert wurde: Eine KI kann den Auftrag inzwischen bearbeitet haben
@@ -213,29 +219,6 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
       const k = el("div", "", "ed-kopf"); k.append(el("b", (STAND[a.s] || "offen") + " · für " + (AN[a.an] || "egal") + (a.p ? " · " + (PROJEKTE[a.p] || a.p) : "")), el("span", " " + new Date(a.t || 0).toLocaleDateString("de-DE"), "leise"), knopf("Bearbeiten", () => { aufOffen = id; zeichneAuf(); })); li.append(k, el("p", String(a.x || "").slice(0, 400)), ...(a.e ? [el("p", "Ergebnis: " + String(a.e).slice(0, 300), "leise")] : [])); }
     aufP.append(ul, ...(liste.length ? [] : [el("p", "Keine Aufträge.", "leise")]));
   }
-  /* (3) Projektstand: Dateien im Repo */
-  const REPOS = [["klausurtrainer", "Klausurtrainer"], ["kraftbuch", "Kraftbuch"], ["ki-zentrale", "KI-Zentrale"], ["volleyball", "Volleyball"]], DATEIEN = ["UEBERGABE.md", "CLAUDE.md", "LIESMICH.md", "konzept.md"];
-  function zeichneDatei() {
-    const rs = auswahl(REPOS, "klausurtrainer"), ds = auswahl(DATEIEN.map((d) => [d, d]), "UEBERGABE.md"), ta = el("textarea", "", "ed-datei", { rows: "18", spellcheck: "false" }), m = el("p", "", "leise"), sp = knopf("Speichern (Commit auf main)", null, "ak"); let geladen = "";
-    const api = async (opt, q) => { const r = await fetch("/api/repodatei" + (q || ""), { ...opt, headers: { authorization: "Bearer " + await idToken(), "content-type": "application/json" } }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || "Fehler " + r.status); return j; };
-    let wo = null; // Repo und Datei des geladenen Textes
-    const speichern = async (ziel, text, alt) => api({ method: "POST", body: JSON.stringify({ ...ziel, text, alt }) });
-    const laden = async () => {
-      if (wo && ta.value !== geladen && !confirm("Ungespeicherte Änderungen an " + wo.repo + "/" + wo.pfad + " verwerfen?")) { rs.value = wo.repo; ds.value = wo.pfad; return; }
-      const ziel = { repo: rs.value, pfad: ds.value }; wo = null; m.textContent = "Lädt …"; sp.disabled = true;
-      try { const j = await api({}, "?repo=" + ziel.repo + "&pfad=" + encodeURIComponent(ziel.pfad)); if (ziel.repo !== rs.value || ziel.pfad !== ds.value) return; ta.value = geladen = j.text; wo = ziel; m.textContent = j.text.length + " Zeichen geladen."; sp.disabled = false; }
-      catch (e) { ta.value = geladen = ""; m.textContent = "Nicht geladen: " + e.message; } };
-    rs.onchange = ds.onchange = laden;
-    sp.onclick = async () => { if (!wo) return; if (ta.value === geladen) { m.textContent = "Nichts geändert."; return; } const ziel = wo, neu = ta.value, vorher = geladen; if (!confirm(ziel.repo + "/" + ziel.pfad + " speichern? Das ist ein Commit auf main (Markdown startet keinen GitHub-Lauf).")) return; sp.disabled = true; m.textContent = "Speichert …";
-      try { await speichern(ziel, neu, vorher); geladen = neu; m.textContent = "Gespeichert.";
-        merke("Datei gespeichert: " + ziel.repo + "/" + ziel.pfad, async () => { await speichern(ziel, vorher, neu); if (wo === ziel && ta.value === neu) ta.value = geladen = vorher; }); }
-      catch (e) { m.textContent = "Nicht gespeichert: " + e.message; } sp.disabled = false; };
-    const z = el("div", "", "zeile"); z.append(rs, ds, knopf("Neu laden", laden), sp);
-    dateiP.replaceChildren(el("h4", "Projektstand & Übergaben (Dateien im Repo)"), el("p", "Die Übergabe-Dokumente, die jede Claude-Sitzung zuerst liest. Nur diese vier Dateien je Repo.", "leise"), z, ta, m);
-    laden();
-  }
-  const abos = [fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.N = d.exists() ? { knoten: {}, kanten: [], ...d.data() } : { knoten: {}, kanten: [] }; if (S.offen === null) zeichneGed(); }, (e) => gedP.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise"))),
-    fs.onSnapshot(ref("auftraege"), (d) => { D.auf = (d.exists() && d.data().eintraege) || {}; if (aufOffen === null) zeichneAuf(); }, (e) => aufP.replaceChildren(el("p", "Aufträge nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise")))];
-  zeichneGed(); zeichneAuf(); zeichneDatei();
-  return () => abos.forEach((a) => a());
+  zeichneAuf();
+  return fs.onSnapshot(ref("auftraege"), (d) => { D.auf = (d.exists() && d.data().eintraege) || {}; if (aufOffen === null) zeichneAuf(); }, (e) => aufP.replaceChildren(el("p", "Aufträge nicht lesbar: " + (e.code || e.message) + ". Seite neu laden.", "leise")));
 }

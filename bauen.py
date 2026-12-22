@@ -76,7 +76,7 @@ def website():
         "<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem\">"
         "<h1>KI-Zentrale</h1><p><a href=\"/konsole\" style=\"display:inline-block;padding:12px 20px;border-radius:10px;background:#0b6e6e;color:#fff;font-weight:600;text-decoration:none\">Zur Konsole</a></p><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
-    for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js"), ("edit.js", "konsole-edit.js")):  # Konsole: Seite und Gedächtnisnetz
+    for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js"), ("edit.js", "konsole-edit.js"), ("doku.js", "konsole-doku.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
     # Als App am PC installierbar (Chrome/Edge: Adressleiste › Installieren): eigenes Fenster ohne Browserleiste
     open(os.path.join(ZIEL, "konsole.webmanifest"), "w", encoding="utf-8").write('{"name":"KI-Zentrale Konsole","short_name":"Konsole","start_url":"/konsole","scope":"/","share_target":{"action":"/konsole","method":"GET","params":{"title":"titel","text":"auftrag","url":"link"}},"display":"standalone","display_override":["window-controls-overlay","standalone"],"background_color":"#04060c","theme_color":"#04060c","icons":[{"src":"/konsole-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}\n')

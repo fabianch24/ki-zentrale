@@ -92,7 +92,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
       for (const id of [...gewaehlt]) { if (hat.has(id)) continue; const nb = N.kanten.filter((e) => (e.von === id || e.zu === id) && bild.has(e.von) && bild.has(e.zu)).map((e) => (e.von === id ? e.zu : e.von)).sort((a, b) => (grad[b] || 0) - (grad[a] || 0))[0]; if (nb && runde === 0) gewaehlt.add(nb); else if (runde === 1) gewaehlt.delete(id); } }
     const ids = sort.filter((id) => gewaehlt.has(id)), drin = new Set(ids);
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
-    const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
+    const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = ((box.closest(".sek") || box).clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
     const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
     info.append(el("p", matchMedia("(pointer: coarse)").matches ? "Ziehen dreht · Antippen wählt einen Knoten" : "Mausrad zoomt zum Zeiger · Ziehen dreht · Umschalt+Ziehen verschiebt · Doppelklick setzt zurück · Antippen wählt einen Knoten", "leise"));
@@ -108,7 +108,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
         li.append(...(e.von === sel ? [k.n + " " + e.rel + " ", b] : [b, " " + e.rel + " " + k.n]), el("span", e.k === "INFERRED" ? " (geschlossen)" : e.k === "AMBIGUOUS" ? " (unsicher)" : "", "leise"));
         if (Z.bearb === sel) { const x = el("button", "×", "ghost"); x.type = "button"; x.title = "Verbindung entfernen"; x.onclick = async () => { try { await schreibeNetz(fs, ref, () => Z.N, kanteLoeschen(Z.N, e.von, e.zu, e.rel), "Verbindung entfernt: " + e.rel); } catch (er) { detail.append(el("p", "Nicht gespeichert: " + er.code, "leise")); } }; li.append(x); } u.append(li); } detail.append(u); }
       const speichere = async (n, text) => { try { await schreibeNetz(fs, ref, () => Z.N, n, text); return ""; } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } };
-      const eb = el("button", Z.bearb === sel ? "Bearbeiten schließen" : "Bearbeiten", "ghost"); eb.type = "button"; eb.onclick = () => { Z.bearb = Z.bearb === sel ? null : sel; Z.form = null; zeichneAlles(); }; detail.append(eb);
+      const eb = el("button", Z.bearb === sel ? "Bearbeiten schließen" : "Bearbeiten", "ghost"); eb.type = "button"; eb.onclick = () => { Z.bearb = Z.bearb === sel ? null : sel; Z.form = null; zeichneAlles(); }; const tasten = el("div", "", "ed-knoepfe"); tasten.append(eb); detail.append(tasten);
       if (Z.bearb === sel && Z.form && Z.form.id === sel) detail.append(Z.form.box); // offenes Formular behalten: Eingaben gehen beim Neuzeichnen nicht verloren
       else if (Z.bearb === sel) {
         const box = el("div"); Z.form = { id: sel, box }; detail.append(box);
@@ -119,9 +119,9 @@ export function zeigeNetz(box, { fs, db, uid }) {
         kf.onsubmit = async (e) => { e.preventDefault(); const zid = findeKnoten(Z.N, ziel.value); if (!zid) { m.textContent = "Kein Knoten mit diesem Namen."; return; } const n = kanteAnlegen(Z.N, sel, zid, rel.value); if (!n) { m.textContent = "Das geht nicht."; return; } m.textContent = (await speichere(n, "Verbindung angelegt")) || "Angelegt."; };
         box.append(kf);
       }
-      if (sel !== "fabian") { const w = el("button", "Vergessen", "ghost"); w.type = "button"; w.onclick = async () => { if (!confirm("„" + k.n + "“ aus dem Gedächtnis löschen?")) return;
+      if (sel !== "fabian") { const w = el("button", "Vergessen", "ghost warn"); w.type = "button"; w.onclick = async () => { if (!confirm("„" + k.n + "“ aus dem Gedächtnis löschen?")) return;
         const n = { ...Z.N, knoten: { ...Z.N.knoten }, kanten: Z.N.kanten.filter((e) => e.von !== sel && e.zu !== sel), t: Date.now() }; delete n.knoten[sel]; Z.sel = null; Z.pfad = [];
-        try { await schreibeNetz(fs, ref, () => Z.N, n, "Vergessen: " + k.n); } catch (x) { detail.append(el("p", "Nicht gelöscht: " + x.code, "leise")); } }; detail.append(w); }
+        try { await schreibeNetz(fs, ref, () => Z.N, n, "Vergessen: " + k.n); } catch (x) { detail.append(el("p", "Nicht gelöscht: " + x.code, "leise")); } }; tasten.append(w); }
     }
     const lo = alle.filter((id) => !haupt.has(id)).sort((a, b) => (N.knoten[b].t || 0) - (N.knoten[a].t || 0));
     if (lo.length) { lose.append(el("p", lo.length + " Knoten ohne Verbindung zum Netz (Claude kann sie mit gedaechtnis_pflegen einordnen):", "leise")); const c = el("div", "", "chips"); for (const id of lo.slice(0, 24)) c.append(knopfFuer(id)); lose.append(c); }

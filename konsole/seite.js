@@ -1,7 +1,8 @@
 /* Konsole der KI-Zentrale (neu ab 11.12.2026): ein Ort für alle vier Projekte. Reiter: Überblick, Gedächtnis, Aufträge, Hintergrund.
    Daten (alle unter nutzer/<uid>/daten/, nur Fabians Konto): protokoll (jeder Werkzeug-Aufruf, schreibt der Server), auftraege, nutzung, ki-gedaechtnis.
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
-import { zeigeInfos, merke, netzUnterschied, netzZurueck } from "/konsole-edit.js";
+import { zeigeAuftraege, zeigeGedaechtnis, merke, netzUnterschied, netzZurueck } from "/konsole-edit.js";
+import { zeigeDoku } from "/konsole-doku.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "ChatGPT/Codex"], ["gemini", "Gemini"]];
@@ -56,8 +57,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       el("p", "Grob geschätzt gespart: etwa " + gespart.toLocaleString("de-DE") + " Tokens (Antwortlänge der kostenlosen Modelle ÷ 3,5, mal 2 für das Lesen, das Claude sonst selbst hätte). Das ist eine Faustformel, keine Messung.", "leise"));
     fenster = el("div", "", "einbett"); fenster.append(kopf, f); wf.append(fenster); kopfZeile();
   };
+  // Vollbild-Bereiche unter der Kopfzeile: Dokumente und Aufträge bearbeiten (immer nur einer offen)
+  let doku = null;
+  const ueber = (id) => { const an = !wf.classList.contains(id + "-an"); wf.classList.remove("doku-an", "infos-an"); if (an) wf.classList.add(id + "-an"); if (fenster) schliesse(); kopfZeile(); sekt[id].style.top = bar.offsetTop + bar.offsetHeight + "px"; /* am iPhone ist die Kopfzeile mehrzeilig: nicht verdecken */
+    if (an && id === "doku" && !doku) doku = zeigeDoku(sekt.doku, { idToken }); };
   const kopfZeile = () => { const kn = (n, f, an) => { const b = el("button", n, "bar-knopf" + (an ? " an" : "")); b.type = "button"; b.onclick = f; return b; };
-    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Statistik", statistik, offen === "Statistik"), kn("Infos bearbeiten", () => { wf.classList.toggle("infos-an"); kopfZeile(); sekt.infos.style.top = bar.offsetTop + bar.offsetHeight + "px"; /* am iPhone ist die Kopfzeile mehrzeilig: nicht verdecken */ }, wf.classList.contains("infos-an")),
+    bar.replaceChildren(el("b", "KI-Zentrale"), ...SEITEN.map(([n, u]) => /uni-frankfurt/.test(u) ? kn(n + " ↗", () => window.open(u, "_blank", "noopener"), false) : kn(n, () => oeffne(n, u), offen === n)), ...START.map(([n, u]) => kn(n + " ↗", () => popup(n, u))), kn("Statistik", statistik, offen === "Statistik"), kn("Dokumente", () => ueber("doku"), wf.classList.contains("doku-an")), kn("Aufträge bearbeiten", () => ueber("infos"), wf.classList.contains("infos-an")),
       el("span", KIS.filter(([w]) => D.nutzung[w] && typeof D.nutzung[w].p === "number").map(([w, n]) => n.split("/")[0] + " " + Math.round(D.nutzung[w].p) + " %").join(" · "), ""), el("span", email || "", "rechts"), uhr); };
   const bau = (id) => { const c = sekt[id]; if (!c) return; c.replaceChildren(); inhalt = c; try { ansichten[id](); } finally { inhalt = inhalt0; } };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
@@ -181,7 +186,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { const je = new Map(); for (const e of D.log) if (e.ok !== false && typeof e.n === "number") { const r = je.get(e.w) || { s: 0, c: 0 }; r.s += e.n; r.c++; je.set(e.w, r); }
       const top = [...je].map(([w, r]) => [w, Math.round(r.s / r.c), r.c]).sort((x, y) => y[1] - x[1]).slice(0, 5);
       if (top.length) inhalt.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise mono")); }
-    { const vs = vorschlaege(); if (vs.length) { const d = el("details", "", "pflege"); d.open = pflegeOffen; d.ontoggle = () => { pflegeOffen = d.open; }; const sm = el("summary", "Gedächtnis aufräumen: " + vs.length + " Vorschläge"); d.append(sm);
+    { const vs = vorschlaege(); if (vs.length) { const d = el("details", "", "pflege"); d.open = pflegeOffen; d.ontoggle = () => { pflegeOffen = d.open; }; const sm = el("summary", "Gedächtnis aufräumen: " + vs.length + (vs.length === 1 ? " Vorschlag" : " Vorschläge")); d.append(sm);
       for (const v of vs) { const z = el("div", "", "zeile"), b = el("button", sicher === v.key ? "Wirklich?" : (v.art === "merge" ? "Zusammenführen" : "Entfernen"), "bar-knopf"); b.type = "button";
         b.onclick = async () => { if (sicher !== v.key) { sicher = v.key; neu(); return; } b.disabled = true; sicher = ""; try { await wende(v); } catch (e) { z.append(el("span", " Nicht möglich: " + (e && e.code ? e.code : e), "leise")); } };
         z.append(el("span", v.text, "leise"), b); d.append(z); }
@@ -229,8 +234,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
-  inhalt0.append(mk("ki"), mk("auf"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"), mk("infos"));
-  bau("ki"); bau("auf"); bau("hintergrund"); bau("faehig"); faLaden(); let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(sekt.netz, { fs, db, uid }); }).catch((e) => sekt.netz.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  infosAb = zeigeInfos(sekt.infos, { fs, db, uid, idToken });
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); schliesseSchnell(); clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (infosAb) infosAb(); };
+  inhalt0.append(mk("ki"), mk("auf"), mk("netz", "netz-sek"), mk("hintergrund"), mk("faehig"), mk("infos"), mk("doku"));
+  const netzBox = el("div", "", "netz-box"), gedBox = el("section", "", "panel ged-box"), reiter = el("div", "", "chips ged-reiter"); let gedAb = null;
+  const zeigeSpalte = (liste) => { netzBox.hidden = liste; gedBox.hidden = !liste; if (liste && !gedAb) gedAb = zeigeGedaechtnis(gedBox, { fs, db, uid }); if (!liste) window.dispatchEvent(new Event("resize"));
+    reiter.replaceChildren(...[["Netz", false], ["Einträge bearbeiten", true]].map(([n, l]) => { const b = el("button", n, "chip" + (l === liste ? " an" : ""), { "aria-pressed": String(l === liste) }); b.type = "button"; b.onclick = () => { try { localStorage.setItem("ged-liste", l ? "1" : ""); } catch (e) { /* egal */ } zeigeSpalte(l); }; return b; })); };
+  sekt.netz.append(reiter, netzBox, gedBox); zeigeSpalte((() => { try { return !!localStorage.getItem("ged-liste"); } catch (e) { return false; } })());
+  bau("ki"); bau("auf"); bau("hintergrund"); bau("faehig"); faLaden(); let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
+  infosAb = zeigeAuftraege(sekt.infos, { fs, db, uid });
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); schliesseSchnell(); clearInterval(uhrId); clearTimeout(neuZeit); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (infosAb) infosAb(); if (gedAb) gedAb(); };
 }

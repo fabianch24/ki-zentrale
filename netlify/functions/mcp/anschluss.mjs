@@ -1202,8 +1202,8 @@ authM.onAuthStateChanged(auth, zeige);
     const auf = ra.ok ? (vonFirestore({ mapValue: { fields: (await ra.json()).fields || {} } }) || {}).eintraege || {} : {};
     return new Response(JSON.stringify({ erstellt: new Date(jetzt()).toISOString(), netz, auftraege: auf }), { status: 200, headers: kopf });
   }
-  // Projektdateien in der Konsole bearbeiten (ab 21.12.2026): nur die Übergabe-Dokumente der Repos, nur Fabian. Lesen holt den Text, Speichern ist ein Commit (Standard: main; .md-Änderungen starten keinen GitHub-Lauf).
-  const KONSOLE_DATEIEN = /^(UEBERGABE|CLAUDE|LIESMICH|konzept)\.md$/;
+  // Dokumente in der Konsole (ab 21.12.2026, seit 22.12. alle .md-Dateien): nur Markdown der Repos, nur Fabian. Lesen holt den Text, Speichern ist ein Commit (Standard: main; .md-Änderungen starten keinen GitHub-Lauf).
+  const dokuPfad = (p) => /\.md$/i.test(p) && repoPfadOk(p);
   async function repoDatei(req) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
     let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
@@ -1212,7 +1212,13 @@ authM.onAuthStateChanged(auth, zeige);
     const q = new URL(req.url).searchParams, d = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const repo = String(d.repo || q.get("repo") || ""), pfad = String(d.pfad || q.get("pfad") || ""), zweig = String(d.zweig || q.get("zweig") || "main");
     if (!REPOS.includes(repo)) return json(400, { meldung: "Unbekanntes Repo." });
-    if (!KONSOLE_DATEIEN.test(pfad)) return json(400, { meldung: "Nur UEBERGABE.md, CLAUDE.md, LIESMICH.md und konzept.md." });
+    // Liste: nur, was es wirklich gibt (vorher bot die Konsole Dateien an, die fehlten: „CLAUDE.md gibt es nicht“)
+    if (req.method === "GET" && q.get("liste")) {
+      try { const b = await gh("/git/trees/" + encodeURIComponent(zweig) + "?recursive=1", jetzt() + 15000, { repo, ...INHALT });
+        return json(200, { repo, dateien: (b.tree || []).filter((x) => x.type === "blob" && dokuPfad(x.path) && !/(^|\/)node_modules\//.test(x.path)).map((x) => ({ pfad: x.path, groesse: x.size || 0 })) }, { "cache-control": "no-store" });
+      } catch (e) { return json(502, { meldung: String((e && e.message) || e).slice(0, 200) }); }
+    }
+    if (!dokuPfad(pfad)) return json(400, { meldung: "Nur Markdown-Dateien (.md)." });
     try { zweigAus({ zweig }); } catch (e) { return json(400, { meldung: e.message }); }
     const ende = jetzt() + 20000;
     try {
@@ -1251,6 +1257,28 @@ authM.onAuthStateChanged(auth, zeige);
     if (!letzte) return json(200, { ok: true });
     const j = await r.json().catch(() => ({}));
     return j.file && j.file.name ? json(200, { datei: j.file.name, bis: j.file.expirationTime || "" }) : json(502, { meldung: "Upload abgeschlossen, aber keine Kennung erhalten." });
+  }
+
+  // Claude-Ordner in Drive (Dokumente\\Claude) in der Konsole ansehen und Textdateien ändern (ab 22.12.2026), nur Fabian. Weg wie ablage_lesen/ablage_aendern.
+  async function driveDoku(req) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    const q = new URL(req.url).searchParams, d = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const pfad = String(d.pfad || q.get("pfad") || "").slice(0, 300);
+    try {
+      const z = speicher ? await speicher.lies("zugang") : null;
+      if (!z) return json(503, { meldung: "Noch kein Drive-Zugang gemerkt: ein Claude-Aufruf genügt, dann „Neu laden“." });
+      const a = JSON.parse(z);
+      if (req.method === "GET") {
+        const j = await ablage(a, { was: q.get("datei") ? "claude-lesen" : "claude-liste", pfad });
+        return json(200, q.get("datei") ? { text: typeof j.text === "string" ? j.text : null, absaetze: j.absaetze || null, stand: j.geaendert } : { eintraege: j.eintraege || [] }, { "cache-control": "no-store" });
+      }
+      if (!pfad || typeof d.text !== "string" || d.text.length > 200000 || !d.stand) return json(400, { meldung: "pfad, text (bis 200 KB) und stand nötig." });
+      if (siehtGeheimAus(d.text)) return json(400, { meldung: "Das sieht nach einem geheimen Schlüssel aus und wird nicht gespeichert." });
+      const j = await ablage(a, { was: "claude-schreiben", pfad, text: d.text, stand: String(d.stand) });
+      return json(200, { ok: true, stand: j.geaendert }, { "cache-control": "no-store" });
+    } catch (e) { const m = String((e && e.message) || e).slice(0, 200); return json(/inzwischen geändert/.test(m) ? 409 : 502, { meldung: m }); }
   }
 
   async function ablage(a, daten) {
@@ -1785,8 +1813,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .sek{min-width:0}
 @media(min-width:1100px){html,body{height:100%;overflow:hidden}main#inhalt{max-width:none;padding:0;height:100vh}
 .neo{height:100vh;display:flex;flex-direction:column;border-radius:0;border:0}
-.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(340px,1.25fr) minmax(0,2.2fr) minmax(320px,1.05fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"ki netz fa" "auf netz fa" "hg netz fa";align-content:stretch}
-.neo .s-auf{grid-area:auf;max-height:42vh}.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.hart{color:var(--bad);border-color:var(--bad)}.neo .fa-s.schreib{color:var(--mute)}.neo .fa-wege{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.neo .fa-wege h5{margin:0 0 4px;font:600 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-wege p{margin:3px 0;font-size:12.5px}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
+.neo .wf-main{flex:1;min-height:0;display:grid;padding:12px;gap:12px;grid-template-columns:minmax(340px,1.1fr) minmax(0,2.2fr) minmax(340px,1.2fr);grid-template-rows:auto minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:"ki netz hg" "auf netz hg" "auf netz fa";align-content:stretch}
+.neo .s-auf{grid-area:auf}.neo .s-ki{grid-area:ki}.neo .s-netz{grid-area:netz}.neo .s-hintergrund{grid-area:hg}.neo .s-faehig{grid-area:fa}.neo .fa{min-height:100%}.neo .netz-sek>.netz-box{flex:1 0 auto}.neo .netz-sek>.ged-box{flex:1 0 auto}.neo .fa-gr{border-top:1px solid var(--line);padding:6px 0}.neo .fa-gr summary{display:flex;justify-content:space-between;cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-z{color:var(--mute)}.neo .fa-w{padding:5px 0 5px 8px;border-left:2px solid var(--line);margin:6px 0}.neo .fa-w p{margin:2px 0;font-size:12.5px}.neo .fa-k{display:flex;justify-content:space-between;gap:8px;align-items:center}.neo .fa-n{font:12px var(--font-mono);color:var(--ink)}.neo .fa-s{font:600 10px var(--font-mono);padding:1px 7px;border-radius:9px;border:1px solid}.neo .fa-s.ok{color:var(--ok);border-color:var(--ok)}.neo .fa-s.hart{color:var(--bad);border-color:var(--bad)}.neo .fa-s.schreib{color:var(--mute)}.neo .fa-wege{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}.neo .fa-wege h5{margin:0 0 4px;font:600 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}.neo .fa-wege p{margin:3px 0;font-size:12.5px}.neo .fa-s.warn,.neo .fa-z.warn{color:var(--warn);border-color:var(--warn)}
 .neo .sek{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(39,224,255,.4) transparent}.neo .sek{display:flex;flex-direction:column;gap:12px}.neo .sek>*{flex:none}.neo .netz-sek>.panel{min-height:100%}
 .neo .sek .feed{max-height:none}.neo .cols{grid-template-columns:1fr 1fr}.neo .s-auf .cols{grid-template-columns:1fr}.neo .s-auf .zeile{gap:6px;margin:4px 0}.neo .s-auf .zeile select,.neo .s-auf .zeile input{flex:1 1 90px;min-width:0}.neo .s-auf textarea{min-height:44px}.neo .s-auf .col{padding:4px 6px}}
 .wf{position:relative}.neo .bar-knopf{font:600 .8rem var(--font-mono);padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.neo .bar-knopf:hover,.neo .bar-knopf.an{background:var(--acc);color:#02131a}
@@ -1794,7 +1822,8 @@ code,.mono{font-family:var(--font-mono);font-size:.88em}.leise{color:var(--mute)
 .neo .uhr{font-variant-numeric:tabular-nums;color:var(--acc)}
 .neo :focus-visible{outline:2px solid #27e0ff;outline-offset:2px}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:700px){.neo input,.neo textarea,.neo select{font-size:16px}.neo button,.neo .bar-knopf{min-height:40px}.neo .cols{grid-template-columns:1fr}.neo .wf-bar{gap:6px}}
-body:has(.neo){background:#04060c}.neo .wartet{display:block;width:100%;margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid #ffb020;background:rgba(255,176,32,.12);color:#ffcc66;font:inherit;cursor:pointer}.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px 12px 84px;overflow:auto}
+body:has(.neo){background:#04060c}.neo .wartet{display:block;width:100%;margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid #ffb020;background:rgba(255,176,32,.12);color:#ffcc66;font:inherit;cursor:pointer}.ed-knoepfe{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px}.ed-knoepfe .ghost,.ed-kopf .ghost{border:1px solid var(--line);border-radius:8px;padding:5px 12px}.ghost.warn{color:var(--bad)}.ed-knoepfe .warn{margin-left:auto}.ged-reiter{margin:0}.netz-box[hidden],.ged-box[hidden]{display:none!important}.ed-kopf .ed-fertig{margin-left:6px}.neo .s-doku{display:none}.neo.doku-an .s-doku{display:flex;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px;overflow:auto}.dk{display:grid;gap:12px;width:100%;grid-template-columns:minmax(240px,320px) minmax(0,1fr);min-height:0}.dk>.panel{overflow:auto;min-height:0;padding:12px}.dk-datei{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;color:var(--ink);font-weight:400;padding:4px 8px;cursor:pointer;overflow-wrap:anywhere}.dk-datei:hover{background:var(--acc-soft)}.neo .dk-datei.an{background:var(--acc);color:#02131a}.dk summary{cursor:pointer;font:600 12px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);padding:8px 0 4px}.dk-kopf{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dk-kopf b{margin-right:auto;overflow-wrap:anywhere}.dk-inhalt{display:flex;flex-direction:column;gap:8px}.neo .dk-inhalt textarea{flex:1;min-height:300px;font:13px/1.5 var(--font-mono)}.dk-text{max-width:80ch;overflow-wrap:anywhere}.dk-text h1,.dk-text h2,.dk-text h3{line-height:1.25;margin:18px 0 6px;color:var(--acc)}.dk-text h1{font-size:1.35rem}.dk-text h2{font-size:1.15rem}.dk-text h3{font-size:1rem}.dk-text pre{white-space:pre-wrap;background:rgba(255,255,255,.05);padding:8px 10px;border-radius:8px}.dk-text p{margin:6px 0}.dk-text li{margin:2px 0}@media(max-width:800px){.dk{grid-template-columns:1fr;align-content:start}.dk>.panel{overflow:visible}.dk>.dk-liste{max-height:40vh;overflow:auto}}@media(min-width:801px){.dk{height:100%}}
+.neo .s-infos{display:none}.neo.infos-an .s-infos{display:block;position:absolute;left:0;right:0;bottom:0;top:34px;z-index:6;background:#04060c;padding:12px 12px 84px;overflow:auto}
 .ed-wurzel{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}.ed-wurzel .panel{padding:12px}
 .ed-form{display:grid;gap:8px;margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}.ed-feld{display:grid;gap:3px}.ed-form input,.ed-form select,.ed-form textarea{width:100%;box-sizing:border-box}
 .ed-liste{list-style:none;padding:0;margin:0;display:grid;gap:8px}.ed-liste>li{border-top:1px solid var(--line);padding-top:8px}.ed-liste li ul{margin:4px 0 0;padding-left:18px}.ed-kopf{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ed-kopf button{margin-left:auto}
@@ -1857,6 +1886,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if (pfad === "/api/repodatei" && (req.method === "GET" || req.method === "POST")) return await repoDatei(req);
+      if (pfad === "/api/drive" && (req.method === "GET" || req.method === "POST")) return await driveDoku(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);
       if (pfad === "/mcp/klein") return await mcp(req, origin, "klein");
