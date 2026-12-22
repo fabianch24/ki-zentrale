@@ -29,7 +29,7 @@ const fsx = { doc: (db, a, b, c, d) => ({ n: d || c }), onSnapshot: (ref, cb) =>
     if (opt && opt.mergeFields) for (const f of opt.mergeFields) { let v = o; for (const k of f.a) v = v[k]; setze(store[ref.n], f.a, v); } else if (opt && opt.merge) tief(store[ref.n], klon(o)); else store[ref.n] = klon(o); melde(ref.n); },
   runTransaction: async (db, f) => f({ get: async (r) => schnapp(r.n), set: (r, o) => { (window.__calls = window.__calls || []).push(1); store[r.n] = klon(o); setTimeout(() => melde(r.n), 0); } }),
   FieldPath, deleteField: () => WEG, getDoc: async (r) => schnapp(r.n), collection: () => ({}), query: (x) => x, getDocs: async () => ({ docs: [] }), serverTimestamp: () => 0 };
-window.__store = store; window.__fsxLog = () => (subs.protokoll || []).forEach((cb) => cb(schnapp("protokoll"))); window.confirm = () => true;
+window.__store = store; window.__fsxMelde = (n) => melde(n); window.__fsxLog = () => (subs.protokoll || []).forEach((cb) => cb(schnapp("protokoll"))); window.confirm = () => true;
 const dateien = { "klausurtrainer/UEBERGABE.md": "# Übergabe\\nStand: alles gut.\\n" };
 window.__dateien = dateien;
 const repodatei = async (u, o) => { const q = new URL(u, location.href).searchParams, d = o && o.body ? JSON.parse(o.body) : null, k = (d ? d.repo + "/" + d.pfad : q.get("repo") + "/" + q.get("pfad"));
@@ -69,6 +69,23 @@ async function infos(p, n) {
   pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Frist vergessen");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
   const nach = (await st())["ki-gedaechtnis"]; pruefe(!!nach.knoten.f1 && nach.kanten.some((e) => e.zu === "f1"), "Vergessen zurückgenommen, Verbindung wieder da");
+  // Gedächtnisnetz (mittlere Spalte): Knoten wählen, bearbeiten, Verbindung anlegen und entfernen, zurücknehmen
+  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
+  const netz = p.locator(".s-netz"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte();
+  await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
+  const nf = netz.locator("form").first(); await nf.locator("textarea").fill("halb getippt");
+  await p.evaluate(() => window.__fsxMelde("ki-gedaechtnis")); await warte(); pruefe(await netz.locator("form textarea").first().inputValue() === "halb getippt", "Netz: neue Daten löschen die Eingabe nicht");
+  await netz.locator("form").first().getByRole("button", { name: "Speichern" }).click(); await warte();
+  pruefe((await st())["ki-gedaechtnis"].knoten["lose1"]?.f?.[0] === "halb getippt", "Netz: Knoten gespeichert, Kennung bleibt");
+  await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
+  const kf = netz.locator("form").nth(1); await kf.locator("input").first().fill("Fabian"); await kf.getByRole("button", { name: "Verbindung anlegen" }).click(); await warte();
+  const zahl = async () => (await st())["ki-gedaechtnis"].kanten.filter((e) => e.von === "lose1" && e.zu === "fabian").length, vorher = await zahl(), hat = async () => (await zahl()) === vorher;
+  pruefe(vorher === 2, "Netz: Verbindung angelegt (zur automatischen dazu)");
+  await netz.getByTitle("Verbindung entfernen").first().click(); await warte(); pruefe(await zahl() === 1, "Netz: Verbindung entfernt");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(await hat(), "Netz: Entfernen zurückgenommen");
+  await netz.getByRole("button", { name: "Vergessen" }).last().click(); await warte(); pruefe(!(await st())["ki-gedaechtnis"].knoten.lose1, "Netz: Knoten vergessen");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(!!(await st())["ki-gedaechtnis"].knoten.lose1 && await hat(), "Netz: Vergessen zurückgenommen");
+  await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
   // Aufträge: Projekt leeren muss wirklich leeren
   const karte = auf.locator(".ed-liste > li", { hasText: "Pausen-Uhr" }); await karte.getByRole("button", { name: "Bearbeiten" }).click();
   await auf.locator("form select").nth(1).selectOption(""); await auf.locator("form").getByRole("button", { name: "Speichern" }).click(); await warte();

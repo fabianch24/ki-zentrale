@@ -18,3 +18,4 @@
 - Runde 4 (ab 02:00 Uhr): Änderungen aus der Konsole überschreiben nicht mehr das ganze Gedächtnis, nur die eigene Änderung (Firestore-Transaktion).
 - Ab 05:10 Uhr: Morgenbriefing um 5 Uhr geprüft (da, richtiges Datum). LIESMICH.md neu (war veraltet). Überholten Gedächtnis-Eintrag zum main-Stand abgelöst. Skill-Vorschlag ki-zentrale-nutzen (gliederung, kontext, ersetzt).
 - Gedächtnis bearbeiten: neuer Filter „Neu (7 Tage)“, um zu sehen, was die KIs zuletzt gemerkt haben.
+- Bearbeiten im Gedächtnisnetz (mittlere Spalte) im Browser getestet (PC und Handy), keine Fehler.
