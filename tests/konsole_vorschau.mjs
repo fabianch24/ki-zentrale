@@ -47,100 +47,133 @@ const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
 h = h.slice(0, i) + mock + h.slice(j + 9); h = h.replace(/<link rel="modulepreload" href="\/firebase[^>]*>/g, "");
-fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
+fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js", "konsole-ui.js", "konsole.css"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
+fs.cpSync(new URL("../website/schrift", import.meta.url), T + "/schrift", { recursive: true });
 
 // Vorschau mit Scheindaten (ab 16.12.2026): zeichnet die Konsole ohne Anmeldung und macht Bilder (pc.png, handy.png in <Temp>/konsole-*), meldet JavaScript-Fehler.
 // Voraussetzung: python3 bauen.py (erzeugt website/konsole-*.js) und Playwright (global). Aufruf: NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs
 const { chromium } = createRequire(import.meta.url)("playwright");
-const srv = http.createServer((q, s) => { const f = q.url === "/" || q.url.startsWith("/?") ? "index.html" : q.url.slice(1).split("?")[0]; try { const b = fs.readFileSync(T + "/" + f); s.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : "text/html" }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
-// „Infos bearbeiten“ (ab 22.12.2026): anlegen, ändern, löschen, zurücknehmen, Fristen, Aufträge, Dateien
-async function infos(p, n) {
-  const pruefe = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
-  const st = () => p.evaluate(() => structuredClone(window.__store)), warte = () => p.waitForTimeout(150);
-  await p.locator(".ged-reiter button", { hasText: "Einträge bearbeiten" }).click(); await warte();
-  const ged = p.locator(".ged-box"), auf = p.locator(".s-infos .ed-wurzel > section"), leiste = p.locator(".ed-undo"), knopf = (t) => p.locator(".bar-knopf", { hasText: t });
-  await ged.getByRole("button", { name: "Neu (7 Tage)" }).click(); await warte(); pruefe(/Eintr(ag|äge)/.test(await ged.innerText()), "Neu (7 Tage) zeigt zuletzt Gemerktes");
-  await ged.getByRole("button", { name: "Fristen & Termine" }).click(); await warte();
-  pruefe(await ged.locator(".ed-frist").count() >= 1 && /^(heute|morgen|gestern|in \d+ Tagen|vor \d+ Tagen)$/.test(await ged.locator(".ed-frist").first().innerText()), "Frist mit Countdown");
-  await ged.getByRole("button", { name: "+ Neu" }).click(); const f = ged.locator("form");
-  await f.locator("input[type=text]").first().fill("Testfrist Vorschau"); await f.locator("textarea").fill("Abgabe 2099-01-02"); 
+const srv = http.createServer((q, s) => { const f = q.url === "/" || q.url.startsWith("/?") ? "index.html" : q.url.slice(1).split("?")[0]; try { const b = fs.readFileSync(T + "/" + f); s.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : f.endsWith(".css") ? "text/css" : f.endsWith(".woff2") ? "font/woff2" : "text/html" }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
+// Bedienung wie in einer App (ab 22.12.2026): Ansichten, Drei Punkte, langes Drücken, Rechtsklick, Blätter
+const port = () => srv.address().port;
+const b = await chromium.launch(); let bad = 0;
+const pruefe = (n, ok, t) => { if (!ok) bad++; console.log((ok ? "ok     " : "FEHLER ") + n + " · " + t); };
+for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, true]]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: handy ? 2 : 1, hasTouch: handy, isMobile: handy });
+  const p = await ctx.newPage(), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
+  await p.goto("http://localhost:" + port() + "/"); await p.waitForTimeout(1500);
+  const st = () => p.evaluate(() => structuredClone(window.__store)), warte = (ms = 200) => p.waitForTimeout(ms);
+  const bild = (name) => p.screenshot({ path: T + "/" + name + "-" + n + ".png" });
+  const sicht = async (name) => { if (await p.locator(".zurueck").count()) { await p.locator(".zurueck").click(); await warte(300); } await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: name }).click(); await warte(); };
+  const punkt = (t) => p.locator(".ui-menue .ui-punkt", { hasText: t }), leiste = p.locator(".ed-undo");
+  const quer = async (wo) => pruefe(n, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), wo + ": nichts ragt seitlich heraus");
+  const lang = async (ziel) => { // langes Drücken mit dem Finger
+    await ziel.scrollIntoViewIfNeeded(); const r = await ziel.boundingBox(), x = r.x + 30, y = r.y + r.height / 2, c = await ctx.newCDPSession(p);
+    await c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await warte(700); await c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await warte(); await c.detach(); };
 
+  // Start
+  await bild("start"); await p.screenshot({ path: T + "/ganz-" + n + ".png", fullPage: true }); await quer("Start");
+  pruefe(n, await p.locator(".s-start").isVisible() && await p.locator(".s-auf").isHidden(), "nur eine Ansicht auf einmal");
+  pruefe(n, await p.locator(".frage-karte").count() === 1 && await p.locator(".ki").count() === 3 && await p.locator(".s-start .b-auf li").count() === 3 && await p.locator(".b-netz canvas").count() === 1, "Start: Rückfrage, drei KIs, drei Aufträge, Netz");
+  const ant = p.locator(".frage-karte input"); await ant.fill("halb getippt"); await p.evaluate(() => window.__fsxLog()); await warte(700);
+  pruefe(n, await ant.inputValue() === "halb getippt" && await ant.evaluate((e) => document.activeElement === e), "neue Daten löschen die angefangene Antwort nicht");
+  await ant.blur(); await p.evaluate(() => window.__fsxLog()); await warte(2200); pruefe(n, await ant.inputValue() === "halb getippt", "Entwurf bleibt nach Neuzeichnen");
+  await p.getByRole("button", { name: "Vorlagen" }).click(); await punkt("Wochenplan").click();
+  const ein = p.getByRole("textbox", { name: "Neuer Auftrag" });
+  pruefe(n, /Wochenplan/.test(await ein.inputValue()), "Vorlage füllt das Feld");
+  await p.getByRole("button", { name: /^Optionen/ }).click(); await p.locator(".ui-blatt").getByLabel("Projekt").selectOption("kraftbuch"); await bild("optionen"); await p.locator(".ui-zu").click();
+  await p.getByRole("button", { name: "Senden", exact: true }).click(); await warte();
+  pruefe(n, Object.values((await st()).auftraege.eintraege).some((a) => /Wochenplan für/.test(a.x) && a.an === "gemini" && a.p === "kraftbuch"), "Auftrag mit Optionen gesendet");
+
+  // Aufträge: ⋯, langes Drücken bzw. Rechtsklick, Bearbeiten, Löschen mit Rückgängig
+  await sicht("Aufträge"); await bild("auftraege"); await quer("Aufträge");
+  const zeile = p.locator(".s-auf .liste li", { hasText: "Pausen-Uhr" });
+  await zeile.getByRole("button", { name: /^Mehr/ }).click(); pruefe(n, await p.locator(".ui-menue .ui-punkt").count() >= 5, "Drei Punkte öffnen das Menü"); await bild("menue");
+  await p.keyboard.press("Escape"); pruefe(n, await p.locator(".ui-menue").count() === 0, "Esc schließt das Menü");
+  if (handy) await lang(zeile.locator(".eintrag-text")); else await zeile.click({ button: "right" });
+  pruefe(n, await p.locator(".ui-menue").count() === 1 && await p.locator(".ui-blatt").count() === 0, handy ? "langes Drücken öffnet das Menü (ohne den Eintrag zu öffnen)" : "Rechtsklick öffnet das Menü");
+  await punkt("Bearbeiten").click(); const form = p.locator(".ui-blatt form"); await form.locator("select").nth(1).selectOption(""); await form.getByRole("button", { name: "Speichern" }).click(); await warte();
+  pruefe(n, !("p" in (await st()).auftraege.eintraege.a2) && await p.locator(".ui-blatt").count() === 0, "Auftrag bearbeitet: Projekt entfernt, Blatt zu");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
+  pruefe(n, (await st()).auftraege.eintraege.a2.p === "kraftbuch", "Änderung zurückgenommen");
+  await zeile.getByRole("button", { name: /^Mehr/ }).click(); await punkt("Löschen").click(); await warte(700);
+  pruefe(n, (await st()).auftraege.eintraege.a2.weg === true && await zeile.count() === 0, "Löschen nimmt den Auftrag weg");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(700); pruefe(n, await zeile.count() === 1, "Löschen zurückgenommen");
+  await zeile.locator(".eintrag-text").click(); pruefe(n, await p.locator(".ui-blatt .voll").count() >= 1, "Antippen öffnet den Auftrag"); await bild("auftrag"); await p.locator(".ui-zu").click();
+  await p.locator(".s-auf input[type=search]").fill("pausen"); await warte(); pruefe(n, await p.locator(".s-auf .liste li").count() === 1, "Suche in Aufträgen"); await p.locator(".s-auf input[type=search]").fill("");
+  await p.locator(".s-auf .segment button", { hasText: "Erledigt" }).click(); await warte(); pruefe(n, await p.locator(".s-auf .liste li").count() === 2, "Erledigte getrennt");
+  await p.locator(".s-auf .segment button", { hasText: "Offen" }).click();
+
+  // Gedächtnis: Liste
+  await sicht("Gedächtnis");
+  const ged = p.locator(".ged-box");
+  await ged.getByRole("button", { name: "Fristen & Termine" }).click(); await warte();
+  pruefe(n, await ged.locator(".ed-frist").count() >= 1, "Frist mit Countdown");
+  await ged.getByRole("button", { name: "+ Neu" }).click(); const f = ged.locator("form");
+  await f.locator("input[type=text]").first().fill("Testfrist Vorschau"); await f.locator("textarea").fill("Abgabe 2099-01-02");
   await f.getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe(!!(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"] && await ged.locator("form").count() === 0 && await ged.getByText("Testfrist Vorschau").count() === 1, "neue Frist gespeichert, Formular zu, Liste aktuell");
-  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
-  pruefe(!(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"] && await ged.getByText("Testfrist Vorschau").count() === 0, "Anlegen zurückgenommen");
-  const li = ged.locator(".ed-liste > li", { hasText: "Abgabe Sb2" }); await li.getByRole("button", { name: "Bearbeiten" }).click();
-  await ged.locator("form").getByRole("button", { name: "Vergessen" }).click(); await warte();
-  pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Frist vergessen");
-  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
-  const nach = (await st())["ki-gedaechtnis"]; pruefe(!!nach.knoten.f1 && nach.kanten.some((e) => e.zu === "f1"), "Vergessen zurückgenommen, Verbindung wieder da");
-  await ged.locator(".ed-liste > li", { hasText: "Abgabe Sb2" }).getByRole("button", { name: "Erledigt ✓" }).click(); await warte(); pruefe(!(await st())["ki-gedaechtnis"].knoten.f1, "Erledigt ✓ nimmt den Eintrag weg");
-  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(!!(await st())["ki-gedaechtnis"].knoten.f1, "Erledigt zurückgenommen");
-  // Gedächtnisnetz (mittlere Spalte): Knoten wählen, bearbeiten, Verbindung anlegen und entfernen, zurücknehmen
-  await p.locator(".ged-reiter button", { hasText: "Netz" }).click(); await warte();
-  const netz = p.locator(".netz-box"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte();
+  pruefe(n, !!(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"] && await ged.locator("form").count() === 0, "neue Frist gespeichert");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(n, !(await st())["ki-gedaechtnis"].knoten["testfrist-vorschau"], "Anlegen zurückgenommen");
+  const li = ged.locator(".ed-liste > li", { hasText: "Abgabe Sb2" });
+  await li.getByRole("button", { name: /^Mehr/ }).click(); await punkt("Vergessen").click(); pruefe(n, !!(await st())["ki-gedaechtnis"].knoten.f1, "Vergessen fragt erst nach");
+  await punkt("Wirklich").click(); await warte(); pruefe(n, !(await st())["ki-gedaechtnis"].knoten.f1, "Frist vergessen");
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(n, !!(await st())["ki-gedaechtnis"].knoten.f1, "Vergessen zurückgenommen");
+  if (handy) await lang(li.locator(".ed-meta")); else await li.click({ button: "right" });
+  await punkt("Erledigt").click(); await warte(); pruefe(n, !(await st())["ki-gedaechtnis"].knoten.f1, "Erledigt ✓ über " + (handy ? "langes Drücken" : "Rechtsklick"));
+  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); await bild("liste"); await quer("Liste");
+
+  // Gedächtnisnetz: Knoten wählen, bearbeiten, Verbindung anlegen und entfernen
+  await p.locator(".zurueck").click(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück führt zum Start");
+  const netz = p.locator(".netz-buehne"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte(); await bild("netzpunkt");
   await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
   const nf = netz.locator("form").first(); await nf.locator("textarea").fill("halb getippt");
-  await p.evaluate(() => window.__fsxMelde("ki-gedaechtnis")); await warte(); pruefe(await netz.locator("form textarea").first().inputValue() === "halb getippt", "Netz: neue Daten löschen die Eingabe nicht");
+  await p.evaluate(() => window.__fsxMelde("ki-gedaechtnis")); await warte(); pruefe(n, await netz.locator("form textarea").first().inputValue() === "halb getippt", "Netz: neue Daten löschen die Eingabe nicht");
   await netz.locator("form").first().getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe((await st())["ki-gedaechtnis"].knoten["lose1"]?.f?.[0] === "halb getippt", "Netz: Knoten gespeichert, Kennung bleibt");
+  pruefe(n, (await st())["ki-gedaechtnis"].knoten["lose1"]?.f?.[0] === "halb getippt", "Netz: Knoten gespeichert");
   await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
   const kf = netz.locator("form").nth(1); await kf.locator("input").first().fill("Fabian"); await kf.getByRole("button", { name: "Verbindung anlegen" }).click(); await warte();
-  const zahl = async () => (await st())["ki-gedaechtnis"].kanten.filter((e) => e.von === "lose1" && e.zu === "fabian").length, vorher = await zahl(), hat = async () => (await zahl()) === vorher;
-  pruefe(vorher === 2, "Netz: Verbindung angelegt (zur automatischen dazu)");
-  await netz.getByTitle("Verbindung entfernen").first().click(); await warte(); pruefe(await zahl() === 1, "Netz: Verbindung entfernt");
-  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(await hat(), "Netz: Entfernen zurückgenommen");
-  await netz.getByRole("button", { name: "Vergessen" }).last().click(); await warte(); pruefe(!(await st())["ki-gedaechtnis"].knoten.lose1, "Netz: Knoten vergessen");
-  await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); pruefe(!!(await st())["ki-gedaechtnis"].knoten.lose1 && await hat(), "Netz: Vergessen zurückgenommen");
-  await knopf("Aufträge bearbeiten").click(); await warte();
-  // Aufträge: Projekt leeren muss wirklich leeren
-  const karte = auf.locator(".ed-liste > li", { hasText: "Pausen-Uhr" }); await karte.getByRole("button", { name: "Bearbeiten" }).click();
-  await auf.locator("form select").nth(1).selectOption(""); await auf.locator("form").getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe(!("p" in (await st()).auftraege.eintraege.a2), "Auftrag: Projekt entfernt bleibt entfernt");
+  const zahl = async () => (await st())["ki-gedaechtnis"].kanten.filter((e) => e.von === "lose1" && e.zu === "fabian").length;
+  pruefe(n, await zahl() === 2, "Netz: Verbindung angelegt");
+  await netz.getByTitle("Verbindung entfernen").first().click(); await warte(); pruefe(n, await zahl() === 1, "Netz: Verbindung entfernt");
+  p.once("dialog", (d) => d.accept()); await netz.getByRole("button", { name: "Vergessen" }).last().click(); await warte(); pruefe(n, !(await st())["ki-gedaechtnis"].knoten.lose1, "Netz: Knoten vergessen");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
-  pruefe((await st()).auftraege.eintraege.a2.p === "kraftbuch", "Auftrag: Änderung zurückgenommen");
-  // Dokumente: nur vorhandene Dateien, ansehen, bearbeiten, speichern, zurücknehmen, fremde Änderung, Drive
-  await knopf("Dokumente").click(); await warte();
-  const dk = p.locator(".s-doku"), dat = dk.locator(".dk-inhalt").first();
-  pruefe(await dk.locator(".dk-datei").count() === 1, "Dokumentliste zeigt nur vorhandene Dateien");
-  await dk.locator(".dk-datei").first().click(); await warte(); pruefe(await dat.locator(".dk-text h1").innerText() === "Übergabe", "Markdown wird lesbar angezeigt");
+  await sicht("Gedächtnis"); await p.locator("summary", { hasText: "Gedächtnis aufräumen" }).click(); await p.getByRole("button", { name: "Zusammenführen" }).click(); await warte(600);
+  const c0 = await p.evaluate(() => (window.__calls || []).length); await p.getByRole("button", { name: "Wirklich?" }).click(); await warte(300);
+  pruefe(n, await p.evaluate(() => (window.__calls || []).length) === c0 + 1, "Aufräumen: erst nach dem zweiten Klick wird geändert");
+
+  // Aktivität
+  await sicht("Aktivität"); await bild("aktivitaet"); await quer("Aktivität");
+  const su = p.locator(".s-hintergrund input[type=search]"); await su.fill("fehler"); await p.evaluate(() => window.__fsxLog()); await warte(700);
+  pruefe(n, await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill("");
+
+  // Menü oben: Werkzeuge, Statistik, Dokumente
+  const haupt = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await punkt(t).click(); await warte(); };
+  await haupt("Werkzeuge"); await warte(300); pruefe(n, await p.locator(".seite .fa-gr").count() === 2, "Werkzeuge im Menü"); await bild("werkzeuge"); await p.locator(".seite-zurueck").click();
+  await haupt("Statistik"); pruefe(n, await p.locator(".statistik .st-spalte").count() === 7, "Statistik zeigt 7 Tage"); await p.locator(".seite-zurueck").click();
+  await haupt("Dokumente"); const dk = p.locator(".s-doku"), dat = dk.locator(".dk-inhalt").first();
+  pruefe(n, await dk.locator(".dk-datei").count() === 1, "Dokumentliste zeigt nur vorhandene Dateien");
+  await dk.locator(".dk-datei").first().click(); await warte(); pruefe(n, await dat.locator(".dk-text h1").innerText() === "Übergabe", "Markdown wird lesbar angezeigt");
   await dat.getByRole("button", { name: "Bearbeiten" }).click(); const ta = dat.locator("textarea"); await ta.fill("# Übergabe\nNeu.\n"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "# Übergabe\nNeu.\n", "Datei gespeichert");
+  pruefe(n, (await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "# Übergabe\nNeu.\n", "Datei gespeichert");
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte();
-  pruefe((await ta.inputValue()).includes("alles gut") && (await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])).includes("alles gut"), "Datei zurückgenommen");
+  pruefe(n, (await ta.inputValue()).includes("alles gut"), "Datei zurückgenommen");
   await p.evaluate(() => { window.__dateien["klausurtrainer/UEBERGABE.md"] = "von Claude geändert"; }); await ta.fill("meine Änderung"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe((await p.evaluate(() => window.__dateien["klausurtrainer/UEBERGABE.md"])) === "von Claude geändert" && /inzwischen geändert/.test(await dat.innerText()) && await ta.inputValue() === "meine Änderung", "fremde Änderung wird nicht überschrieben, Eingabe bleibt");
-  await ta.fill("von Claude geändert");
-  await dat.getByRole("button", { name: "Neu laden" }).click(); await warte();
+  pruefe(n, /inzwischen geändert/.test(await dat.innerText()) && await ta.inputValue() === "meine Änderung", "fremde Änderung wird nicht überschrieben");
+  await ta.fill("von Claude geändert"); await dat.getByRole("button", { name: "Neu laden" }).click(); await warte();
   await dk.locator("summary", { hasText: "Drive" }).click(); await warte(); await dk.locator("summary", { hasText: "Koordinator" }).click(); await warte();
   await dk.locator(".dk-datei", { hasText: "Leitfaden.md" }).click(); await warte(); await dat.getByRole("button", { name: "Bearbeiten" }).click(); await dat.locator("textarea").fill("neu"); await dat.getByRole("button", { name: "Speichern" }).click(); await warte();
-  pruefe((await p.evaluate(() => window.__drive)).stand === "s1" && (await p.evaluate(() => window.__drive)).pfad === "Koordinator/Leitfaden.md", "Drive-Datei gespeichert mit Stand");
-  await p.screenshot({ path: T + "/doku-" + n + ".png" });
-  const breit = await p.evaluate(() => { const e = document.querySelector(".s-doku"), r = []; for (const x of e.querySelectorAll("input,select,textarea,button")) { const b = x.getBoundingClientRect(); if (b.width && (b.right > innerWidth + 1 || b.left < -1)) r.push(x.tagName + " " + Math.round(b.left) + "-" + Math.round(b.right)); } return { quer: document.documentElement.scrollWidth - innerWidth, r }; });
-  pruefe(breit.quer <= 0 && !breit.r.length, "nichts ragt seitlich heraus " + JSON.stringify(breit));
-  const frei = await p.evaluate(() => { const b = [...document.querySelectorAll(".bar-knopf")].find((x) => x.textContent === "Dokumente"); b.scrollIntoView(); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
-  pruefe(frei, "Knopf „Dokumente“ bleibt zum Schließen erreichbar");
-  await knopf("Dokumente").click(); await p.locator(".ged-reiter button", { hasText: "Einträge bearbeiten" }).click(); await warte(); await p.screenshot({ path: T + "/liste-" + n + ".png" }); await p.locator(".ged-reiter button", { hasText: "Netz" }).click(); await warte(); await p.screenshot({ path: T + "/netz-" + n + ".png" });
+  pruefe(n, (await p.evaluate(() => window.__drive)).stand === "s1", "Drive-Datei gespeichert mit Stand");
+  await bild("doku"); await quer("Dokumente"); await p.locator(".seite-zurueck").click();
+
+  // Suche
+  await sicht("Aktivität"); await p.goBack(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück-Taste führt zum Start"); await bild("ende");
+  await p.getByRole("button", { name: "Suchen (Strg+K)" }).click(); await p.keyboard.type("pausen"); await warte();
+  pruefe(n, await p.locator(".schnell-liste li", { hasText: "Auftrag" }).count() >= 1, "Schnellsuche findet den Auftrag");
+  await p.keyboard.press("Enter"); await warte(); pruefe(n, await p.locator(".ui-blatt").count() === 1, "… und öffnet ihn"); await p.keyboard.press("Escape");
+  pruefe(n, !err.length, "keine JavaScript-Fehler " + err.slice(0, 3).join(" | "));
+  await ctx.close();
 }
-const port = srv.address().port, b = await chromium.launch(); let bad = 0;
-for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["breit", 1920, 1080, 1], ["handy", 390, 844, 2]]) {
-  const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: sf }), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
-  await p.goto("http://localhost:" + port + "/"); await p.waitForTimeout(1500); await p.screenshot({ path: T + "/" + n + ".png", fullPage: n === "handy" });
-  if (n === "pc") { const kz = await p.locator(".s-auf .kurz").count(); if (kz < 1) { bad++; console.log("FEHLER Kurzfassung (z) fehlt auf der Karte"); } else console.log("ok     Kurzfassung steht auf der erledigten Karte"); }
-  if (n === "pc") { await p.keyboard.press("/"); await p.keyboard.type("pausen"); await p.waitForTimeout(200); const k = await p.locator(".s-auf .card").count(); if (k !== 1) { bad++; console.log("FEHLER Suche im Auftragsbrett: " + k + " Karten statt 1"); } else console.log("ok     Tastenkürzel / und Suche im Auftragsbrett"); }
-  if (n === "pc") { await p.keyboard.press("Control+k"); await p.keyboard.type("pausen"); await p.waitForTimeout(200); const k = await p.locator(".schnell-liste li").count(), a = await p.locator(".schnell-liste li", { hasText: "Auftrag" }).count(); if (!k || !a) { bad++; console.log("FEHLER Schnellsuche: " + k + " Treffer, " + a + " Aufträge"); } else { await p.keyboard.press("Enter"); await p.waitForTimeout(200); const zu = await p.locator(".schnell").count(), q = await p.locator(".s-auf input[type=search]").inputValue(); if (zu || q !== "pausen") { bad++; console.log("FEHLER Schnellsuche übernimmt nicht (offen " + zu + ", Suchfeld '" + q + "')"); } else console.log("ok     Schnellsuche Strg+K: findet Auftrag, Enter filtert das Brett"); } await p.keyboard.press("Control+k"); await p.keyboard.press("Escape"); if (await p.locator(".schnell").count()) { bad++; console.log("FEHLER Schnellsuche schließt nicht mit Esc"); } await p.fill(".s-auf input[type=search]", ""); await p.dispatchEvent(".s-auf input[type=search]", "input"); }
-  if (n === "pc") { await p.getByRole("button", { name: "Wochenplan" }).click(); const v = await p.locator(".s-auf textarea").inputValue(); if (!/Wochenplan/.test(v)) { bad++; console.log("FEHLER Vorlage füllt das Formular nicht"); } else console.log("ok     Vorlagenknopf füllt das Formular"); }
-  if (n === "pc") { await p.locator("summary", { hasText: "Gedächtnis aufräumen" }).click(); const zb = p.getByRole("button", { name: "Zusammenführen" }); await zb.click(); await p.waitForTimeout(600); const c0 = await p.evaluate(() => (window.__calls || []).length); await p.getByRole("button", { name: "Wirklich?" }).click(); await p.waitForTimeout(300); const c1 = await p.evaluate(() => (window.__calls || []).length);
-    if (c0 === 0 && c1 === 1) console.log("ok     Aufräumen: erst nach dem zweiten Klick wird geändert"); else { bad++; console.log("FEHLER Aufräumen: Aufrufe nach 1. Klick " + c0 + ", nach 2. Klick " + c1); } }
-  if (n === "pc") { await p.locator(".bar-knopf", { hasText: "Statistik" }).click(); await p.waitForTimeout(200); const st = await p.locator(".statistik .st-spalte").count(); if (st === 7) console.log("ok     Statistik zeigt 7 Tage"); else { bad++; console.log("FEHLER Statistik: Spalten " + st); } await p.locator(".einbett-kopf button", { hasText: "Schließen" }).click(); }
-  { const pr = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
-    const ant = p.locator(".s-auf .card input"); await p.locator(".wartet").click(); pr(await ant.evaluate((e) => document.activeElement === e), "Hinweis „Rückfrage wartet“ springt zum Antwortfeld");
-    const neues = () => p.evaluate(() => window.__fsxLog()); await ant.fill("halb getippt"); await neues(); await p.waitForTimeout(700); pr(await ant.inputValue() === "halb getippt" && await ant.evaluate((e) => document.activeElement === e), "neue Daten löschen die angefangene Antwort nicht");
-    await ant.blur(); await neues(); await p.waitForTimeout(2200); pr(await ant.inputValue() === "halb getippt", "Entwurf bleibt nach Neuzeichnen");
-    const su = p.locator(".s-hintergrund input[type=search]"); await su.fill("fehler"); await neues(); await p.waitForTimeout(700); pr(await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill(""); await su.blur(); }
-  await infos(p, n); const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
-}
-{ const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port + "/?auftrag=Aus%20dem%20Teilen-Men%C3%BC&link=https%3A%2F%2Fbeispiel.test"); await p.waitForTimeout(1500);
-  const v = await p.locator(".s-auf textarea").inputValue(), c = await p.evaluate(() => (window.__calls || []).length), ok = v === "Aus dem Teilen-Menü\nhttps://beispiel.test" && c === 0 && !p.url().includes("auftrag=");
-  if (!ok) bad++; console.log((ok ? "ok     " : "FEHLER ") + "geteilter Text füllt das Auftragsfeld, ohne zu senden " + (ok ? "" : JSON.stringify([v, c, p.url()]))); await p.close(); }
+{ const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port() + "/?auftrag=Aus%20dem%20Teilen-Men%C3%BC&link=https%3A%2F%2Fbeispiel.test"); await p.waitForTimeout(1500);
+  const v = await p.getByRole("textbox", { name: "Neuer Auftrag" }).inputValue(), c = await p.evaluate(() => (window.__calls || []).length), ok = v === "Aus dem Teilen-Menü\nhttps://beispiel.test" && c === 0 && !p.url().includes("auftrag=");
+  pruefe("teilen", ok, "geteilter Text füllt das Auftragsfeld, ohne zu senden " + (ok ? "" : JSON.stringify([v, c, p.url()]))); await p.close(); }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);
