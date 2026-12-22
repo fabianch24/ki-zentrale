@@ -22,3 +22,4 @@
 - `/konsole?auftrag=…` füllt das Auftragsfeld (für iPhone-Kurzbefehl und Teilen-Menü), sendet nie von selbst.
 - `lagebericht` zeigt den Live-Stand der KI-Zentrale und warnt, wenn er nicht auf main ist (so ging am 21.12. Arbeit verloren). Lesefehler in „Infos bearbeiten“ werden angezeigt. Uni-Mail, Lernkarten, Video-Lernzettel zählen im Protokoll als Studium.
 - iPhone: Hinweise ohne Maus und Tastatur (Suchfeld, Gedächtnisnetz).
+- 07:50 Uhr: Abschlussprüfung. Live = Commit 6c57a3a, Endpunkte und tagesstart in Ordnung. Ende der Nachtschicht.
