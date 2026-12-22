@@ -1,0 +1,22 @@
+// Gedächtnis mit Verlauf, Gliederung und Suche mit Kontext (ab 22.12.2026): reine Funktionen aus anschluss.mjs
+import assert from "node:assert/strict";
+import { begrenzeFakten, widerspricht } from "../netlify/functions/mcp/anschluss.mjs";
+import { anschluss } from "../netlify/functions/mcp/instanz.mjs";
+let ok = 0; const pruefe = (b, t) => { assert.ok(b, t); ok++; };
+const y = { f: ["Achtung: nie löschen", ...Array.from({ length: 13 }, (_, i) => "f" + i)] };
+pruefe(begrenzeFakten(y, "2026-12-22") === 2 && y.f.length === 12 && y.f[0] === "Achtung: nie löschen" && y.frueher[0] === "bis 2026-12-22: f0", "Warnung bleibt, älteste wandern nach früher");
+pruefe(begrenzeFakten({ f: ["a"] }, "x") === 0, "nichts zu tun");
+pruefe(widerspricht("Abgabe Hausarbeit bis 2027-01-13", "Abgabe Hausarbeit bis 2027-01-20"), "anderes Datum");
+pruefe(!widerspricht("Abgabe Hausarbeit bis 2027-01-13", "Abgabe Hausarbeit bis 2027-01-13"), "gleich");
+pruefe(!widerspricht("Version 3 ist live", "Fabian trainiert 2 Mal die Woche"), "verschiedenes Thema");
+pruefe(!widerspricht("Bogen 2 bis 31.12. abgeben", "Bogen 3 bis 07.02. im Moodle hochladen"), "zwei verschiedene Fristen");
+const { gliederung, ausschnitte } = anschluss.intern;
+const js = 'import x;\nexport function eins(a) {\n  const innen = 1;\n}\n// ---- Teil ----\nconst zwei = async (b) => b;\nconst GRENZE = 3;\nclass Drei {}\n';
+const g = gliederung("a.js", js.split("\n"));
+pruefe(/2│export function eins/.test(g) && /5│\/\/ ----/.test(g) && /6│const zwei/.test(g) && /7│const GRENZE/.test(g) && /8│class Drei/.test(g) && !/innen/.test(g), "Gliederung JS");
+const md = gliederung("a.md", ["# A", "```", "# kein Titel", "```", "## B"]);
+pruefe(/2 Einträge/.test(md) && !/kein Titel/.test(md), "Gliederung Markdown ohne Codeblöcke");
+pruefe(/keine Gliederung/.test(gliederung("a.bin", [])), "unbekannte Art");
+const t = Array.from({ length: 30 }, (_, i) => (i === 10 || i === 12 || i === 25 ? "ziel" : "z" + i)).join("\n"), b = ausschnitte("p.js", t, "ZIEL", 2, 10);
+pruefe(b.length === 2 && b[0].n === 2 && /9–15/.test(b[0].text) && /11▸ziel/.test(b[0].text) && /24–28/.test(b[1].text), "Ausschnitte, überlappende vereint");
+console.log("verlauf_test: " + ok + " Prüfungen ok");

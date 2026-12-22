@@ -18,7 +18,7 @@ const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
 const protokollZeilen = [];
-let firestore = null, modellAufrufe = 0, ablageRuf = null;
+let dazwischen = null, konflikte = 0, stand = 0, firestore = null, modellAufrufe = 0, ablageRuf = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
@@ -26,6 +26,7 @@ const holen = async (url, opt = {}) => {
   if (url.includes("upload_id=abc")) return antwortJson({ file: { name: "files/abc123", expirationTime: "2026-12-15T00:00:00Z" } });
   if (url === "https://beispiel.test/bild.png") return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
   if (url.startsWith("https://beispiel.test/")) return new Response("<html><head><style>x{}</style></head><body><nav>Menü</nav><h1>Titel</h1><p>Ein Absatz &amp; mehr.</p></body></html>", { headers: { "content-type": "text/html" } });
+  if (url.includes("generativelanguage") && globalThis.__haengt && /gemini-3\.\d-flash:|flash-latest:|gemini-2\.5-flash:/.test(url)) { const halt = setInterval(() => {}, 1000); await new Promise((_, no) => opt.signal.addEventListener("abort", () => { clearInterval(halt); no(new Error("abgebrochen")); })); }
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
   if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
@@ -33,13 +34,18 @@ const holen = async (url, opt = {}) => {
   if (url.includes("firestore.googleapis.com")) {
     if ((opt.headers || {}).authorization !== "Bearer fb-id") return antwortJson({}, 403);
     if (opt.method === "PATCH" && url.includes("/daten/protokoll")) { protokollZeilen.push({ url, ...JSON.parse(opt.body) }); return antwortJson({}); } // Ereignisprotokoll (nicht das Gedächtnis)
-    if (opt.method === "PATCH") { firestore = JSON.parse(opt.body); return antwortJson({ ...firestore, name: "x" }); }
+    if (opt.method === "PATCH") {
+      // Zusammenstoß nachstellen: eine andere Sitzung schreibt zwischen Lesen und Speichern
+      if (dazwischen && /currentDocument\./.test(url)) { dazwischen(); dazwischen = null; konflikte++; return antwortJson({ error: { status: "FAILED_PRECONDITION" } }, 400); }
+      const { updateTime, ...doc } = JSON.parse(opt.body); firestore = { ...doc, updateTime: "2026-12-22T00:00:0" + (++stand % 10) + "Z" }; return antwortJson({ ...firestore, name: "x" }); }
     return firestore ? antwortJson(firestore) : antwortJson({ error: { code: 404 } }, 404);
   }
   if (url.startsWith("https://api.github.com/search/code?")) { // Code-Suche von GitHub (ab 5.50)
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
     return /q=const%20b/.test(url) ? antwortJson({ items: [{ path: "src/app/10-kern.js", text_matches: [{ fragment: "const a = 1;\nconst b = 2;" }] }] }) : antwortJson({ items: [] });
   }
+  if (url === "https://fabians-ki-zentrale.netlify.app/stand.json") return new Response(JSON.stringify({ commit: "a".repeat(40), zweig: "claude/test" }), { status: 200 });
+  if (url.startsWith("https://api.github.com/repos/fabianch24/ki-zentrale/compare/")) return new Response(JSON.stringify({ ahead_by: 2, status: "ahead" }), { status: 200 });
   if (url.startsWith("https://api.github.com/repos/fabianch24/kraftbuch/")) { // ab der Trennung: zweites Repo
     if ((opt.headers || {}).authorization !== "Bearer gh-test") return antwortJson({}, 401);
     const p = url.slice(url.indexOf("/kraftbuch/") + 10);
@@ -81,6 +87,7 @@ const holen = async (url, opt = {}) => {
     if (d.token !== "fb-id") return antwortJson({ ok: false, fehler: "anmeldung" });
     if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
     if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
+    if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.weg ? "Papierkorb " + x.weg : x.von + " -> " + x.nach })) });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
   return antwortJson({}, 404);
@@ -142,7 +149,15 @@ ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status =
   ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
 }
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 38 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 38 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 42 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
+ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
+const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
+ok(/Sb1/.test(vg.result.messages[0].content.text) && vg.result.messages[0].role === "user", "prompts/get: Vorlage mit Argument");
+const kl = await (await post("/mcp/klein", { jsonrpc: "2.0", id: 5, method: "tools/list" }, { authorization: "Bearer " + t.access_token, accept: "application/json" })).json();
+ok(kl.result.tools.length === 15 && kl.result.tools.every((w) => w.name) && JSON.stringify(kl.result.tools).length < JSON.stringify(liste.result.tools).length / 2, "/mcp/klein: nur 15 Kernwerkzeuge, weniger als halb so groß");
+const kl401 = await post("/mcp/klein", { jsonrpc: "2.0", id: 6, method: "tools/list" }, {}); ok(kl401.status === 401 && /oauth-protected-resource\/mcp\/klein/.test(kl401.headers.get("www-authenticate")), "/mcp/klein: 401 verweist auf eigene Metadaten");
+const klMeta = await (await anfrage("/.well-known/oauth-protected-resource/mcp/klein")).json(); ok(/\/mcp\/klein$/.test(klMeta.resource), "/mcp/klein: Metadaten nennen die eigene Adresse");
 const ruf = async (name, args, tok) => (await (await mcp({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, tok)).json()).result;
 const f = await ruf("ki_frage", { aufgabe: "Fasse zusammen: Graphem und Phonem." });
 ok(!f.isError && /Antwort von (Gemini|Groq)/.test(f.content[0].text) && /—.*s$/.test(f.content[0].text), "ki_frage: Antwort mit Herkunft");
@@ -162,6 +177,10 @@ const r = await ruf("ki_rat", { aufgabe: "Was ist ein Morphem?", anzahl: 2 });
 ok(!r.isError && (r.content[0].text.match(/^### /gm) || []).length === 2, "ki_rat: zwei Modelle aus verschiedenen Familien");
 const vy = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Worum geht es?", von: 10, bis: 60 });
 ok(!vy.isError && /Antwort von Gemini/.test(vy.content[0].text) && /YouTube direkt/.test(vy.content[0].text), "video_ansehen: YouTube-Link direkt an Gemini, mit Ausschnitt");
+globalThis.__haengt = true;
+const vzz = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Zeitüberschreitung?" });
+globalThis.__haengt = false;
+ok(!vzz.isError && /Antwort von Gemini/.test(vzz.content[0].text) && /flash-lite/.test(vzz.content[0].text), "video_ansehen: Flash zu langsam, automatisch Flash-Lite");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
@@ -180,6 +199,12 @@ ok(!bi.isError && /Antwort von Gemini/.test(bi.content[0].text), "bild_ansehen: 
 ok(/kein unterstütztes Bild/.test((await ruf("bild_ansehen", { url: "https://beispiel.test/seite" })).content[0].text), "bild_ansehen: HTML ist kein Bild");
 const vz = await ruf("video_lernzettel", { url: "https://youtu.be/dQw4w9WgXcQ", titel: "Test Vorlesung", speichern: false });
 ok(!vz.isError && /# Lernzettel: Test Vorlesung/.test(vz.content[0].text) && /Antwort von Gemini/.test(vz.content[0].text), "video_lernzettel: Lernzettel mit Titel");
+const hilfe = await anfrage("/konsole/hilfe"), hilfeT = await hilfe.text();
+ok(hilfe.status === 200 && /Hilfe/.test(hilfeT) && /tagesstart/.test(hilfeT) && /wochenplan/.test(hilfeT) && !/<script/i.test(hilfeT) && /default-src 'none'/.test(hilfe.headers.get("content-security-policy")), "Hilfe-Seite: öffentlich, ohne Skript, listet die Werkzeuge");
+const sic = await anfrage("/api/sicherung"); ok(sic.status === 401, "Sicherung ohne Anmeldung: 401");
+const st0 = await anfrage("/api/selbsttest"); ok(st0.status === 401, "Selbsttest ohne Anmeldung: 401");
+const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 40, "Selbsttest: Liste der prüfbaren Werkzeuge");
+const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
 const fa0 = await anfrage("/api/faehigkeiten");
 ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
 const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization: "Bearer id-fabian" } })).json();
@@ -198,12 +223,13 @@ const vx = await anfrage("/api/video/chunk?offset=0&ende=1&ziel=" + encodeURICom
 ok(vx.status === 400, "Video-Upload: fremde Ziel-Adresse abgelehnt");
 const vl2 = await ruf("video_ansehen", { liste: true });
 ok(!vl2.isError, "video_ansehen mit liste läuft");
-const ts = await ruf("tagesstart", {});
+const ts = await ruf("tagesstart", { voll: true });
 ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 ok(!/Uni-Mails/.test(ts.content[0].text), "tagesstart ohne Mail-Zugang: kein Mail-Abschnitt");
 Object.assign(ENV, { UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "pw" });
 mailNachbau = () => ({ on() {}, async connect() {}, async getMailboxLock() { return { release() {} }; }, async search() { return [5]; }, async *fetch() { yield { uid: 5, envelope: { date: new Date("2026-12-14T10:00:00Z"), subject: "Abgabe verschoben", from: [{ address: "doz@uni-frankfurt.de" }] }, flags: new Set() }; }, async logout() {} });
-const ts2 = await ruf("tagesstart", {});
+const ts2 = await ruf("tagesstart", { voll: true });
+{ const k = await ruf("tagesstart", {}); ok(!k.isError && k.content[0].text.length < 1500 && /Fristen:/.test(k.content[0].text) && /Aufträge:/.test(k.content[0].text), "tagesstart kompakt: unter 1.500 Zeichen (" + k.content[0].text.length + ")"); }
 ok(/Neue Uni-Mails/.test(ts2.content[0].text) && /Abgabe verschoben/.test(ts2.content[0].text), "tagesstart zeigt ungelesene Uni-Mails");
 mailNachbau = () => ({ on() {}, async connect() { throw new Error("kaputt"); }, async logout() {} });
 ok(!(await ruf("tagesstart", {})).isError, "tagesstart bei Mail-Fehler weiter ok");
@@ -277,8 +303,19 @@ const ul2 = await ruf("unterlagen_lesen", { kennung: "abcdefghijklmnop", seiten:
 ok(!ul2.isError && /Zweite Seite/.test(ul2.content[0].text) && !/Erste Seite/.test(ul2.content[0].text), "unterlagen_lesen: nur gewählte Seiten über die Kennung");
 ok(/Keine Datei/.test((await ruf("unterlagen_lesen", { name: "gibt es nicht" })).content[0].text), "unterlagen_lesen: nichts erfunden");
 ok((await ruf("repo_suchen", { suche: "x", unter: "src" })).isError && (await ruf("repo_suchen", { suche: "abc", unter: "../x" })).isError, "repo_suchen: zu kurze Suche und Pfad nach oben abgelehnt");
+ok(/10-kern\.js · \d+ Zeilen · \d+ Einträge/.test((await ruf("repo_lesen", { pfad: "src/app/10-kern.js", gliederung: true })).content[0].text), "repo_lesen gliederung: antwortet über den Connector");
+ok(/== src\/app\/10-kern\.js · \d+–\d+\n/.test((await ruf("repo_suchen", { suche: "const c", unter: "src", kontext: 1 })).content[0].text), "repo_suchen kontext: Ausschnitt mit Zeilen ringsum");
+ok((await ruf("repo_suchen", { suche: "const c", kontext: 2 })).isError, "repo_suchen kontext ohne unter abgelehnt");
+await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", typ: "termin", f: ["Abgabe Testarbeit bis 2027-01-13"] }] });
+const gmw1 = (await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", f: ["Abgabe Testarbeit bis 2027-01-20"] }] })).content[0].text;
+ok(/widerspricht sich vielleicht: Verlaufstest/.test(gmw1), "gedaechtnis_merken meldet Widerspruch");
+const gmw2 = (await ruf("gedaechtnis_merken", { knoten: [{ n: "Verlaufstest", ersetzt: ["2027-01-13", "gibt es nicht"], f: ["x".repeat(500)] }] })).content[0].text;
+ok(/Abgelöst \(liegt unter „früher“\): 1/.test(gmw2) && /Nicht gefunden zum Ablösen: gibt es nicht/.test(gmw2) && /1 Fakt\(en\) gekürzt/.test(gmw2), "gedaechtnis_merken: ersetzt und Kürzung gemeldet: " + gmw2);
+const gmw3 = (await ruf("gedaechtnis_suchen", { suche: "Verlaufstest", voll: true })).content[0].text;
+ok(/früher: bis \d{4}-\d\d-\d\d: Abgabe Testarbeit bis 2027-01-13/.test(gmw3) && !/früher: /.test((await ruf("gedaechtnis_suchen", { suche: "Verlaufstest" })).content[0].text), "gedaechtnis_suchen zeigt Früheres nur mit voll");
 const lb = await ruf("lagebericht", {});
 ok(!lb.isError && /Abläufe \(letzter Lauf\): Neue Vorlesungen #3 fehlgeschlagen/.test(lb.content[0].text) && /Lernpfad: neue Einheit/.test(lb.content[0].text) && /3 Dateien, 1 per Texterkennung gelesen, 1 ohne Text \(Bild\.docx\)/.test(lb.content[0].text), "lagebericht: Abläufe, Commits und Texterkennung in einem Aufruf");
+ok(/KI-Zentrale live: Commit aaaaaaa \(Zweig claude\/test\), 2 Commits davon fehlen auf main/.test(lb.content[0].text), "lagebericht warnt, wenn live ein Stand läuft, der nicht auf main ist");
 GIT.konflikt = true;
 const ra = await ruf("repo_aendern", { nachricht: "5.18: Test", dateien: [{ pfad: "src/app/10-kern.js", ersetzen: [{ alt: "const b = 2;", neu: "const b = 20;" }] }, { pfad: "neu/datei.txt", inhalt: "hallo" }], loeschen: ["README.md"] });
 ok(!ra.isError && /Commit neu1234 auf klausurtrainer\/main: 2 Datei\(en\) geändert, 1 gelöscht/.test(ra.content[0].text) && GIT.ref && GIT.ref.sha === "neu1234567" && GIT.ref.force === false, "repo_aendern: ein Commit auf main");
@@ -320,6 +357,13 @@ ok(!as.isError && /Gespeichert/.test(as.content[0].text) && ablageRuf.was === "c
 const ak = await ruf("ablage_aendern", { pfad: "Leitfaden.md", inhalt: "x", stand: "alt" });
 ok(ak.isError && /inzwischen geändert/.test(ak.content[0].text), "ablage_aendern: geänderte Datei wird nicht überschrieben");
 ok((await ruf("ablage_aendern", { pfad: "x.md", inhalt: "k=AIza" + "x".repeat(35) })).isError && (await ruf("ablage_aendern", { pfad: "x.md" })).isError, "ablage_aendern: keine Schlüssel, ohne Inhalt nichts");
+const ao = await ruf("ablage_ordnen", { schritte: [{ von: "Studium/a.pdf", nach: "Studium/_Archiv/a.pdf" }, { von: "b", nach: "c" }] });
+ok(!ao.isError && /Erledigt: 1 geändert, 1 übersprungen/.test(ao.content[0].text) && ablageRuf.was === "claude-ordnen" && ablageRuf.probe === false && ablageRuf.token === "fb-id", "ablage_ordnen: verschieben über das Google-Skript");
+const ap = await ruf("ablage_ordnen", { probe: true, schritte: [{ von: "a", nach: "b" }] });
+ok(!ap.isError && /Probe \(nichts geändert\): 1 würden gehen/.test(ap.content[0].text), "ablage_ordnen: Probe");
+const aw2 = await ruf("ablage_ordnen", { probe: true, schritte: [{ weg: "Studium/x.pdf" }] });
+ok(!aw2.isError && ablageRuf.schritte[0].weg === "Studium/x.pdf" && /Papierkorb Studium\/x\.pdf/.test(aw2.content[0].text), "ablage_ordnen: weg = Papierkorb");
+ok((await ruf("ablage_ordnen", { schritte: Array.from({ length: 5 }, () => ({ von: "a", nach: "b" })) })).isError, "ablage_ordnen: höchstens 4 Schritte");
 const unbekannt = await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "rm_rf", arguments: {} } })).json();
 ok(unbekannt.error && unbekannt.error.code === -32602, "Unbekanntes Werkzeug: Fehler");
 ok((await anfrage("/mcp", { method: "GET" })).status === 405, "GET /mcp: 405");
@@ -340,5 +384,16 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
 }
+{ // Gleichzeitiges Merken (22.12.2026): nichts geht verloren
+  await ruf("gedaechtnis_merken", { knoten: [{ n: "Grundstock", typ: "fakt" }] });
+  dazwischen = () => { firestore.fields.knoten.mapValue.fields["von-anderer-sitzung"] = { mapValue: { fields: { n: { stringValue: "Von anderer Sitzung" }, typ: { stringValue: "fakt" }, f: { arrayValue: {} } } } }; };
+  const r = await ruf("gedaechtnis_merken", { knoten: [{ n: "Eigener Eintrag", typ: "fakt" }] });
+  const k = firestore.fields.knoten.mapValue.fields;
+  ok(!r.isError && konflikte === 1 && k["von-anderer-sitzung"] && k["eigener-eintrag"], "gedaechtnis_merken: bei Zusammenstoß neu gelesen, beide Einträge bleiben"); }
+// Randfälle (17.12.2026): jedes Werkzeug mit leeren, falsch getypten und riesigen Argumenten: nie ein Absturz, immer eine geordnete Antwort
+{ const liste = (await (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/list" })).json()).result.tools; let schlecht = [];
+  const Fälle = [{}, { suche: 5, text: {}, frage: [], anzahl: "abc", pfad: null }, { text: "x".repeat(200000), frage: "y".repeat(50000), suche: "z".repeat(50000), pfad: "../../etc/passwd", repo: "gibtesnicht" }, { suche: "'; DROP --", thema: "<script>alert(1)</script>", url: "javascript:alert(1)" }];
+  for (const w of liste) for (const [i, fall] of Fälle.entries()) { try { const r = await ruf(w.name, fall); if (!r || !Array.isArray(r.content) || typeof r.content[0].text !== "string") schlecht.push(w.name + "#" + i + " ohne geordnete Antwort"); } catch (e) { schlecht.push(w.name + "#" + i + " " + e.message); } }
+  ok(!schlecht.length, "Randfälle: " + schlecht.slice(0, 5).join("; ")); }
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);

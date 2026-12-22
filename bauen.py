@@ -76,11 +76,15 @@ def website():
         "<body style=\"font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem\">"
         "<h1>KI-Zentrale</h1><p><a href=\"/konsole\" style=\"display:inline-block;padding:12px 20px;border-radius:10px;background:#0b6e6e;color:#fff;font-weight:600;text-decoration:none\">Zur Konsole</a></p><p>Fabians Connector für Claude. Adresse für Claude: <code id=\"a\"></code></p>"
         "<script>document.getElementById('a').textContent = location.origin + '/mcp'; if (location.pathname === '/' && !location.search) location.replace('/konsole')</script></body></html>\n")
-    for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js")):  # Konsole: Seite und Gedächtnisnetz
+    for q, z in (("netz.js", "konsole-netz.js"), ("seite.js", "konsole-seite.js"), ("edit.js", "konsole-edit.js"), ("doku.js", "konsole-doku.js")):  # Konsole: Seite und Gedächtnisnetz
         shutil.copy(os.path.join(HIER, "konsole", q), os.path.join(ZIEL, z))
     # Als App am PC installierbar (Chrome/Edge: Adressleiste › Installieren): eigenes Fenster ohne Browserleiste
-    open(os.path.join(ZIEL, "konsole.webmanifest"), "w", encoding="utf-8").write('{"name":"KI-Zentrale Konsole","short_name":"Konsole","start_url":"/konsole","scope":"/","display":"standalone","display_override":["window-controls-overlay","standalone"],"background_color":"#04060c","theme_color":"#04060c","icons":[{"src":"/konsole-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}\n')
+    open(os.path.join(ZIEL, "konsole.webmanifest"), "w", encoding="utf-8").write('{"name":"KI-Zentrale Konsole","short_name":"Konsole","start_url":"/konsole","scope":"/","share_target":{"action":"/konsole","method":"GET","params":{"title":"titel","text":"auftrag","url":"link"}},"display":"standalone","display_override":["window-controls-overlay","standalone"],"background_color":"#04060c","theme_color":"#04060c","icons":[{"src":"/konsole-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}\n')
     open(os.path.join(ZIEL, "konsole-icon.svg"), "w", encoding="utf-8").write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#04060c"/><g stroke="#27e0ff" stroke-width="3" fill="none" opacity=".8"><path d="M64 28 32 84M64 28l34 52M32 84h66M64 28v30M64 58 32 84M64 58l34 22"/></g><g fill="#27e0ff"><circle cx="64" cy="28" r="9"/><circle cx="32" cy="84" r="9"/><circle cx="98" cy="80" r="9"/><circle cx="64" cy="58" r="7" fill="#8c5aff"/></g></svg>\n')
+    # Stand für werkzeug/vor_deploy.py: welcher Commit ist live?
+    g = lambda *a: subprocess.run(["git", *a], cwd=HIER, capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(ZIEL, "stand.json"), "w", encoding="utf-8") as fh:
+        json.dump({"commit": g("rev-parse", "HEAD"), "zweig": g("rev-parse", "--abbrev-ref", "HEAD")}, fh)
     open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/konsole-*.js\n  Cache-Control: no-cache\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     print("Website gebaut: index.html, _headers, firebase/" + FIREBASE_VERSION)
 
