@@ -5,3 +5,4 @@ Immer auf Deutsch antworten, kurz und einfach. Zuerst [UEBERGABE.md](UEBERGABE.m
 - Nie lesen: kern/material.mjs, kern/projekt.mjs (gebaut, mehrere MB), website/, firebase/ (SDK).
 - Tests: `node tests/anschluss_test.mjs 2>&1 | tail -20`.
 - Diese Zentrale ist das Sparwerkzeug für alle Projekte: Was Claude-Sitzungen wiederholt viele Tokens kostet, gehört als Werkzeug hierher.
+- Aussehen der Konsole: nur die festen Werte oben in konsole/stil.css benutzen (Farben, Rundung, Schrift 13/15/17/28). Pro Ansicht wenig zeigen, Seltenes ins ⋯-Menü (konsole-ui.js).

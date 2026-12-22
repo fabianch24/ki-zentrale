@@ -14,7 +14,7 @@ Adressen: `/mcp` (alle Werkzeuge), `/mcp/klein` (Kernwerkzeuge), `/konsole` (Lei
 - `netlify/functions/gemini-arbeiter/` (alle 5 Min.: kostenlose Aufträge, Morgenbriefing um 5 Uhr, Montags-Wartung), `abholen-wache/`.
 - `kern/`: Modelle, Suche, Regeln (Kopie aus `klausurtrainer/netlify/functions/ki`, Änderungen gehen nicht automatisch hinüber).
   `kern/material.mjs` und `projekt.mjs` entstehen beim Bauen, nicht im Git.
-- `konsole/seite.js` (Konsole), `edit.js` (Gedächtnis- und Aufträge bearbeiten, Rückgängig, Fristen), `doku.js` (Dokumente: Repo-.md und Drive-Claude-Ordner), `netz.js` (Gedächtnisnetz).
+- `konsole/seite.js` (Konsole: Start als „Kommandobrücke“, Unterseiten Aufträge, Gedächtnis, Aktivität), `konsole-ui.js` (Drei-Punkte-Menü, langes Drücken/Rechtsklick, Blätter), `edit.js` (Gedächtnis- und Aufträge bearbeiten, Rückgängig, Fristen), `doku.js` (Dokumente: Repo-.md und Drive-Claude-Ordner), `netz.js` (Gedächtnisnetz), `stil.css` + `schrift/` (Aussehen).
 - Anmeldung und Daten: eigenes Firebase-Projekt `ki-zentrale-e6dc0`, Daten unter `nutzer/<uid>/daten/`.
 
 ## Bauen, prüfen, veröffentlichen
