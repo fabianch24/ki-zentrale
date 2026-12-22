@@ -47,7 +47,7 @@ fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "ko
 // Vorschau mit Scheindaten (ab 16.12.2026): zeichnet die Konsole ohne Anmeldung und macht Bilder (pc.png, handy.png in <Temp>/konsole-*), meldet JavaScript-Fehler.
 // Voraussetzung: python3 bauen.py (erzeugt website/konsole-*.js) und Playwright (global). Aufruf: NODE_PATH=$(npm root -g) node tests/konsole_vorschau.mjs
 const { chromium } = createRequire(import.meta.url)("playwright");
-const srv = http.createServer((q, s) => { const f = q.url === "/" ? "index.html" : q.url.slice(1).split("?")[0]; try { const b = fs.readFileSync(T + "/" + f); s.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : "text/html" }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
+const srv = http.createServer((q, s) => { const f = q.url === "/" || q.url.startsWith("/?") ? "index.html" : q.url.slice(1).split("?")[0]; try { const b = fs.readFileSync(T + "/" + f); s.writeHead(200, { "content-type": f.endsWith(".js") ? "text/javascript" : "text/html" }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
 // „Infos bearbeiten“ (ab 22.12.2026): anlegen, ändern, löschen, zurücknehmen, Fristen, Aufträge, Dateien
 async function infos(p, n) {
   const pruefe = (b, t) => { if (!b) bad++; console.log((b ? "ok     " : "FEHLER ") + n + " · " + t); };
@@ -124,4 +124,7 @@ for (const [n, w, h, sf] of [["pc", 1440, 900, 1], ["handy", 390, 844, 2]]) {
     const su = p.locator(".s-hintergrund input[type=search]"); await su.fill("fehler"); await neues(); await p.waitForTimeout(700); pr(await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill(""); await su.blur(); }
   await infos(p, n); const nT = await p.locator(".s-auf, .sek").count(); if (err.length || nT < 4) bad++; console.log((err.length || nT < 4 ? "FEHLER " : "ok     ") + n + " · " + nT + " Bereiche " + err.slice(0, 3).join(" | "));
 }
+{ const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port + "/?auftrag=Aus%20dem%20Teilen-Men%C3%BC&link=https%3A%2F%2Fbeispiel.test"); await p.waitForTimeout(1500);
+  const v = await p.locator(".s-auf textarea").inputValue(), c = await p.evaluate(() => (window.__calls || []).length), ok = v === "Aus dem Teilen-Menü\nhttps://beispiel.test" && c === 0 && !p.url().includes("auftrag=");
+  if (!ok) bad++; console.log((ok ? "ok     " : "FEHLER ") + "geteilter Text füllt das Auftragsfeld, ohne zu senden " + (ok ? "" : JSON.stringify([v, c, p.url()]))); await p.close(); }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);
