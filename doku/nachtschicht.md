@@ -15,3 +15,4 @@
 - Gedächtnis mit Verlauf (vorher fiel bei mehr als 12 Fakten der älteste still weg), Widerspruchs-Hinweis, repo_lesen gliederung, repo_suchen kontext, Rückfrage-Hinweis, Protokollsuche; angefangene Eingaben in der Konsole bleiben beim Neuzeichnen.
 - Zugriff ohne Anmeldung geprüft (Firestore und /api/*: alles 401/403). tagesstart rechnet mit deutschem Datum. werkzeug/vorbereiten.sh als ein Befehl zum Veröffentlichen.
 - Runde 3 (ab 01:00 Uhr): Gleichzeitiges Merken mehrerer Sitzungen konnte Einträge verlieren; jetzt prüft Firestore den Stand und es wird wiederholt.
+- Runde 4 (ab 02:00 Uhr): Änderungen aus der Konsole überschreiben nicht mehr das ganze Gedächtnis, nur die eigene Änderung (Firestore-Transaktion).

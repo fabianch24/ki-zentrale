@@ -27,6 +27,7 @@ const fsx = { doc: (db, a, b, c, d) => ({ n: d || c }), onSnapshot: (ref, cb) =>
   updateDoc: async (ref, ...a) => { (window.__calls = window.__calls || []).push(a.length + 1); for (let i = 0; i < a.length; i += 2) setze(store[ref.n], a[i] instanceof FieldPath ? a[i].a : [a[i]], a[i + 1]); melde(ref.n); },
   setDoc: async (ref, o, opt) => { (window.__calls = window.__calls || []).push(1); store[ref.n] = store[ref.n] || {};
     if (opt && opt.mergeFields) for (const f of opt.mergeFields) { let v = o; for (const k of f.a) v = v[k]; setze(store[ref.n], f.a, v); } else if (opt && opt.merge) tief(store[ref.n], klon(o)); else store[ref.n] = klon(o); melde(ref.n); },
+  runTransaction: async (db, f) => f({ get: async (r) => schnapp(r.n), set: (r, o) => { (window.__calls = window.__calls || []).push(1); store[r.n] = klon(o); setTimeout(() => melde(r.n), 0); } }),
   FieldPath, deleteField: () => WEG, getDoc: async (r) => schnapp(r.n), collection: () => ({}), query: (x) => x, getDocs: async () => ({ docs: [] }), serverTimestamp: () => 0 };
 window.__store = store; window.__fsxLog = () => (subs.protokoll || []).forEach((cb) => cb(schnapp("protokoll"))); window.confirm = () => true;
 const dateien = { "klausurtrainer/UEBERGABE.md": "# Übergabe\\nStand: alles gut.\\n" };

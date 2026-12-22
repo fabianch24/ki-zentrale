@@ -89,6 +89,23 @@ export function netzZurueck(N, d) {
   kanten = kanten.filter((e) => knoten[e.von] && knoten[e.zu]);
   return { netz: { ...N, knoten, kanten, t: Date.now() }, ausgelassen };
 }
+// Die eigene Änderung auf den frischen Serverstand legen (nicht das ganze Netz überschreiben): Was eine KI inzwischen gemerkt hat, bleibt.
+export function netzAnwenden(N, d) {
+  const knoten = { ...N.knoten };
+  for (const x of d.knoten) {
+    if (!x.nach) { delete knoten[x.id]; continue; }
+    const da = knoten[x.id], neu = (da && x.vor ? (da.f || []).filter((f) => !(x.vor.f || []).includes(f) && !(x.nach.f || []).includes(f)) : []);
+    knoten[x.id] = neu.length ? { ...x.nach, f: [...(x.nach.f || []), ...neu] } : x.nach;
+  }
+  const weg = new Set(d.minus.map(kid)), kanten = (N.kanten || []).filter((e) => !weg.has(kid(e))), da = new Set(kanten.map(kid));
+  for (const e of d.plus) if (!da.has(kid(e))) kanten.push(e);
+  return { ...N, knoten, kanten: kanten.filter((e) => knoten[e.von] && knoten[e.zu]), t: Date.now() };
+}
+// Lesen und Schreiben in einem Schritt (Firestore-Transaktion); aendere(netz) liefert den neuen Stand
+async function mitFrischemNetz(fs, ref, holeNetz, aendere) {
+  if (!fs.runTransaction) return fs.setDoc(ref, aendere(holeNetz()));
+  return fs.runTransaction(ref.firestore, async (t) => { const s = await t.get(ref); t.set(ref, aendere(s.exists() ? { knoten: {}, kanten: [], ...s.data() } : holeNetz())); });
+}
 const VERLAUF = []; let leiste = null, weg = 0;
 export function merke(text, zurueck) { VERLAUF.push({ text, zurueck }); if (VERLAUF.length > 20) VERLAUF.shift(); zeigeLeiste(); }
 export async function rueckgaengig() {
@@ -110,8 +127,8 @@ function zeigeLeiste(meldung) {
 // Netz speichern und den Schritt merken. holeNetz liefert den neuesten Stand (live), damit Rückgängig nichts Fremdes überschreibt.
 export async function schreibeNetz(fs, ref, holeNetz, neu, text) {
   const d = netzUnterschied(holeNetz(), neu);
-  await fs.setDoc(ref, neu);
-  if (d.knoten.length || d.plus.length || d.minus.length) merke(text, async () => { const r = netzZurueck(holeNetz(), d); await fs.setDoc(ref, r.netz); return r.ausgelassen ? "Teilweise zurückgenommen: " + r.ausgelassen + " Eintrag wurde seither anders geändert." : ""; });
+  await mitFrischemNetz(fs, ref, holeNetz, (frisch) => netzAnwenden(frisch, d));
+  if (d.knoten.length || d.plus.length || d.minus.length) merke(text, async () => { let r; await mitFrischemNetz(fs, ref, holeNetz, (frisch) => (r = netzZurueck(frisch, d)).netz); return r.ausgelassen ? "Teilweise zurückgenommen: " + r.ausgelassen + " Eintrag wurde seither anders geändert." : ""; });
 }
 
 /* ---- Fristen: Countdown (nur hier im Bearbeiten-Bereich, nie auf der Hauptseite) ---- */

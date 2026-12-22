@@ -54,4 +54,12 @@ pruefe(knotenSpeichern(N0, null, { n: "x", typ: "unsinn", p: "volleyball" }).net
   pruefe(frist(k("Klausur 2027-02-11", "alt 2026-01-01", "2027-02-12"), heute).tage === 51 && frist(k("ohne Datum"), heute) === null && frist(k("2027-02-30"), heute) === null, "nächstes Datum, ungültige zählen nicht");
   pruefe(fristRang(k("2026-12-23"), heute) < fristRang(k("2027-01-13"), heute) && fristRang(k("2027-01-13"), heute) < fristRang(k("2026-12-20"), heute) && fristRang(k("2026-12-20"), heute) < fristRang(k("x"), heute), "Reihenfolge");
 }
+
+// Ab 22.12.2026: Änderungen aus der Konsole legen sich auf den frischen Serverstand
+{ const { netzUnterschied, netzAnwenden } = await import("../konsole/edit.js");
+  const N = { knoten: { fabian: { n: "Fabian", f: [] }, a: { n: "A", typ: "fakt", a: [], f: ["alt"] } }, kanten: [] };
+  const meins = knotenSpeichern(N, "a", { n: "A", typ: "fakt", a: "", f: "geändert", basis: ["alt"] }).netz;
+  const server = { knoten: { ...N.knoten, a: { ...N.knoten.a, f: ["alt", "von Claude"] }, b: { n: "B", f: [] } }, kanten: [] };
+  const z = netzAnwenden(server, netzUnterschied(N, meins));
+  pruefe(z.knoten.b && z.knoten.a.f.join() === "geändert,von Claude", "fremde Einträge und Zeilen bleiben: " + z.knoten.a.f.join()); }
 console.log("edit_test: " + ok + " Prüfungen ok");
