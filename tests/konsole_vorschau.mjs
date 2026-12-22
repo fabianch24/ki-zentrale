@@ -54,6 +54,7 @@ async function infos(p, n) {
   const st = () => p.evaluate(() => structuredClone(window.__store)), warte = () => p.waitForTimeout(150);
   await p.locator(".bar-knopf", { hasText: "Infos bearbeiten" }).click(); await warte();
   const ged = p.locator(".ed-wurzel > section").nth(0), auf = p.locator(".ed-wurzel > section").nth(1), dat = p.locator(".ed-wurzel > section").nth(2), leiste = p.locator(".ed-undo");
+  await ged.getByRole("button", { name: "Neu (7 Tage)" }).click(); await warte(); pruefe(/Einträge/.test(await ged.innerText()), "Neu (7 Tage) zeigt zuletzt Gemerktes");
   await ged.getByRole("button", { name: "Fristen & Termine" }).click(); await warte();
   pruefe(await ged.locator(".ed-frist").count() >= 1 && /^(heute|morgen|gestern|in \d+ Tagen|vor \d+ Tagen)$/.test(await ged.locator(".ed-frist").first().innerText()), "Frist mit Countdown");
   await ged.getByRole("button", { name: "+ Neu" }).click(); const f = ged.locator("form");

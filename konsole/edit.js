@@ -6,7 +6,7 @@ export const TYPEN = { regel: "Regel", termin: "Frist / Termin", frage: "Offener
 export const PROJEKTE = { "": "(kein Projekt)", klausurtrainer: "Klausurtrainer", kraftbuch: "Kraftbuch", "ki-zentrale": "KI-Zentrale", studium: "Studium", volleyball: "Volleyball", privat: "Privat", allgemein: "Allgemein" };
 // Der Server erlaubt nur diese Projekte im Netz (kern.mjs NETZ_PROJEKTE); Volleyball steht darum nur bei Dateien und Aufträgen.
 const NETZ_P = ["", "klausurtrainer", "kraftbuch", "ki-zentrale", "studium", "privat", "allgemein"];
-const GRUPPEN = [["regel", "Regeln", ["regel", "vorliebe"]], ["termin", "Fristen & Termine", ["termin"]], ["offen", "Offene Punkte", ["frage", "aufgabe"]], ["entsch", "Entscheidungen & Lektionen", ["entscheidung", "lektion", "fehler", "idee", "ziel"]], ["fakt", "Fakten", ["fakt", "projekt", "person", "ort", "organisation", "werkzeug", "quelle", "konzept", "ding"]]];
+const GRUPPEN = [["neu", "Neu (7 Tage)", []], ["regel", "Regeln", ["regel", "vorliebe"]], ["termin", "Fristen & Termine", ["termin"]], ["offen", "Offene Punkte", ["frage", "aufgabe"]], ["entsch", "Entscheidungen & Lektionen", ["entscheidung", "lektion", "fehler", "idee", "ziel"]], ["fakt", "Fakten", ["fakt", "projekt", "person", "ort", "organisation", "werkzeug", "quelle", "konzept", "ding"]]];
 export const slug = (x) => String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 export const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const knopf = (t, f, cls) => { const b = el("button", t, cls || "ghost"); b.type = "button"; b.onclick = f; return b; };
@@ -169,8 +169,8 @@ export function zeigeInfos(box, { fs, db, uid, idToken }) {
     sp.onchange = () => { S.p = sp.value; zeichneGed(); }; su.onchange = () => { S.suche = su.value; zeichneGed(); };
     const neu = knopf("+ Neu", () => { S.offen = "+"; zeichneGed(); }, "ak"); const z = el("div", "", "zeile"); z.append(sp, su, neu); gedP.append(kopf, z);
     const abbruch = () => { S.offen = null; zeichneGed(); };
-    if (S.offen === "+") gedP.append(knotenFormular(null, { vorbelegt: { typ: gr[2][0], p: S.p }, abbruch, fertig: async (w) => { const r = knotenSpeichern(D.N, null, w); if (r.fehler) return r.fehler; try { await speichereNetz(r.netz, "Angelegt: " + r.netz.knoten[r.id].n); S.offen = null; zeichneGed(); } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } } }));
-    let ids = Object.keys(N.knoten).filter((id) => gr[2].includes(N.knoten[id].typ) && (!S.p || N.knoten[id].p === S.p) && (!q || slug([N.knoten[id].n, ...(N.knoten[id].f || [])].join(" ")).includes(q)));
+    if (S.offen === "+") gedP.append(knotenFormular(null, { vorbelegt: { typ: gr[2][0] || "fakt", p: S.p }, abbruch, fertig: async (w) => { const r = knotenSpeichern(D.N, null, w); if (r.fehler) return r.fehler; try { await speichereNetz(r.netz, "Angelegt: " + r.netz.knoten[r.id].n); S.offen = null; zeichneGed(); } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } } }));
+    let ids = Object.keys(N.knoten).filter((id) => (gr[0] === "neu" ? (N.knoten[id].t || 0) > Date.now() - 7 * 864e5 : gr[2].includes(N.knoten[id].typ)) && (!S.p || N.knoten[id].p === S.p) && (!q || slug([N.knoten[id].n, ...(N.knoten[id].f || [])].join(" ")).includes(q)));
     ids.sort((a, b) => (S.gruppe === "termin" ? fristRang(N.knoten[a]) - fristRang(N.knoten[b]) : (N.knoten[b].t || 0) - (N.knoten[a].t || 0)));
     gedP.append(el("p", ids.length + " Einträge", "leise"));
     const ul = el("ul", "", "ed-liste");
