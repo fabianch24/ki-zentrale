@@ -129,7 +129,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
         if (an.value === "auto" || an.value === "gemini" || an.value === "claude" || an.value === "codex") idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) fehlerZ.textContent = j.meldung; }).catch(() => {}); }
       catch (e) { fehlerZ.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
     los.onclick = senden; t.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
-    const sq = el("input", "", "", { placeholder: "Suchen ( / ) · neu ( n ) · Gedächtnis ( s )", type: "search" }), fa = el("select"); for (const [w, n] of [["", "alle KIs"], ["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["auto", "automatisch"], ["egal", "egal"]]) fa.append(new Option(n, w));
+    const sq = el("input", "", "", { placeholder: matchMedia("(pointer: coarse)").matches ? "Aufträge suchen" : "Suchen ( / ) · neu ( n ) · Gedächtnis ( s )", type: "search" }), fa = el("select"); for (const [w, n] of [["", "alle KIs"], ["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["auto", "automatisch"], ["egal", "egal"]]) fa.append(new Option(n, w));
     const filt = () => { BF.q = sq.value.trim().toLowerCase(); BF.an = fa.value; if (brettBox && brettBox.isConnected) brettBox.replaceChildren(brett()); }; sq.oninput = filt; fa.onchange = filt; feld.neu = t; feld.suche = sq;
     const fz2 = el("div", "", "zeile"); fz2.append(sq, fa);
     // Ab 22.12.2026: /konsole?auftrag=Text füllt das Feld vor (iPhone-Kurzbefehl, Teilen-Menü). Gesendet wird erst mit dem Knopf, nie von selbst.

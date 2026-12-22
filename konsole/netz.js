@@ -95,7 +95,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const B = Math.max(280, Math.min(1400, (wurzel.clientWidth || 640) - 28)), hp = (box.clientHeight || 0), H = hp > 640 ? Math.min(820, Math.max(420, Math.round(hp * 0.64))) : B < 500 ? 460 : B > 800 ? 600 : 480, sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
     const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
-    info.append(el("p", "Mausrad zoomt zum Zeiger · Ziehen dreht · Umschalt+Ziehen verschiebt · Doppelklick setzt zurück · Antippen wählt einen Knoten", "leise"));
+    info.append(el("p", matchMedia("(pointer: coarse)").matches ? "Ziehen dreht · Antippen wählt einen Knoten" : "Mausrad zoomt zum Zeiger · Ziehen dreht · Umschalt+Ziehen verschiebt · Doppelklick setzt zurück · Antippen wählt einen Knoten", "leise"));
     if (Z.pfad.filter((id) => N.knoten[id]).length > 1) { const p = el("div", "Pfad: ", "leise"); Z.pfad.filter((id) => N.knoten[id]).forEach((id, i, l) => { p.append(knopfFuer(id, "chip" + (id === sel ? " an" : "")), i < l.length - 1 ? document.createTextNode(" › ") : ""); }); info.append(p); }
     if (F.faecher.length) { const l = el("p", "", "leise"); for (const f of F.faecher) { const i = el("i"); i.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;background:" + F.farbe.get(f); l.append(i, F.name(f)); } info.append(l); }
     if (sel) {
