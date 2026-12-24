@@ -4,15 +4,43 @@ const neu = (tag, cls, txt) => { const e = document.createElement(tag); if (cls)
 const schmal = () => window.innerWidth < 900;
 let offen = [];
 
+/* ---- Zurück wie in einer App (ab 24.12.2026): Zurück-Wischen und Zurück-Taste schließen zuerst das oberste Fenster, dann die Unterseite.
+   Der Browser-Verlauf wird nach jeder Änderung an die Tiefe angeglichen: tiefe = Unterseite (0/1) + offene Fenster. ---- */
+let basis = () => 0, zumStart = () => {}, geplant = 0, unterwegs = false;
+const stand = () => (history.state && history.state.t) || 0;
+function gleicheAb() {
+  geplant = 0; if (unterwegs) return;
+  const soll = basis() + offen.length, ist = stand();
+  if (soll > ist) for (let t = ist + 1; t <= soll; t++) history.pushState({ t }, "");
+  else if (soll < ist) { unterwegs = true; history.go(soll - ist); }
+}
+export const abgleich = () => { if (!geplant) geplant = setTimeout(gleicheAb, 0); };
+function zurueckGegangen() {
+  if (unterwegs) { unterwegs = false; abgleich(); return; }
+  while (basis() + offen.length > stand()) { if (offen.length) offen[offen.length - 1](); else { zumStart(); break; } }
+  abgleich();
+}
+export function verlaufStart({ tiefe, start }) {
+  basis = tiefe; zumStart = start;
+  history.scrollRestoration = "manual"; // die Stelle merkt sich die Konsole selbst, der Browser würde springen
+  history.replaceState({ t: 0 }, ""); window.addEventListener("popstate", zurueckGegangen); abgleich();
+  return () => { window.removeEventListener("popstate", zurueckGegangen); basis = () => 0; };
+}
+// Ein Fenster anmelden; schliesse() wird beim Zurückgehen gerufen. Gibt das Abmelden zurück.
+export function ebene(schliesse) {
+  offen.push(schliesse); abgleich();
+  return () => { offen = offen.filter((x) => x !== schliesse); abgleich(); };
+}
+
 // Grundgerüst: abgedunkelter Hintergrund, Schließen mit Tippen daneben oder Esc, Fokus kommt zurück
 function decke(cls, onZu) {
   const vorher = document.activeElement, d = neu("div", "ui-decke " + cls);
   let zu = false;
-  const schliesse = () => { if (zu) return; zu = true; d.remove(); offen = offen.filter((x) => x !== schliesse); document.removeEventListener("keydown", esc, true); if (vorher && vorher.isConnected && vorher.focus) vorher.focus({ preventScroll: true }); if (onZu) onZu(); };
+  const schliesse = () => { if (zu) return; zu = true; d.remove(); ab(); document.removeEventListener("keydown", esc, true); if (vorher && vorher.isConnected && vorher.focus) vorher.focus({ preventScroll: true }); if (onZu) onZu(); };
   const esc = (e) => { if (e.key === "Escape" && offen[offen.length - 1] === schliesse) { e.preventDefault(); e.stopPropagation(); schliesse(); } };
   // „pointerdown“ statt „click“: Der Klick, der nach langem Drücken noch kommt, darf das Menü nicht sofort wieder schließen
   d.addEventListener("pointerdown", (e) => { if (e.target === d) { e.preventDefault(); schliesse(); } });
-  document.addEventListener("keydown", esc, true); offen.push(schliesse); document.body.append(d);
+  document.addEventListener("keydown", esc, true); const ab = ebene(schliesse); document.body.append(d);
   return { d, schliesse };
 }
 export const alleZu = () => { for (const s of [...offen].reverse()) s(); };

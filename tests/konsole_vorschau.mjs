@@ -65,6 +65,7 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   const st = () => p.evaluate(() => structuredClone(window.__store)), warte = (ms = 200) => p.waitForTimeout(ms);
   const bild = (name) => p.screenshot({ path: T + "/" + name + "-" + n + ".png" });
   const sicht = async (name) => { if (await p.locator(".zurueck").count()) { await p.locator(".zurueck").click(); await warte(300); } await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: name }).click(); await warte(); };
+  const sicht2 = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: t }).click(); await warte(400); };
   const punkt = (t) => p.locator(".ui-menue .ui-punkt", { hasText: t }), leiste = p.locator(".ed-undo");
   const quer = async (wo) => pruefe(n, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), wo + ": nichts ragt seitlich heraus");
   const lang = async (ziel) => { // langes Drücken mit dem Finger
@@ -145,6 +146,23 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   await sicht("Aktivität"); await bild("aktivitaet"); await quer("Aktivität");
   const su = p.locator(".s-hintergrund input[type=search]"); await su.fill("fehler"); await p.evaluate(() => window.__fsxLog()); await warte(700);
   pruefe(n, await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill("");
+
+  // Wie eine App: Stelle bleibt, Zurück schließt das Oberste zuerst
+  await sicht("Aktivität"); await p.locator(".zurueck").click(); await warte(500);
+  await p.evaluate(() => { document.body.style.minHeight = "3000px"; window.scrollTo(0, 400); });
+  const y = () => p.evaluate(() => Math.round(window.scrollY)), vorher = await y();
+  await sicht2("Aktivität"); await p.goBack(); await warte(500);
+  pruefe(n, !handy || vorher > 0 && Math.abs(await y() - vorher) <= 2 && await p.locator(".s-start").isVisible(), "Zurück: gleiche Stelle am Start (" + vorher + " → " + await y() + ")");
+  await sicht2("Aufträge"); await p.locator(".s-auf .liste li .eintrag-text").first().click(); await warte();
+  await p.goBack(); await warte(500); pruefe(n, await p.locator(".ui-blatt").count() === 0 && await p.locator(".s-auf").isVisible(), "Zurück schließt zuerst das Blatt");
+  await sicht2("Dokumente"); await warte(); await p.goBack(); await warte(500); pruefe(n, await p.locator(".seite:not([hidden])").count() === 0 && await p.locator(".s-auf").isVisible(), "Zurück schließt zuerst die Seite");
+  await p.getByRole("button", { name: "Mehr: Menü" }).click(); await warte(); await p.goBack(); await warte(500); pruefe(n, await p.locator(".ui-menue").count() === 0 && await p.locator(".s-auf").isVisible(), "Zurück schließt zuerst das Menü");
+  await p.goBack(); await warte(500); pruefe(n, await p.locator(".s-start").isVisible() && await p.evaluate(() => (history.state || {}).t || 0) === 0, "dann zum Start");
+  await p.evaluate(() => window.scrollTo(0, 300)); await p.evaluate(() => { document.body.style.minHeight = ""; });
+  const gleich = await p.evaluate(() => { window.__c = document.querySelector(".b-netz canvas"); window.dispatchEvent(new Event("resize")); return true; }); await warte(500);
+  pruefe(n, gleich && await p.evaluate(() => window.__c === document.querySelector(".b-netz canvas")), "Netz wird ohne Größenänderung nicht neu aufgebaut");
+  await sicht2("Aufträge"); await p.reload(); await warte(1500); pruefe(n, await p.locator(".s-auf").isVisible(), "nach Neuladen dieselbe Ansicht");
+  await p.locator(".zurueck").click(); await warte(500); pruefe(n, await p.locator(".s-start").isVisible(), "danach zurück zum Start");
 
   // Menü oben: Werkzeuge, Statistik, Dokumente
   const haupt = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await punkt(t).click(); await warte(); };

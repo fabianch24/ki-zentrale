@@ -162,12 +162,12 @@ export function zeigeGedaechtnis(gedP, { fs, db, uid }) {
   const speichereNetz = (n, text) => schreibeNetz(fs, ref("ki-gedaechtnis"), () => D.N, n, text);
   /* (1) Gedächtnis */
   function zeichneGed() {
-    const N = D.N, gr = GRUPPEN.find((g) => g[0] === S.gruppe) || GRUPPEN[0], q = slug(S.suche);
+    const N = D.N, gr = GRUPPEN.find((g) => g[0] === S.gruppe) || GRUPPEN[0], q = slug(S.suche), seitlich = (gedP.querySelector(".chips") || {}).scrollLeft || 0;
     gedP.replaceChildren();
     const kopf = el("div", "", "chips"); for (const g of GRUPPEN) kopf.append(knopf(g[1], () => { S.gruppe = g[0]; S.offen = null; zeichneGed(); }, "chip" + (g[0] === S.gruppe ? " an" : "")));
     const sp = auswahl(NETZ_P.map((v) => [v, v ? PROJEKTE[v] : "alle Projekte"]), S.p), su = el("input", "", "", { type: "search", placeholder: "Filtern …" }); su.value = S.suche;
     sp.onchange = () => { S.p = sp.value; zeichneGed(); }; su.onchange = () => { S.suche = su.value; zeichneGed(); };
-    const neu = knopf("+ Neu", () => { S.offen = "+"; zeichneGed(); }, "ak"); const z = el("div", "", "zeile"); z.append(sp, su, neu); gedP.append(kopf, z);
+    const neu = knopf("+ Neu", () => { S.offen = "+"; zeichneGed(); }, "ak"); const z = el("div", "", "zeile"); z.append(sp, su, neu); gedP.append(kopf, z); kopf.scrollLeft = seitlich;
     const abbruch = () => { S.offen = null; zeichneGed(); };
     if (S.offen === "+") gedP.append(knotenFormular(null, { vorbelegt: { typ: gr[2][0] || "fakt", p: S.p }, abbruch, fertig: async (w) => { const r = knotenSpeichern(D.N, null, w); if (r.fehler) return r.fehler; try { await speichereNetz(r.netz, "Angelegt: " + r.netz.knoten[r.id].n); S.offen = null; zeichneGed(); } catch (x) { return "Nicht gespeichert: " + (x.code || x.message); } } }));
     let ids = Object.keys(N.knoten).filter((id) => (gr[0] === "neu" ? (N.knoten[id].t || 0) > Date.now() - 7 * 864e5 : gr[2].includes(N.knoten[id].typ)) && (!S.p || N.knoten[id].p === S.p) && (!q || slug([N.knoten[id].n, ...(N.knoten[id].f || [])].join(" ")).includes(q)));

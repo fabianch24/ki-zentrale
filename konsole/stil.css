@@ -8,6 +8,8 @@
 --r1:12px;--r2:20px;--s1:13px;--s2:15px;--s3:17px;--s4:28px;--schrift:"Syne",system-ui,sans-serif;--lese:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--zier:"Instrument Serif",Georgia,serif;
 --card:var(--flaeche);--fuss:env(safe-area-inset-bottom);color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
+html{overscroll-behavior-y:none}body:has(.ui-decke),body:has(.seite:not([hidden])){overflow:hidden}
+.ui-blatt-koerper,.ui-menue,.seite-inhalt,.netz-karte{overscroll-behavior:contain}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--s2)/1.45 var(--schrift);-webkit-tap-highlight-color:transparent}
 main{max-width:none;padding:0}main>p,main>h1,main>button{margin:16px}
 a{color:var(--acc)}p{margin:4px 0}h1,h2,h4,h5{margin:0}code,.mono{font-family:var(--mono);font-size:var(--s1)}
@@ -22,7 +24,7 @@ button:active{filter:brightness(1.25)}:focus-visible{outline:2px solid var(--acc
 .pille,.chip{border-radius:99px;font-size:var(--s1);min-height:36px;padding:6px 14px}.chip.an{background:var(--acc);color:var(--acc-ink)}
 
 /* ---- Gerüst: Kopf und Inhalt ---- */
-body{background:radial-gradient(ellipse 80% 50% at 50% 40%,rgba(255,140,66,.13),transparent 65%),radial-gradient(ellipse 50% 40% at 15% 10%,rgba(217,249,92,.06),transparent 60%),var(--bg);background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 80% 50% at 50% 40%,rgba(255,140,66,.13),transparent 65%),radial-gradient(ellipse 50% 40% at 15% 10%,rgba(217,249,92,.06),transparent 60%),var(--bg)}
 .app{min-height:100vh;min-height:100dvh;padding-bottom:calc(24px + var(--fuss))}
 .app-kopf{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 16px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--bg)}
 .app-kopf h1{white-space:nowrap;font-size:clamp(21px,6.4vw,28px);letter-spacing:-.03em;line-height:1.05;font-weight:800}.app-kopf h1 em{font-family:var(--zier);font-weight:400;color:var(--acc);letter-spacing:0}
@@ -34,7 +36,7 @@ body{background:radial-gradient(ellipse 80% 50% at 50% 40%,rgba(255,140,66,.13),
 .ui-mehr:hover{background:var(--flaeche2);color:var(--ink)}
 
 /* ---- Start: die Kommandobrücke ---- */
-.karte,.frage-karte{background:var(--glas);border:1px solid var(--line);border-radius:var(--r2);padding:14px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.karte,.frage-karte{background:var(--glas);border:1px solid var(--line);border-radius:var(--r2);padding:14px}
 .b-fragen{display:flex;flex-direction:column;gap:8px}.b-fragen:empty{display:none}
 .frage-karte{border-color:rgba(255,186,92,.55)}.frage-karte p{margin:6px 0 0}
 .antwort{display:flex;gap:8px;margin-top:10px}.antwort input{flex:1}

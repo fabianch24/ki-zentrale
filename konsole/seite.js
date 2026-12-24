@@ -4,7 +4,7 @@
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Aussehen: konsole/stil.css. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
-import { menue, blatt, mehrKnopf, halten, alleZu } from "/konsole-ui.js";
+import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"]];
@@ -29,13 +29,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const sekt = {}; for (const [id] of ANSICHTEN) { sekt[id] = el("section", "", "sicht s-" + id, { "aria-label": ANSICHTEN.find((a) => a[0] === id)[1] }); inhalt.append(sekt[id]); }
   const knopf = (t, f, cls, attr) => { const b = el("button", t, cls, attr); b.type = "button"; b.onclick = f; return b; };
   let aktiv = "start";
-  const wechsle = (id, ausVerlauf) => { if (!sekt[id]) return; alleZu(); schliesseSeite();
-    if (!ausVerlauf && id !== aktiv) { if (id === "start" && history.state && history.state.sicht) history.back(); else if (id !== "start") history[aktiv === "start" ? "pushState" : "replaceState"]({ sicht: id }, ""); }
-    aktiv = id; wf.dataset.sicht = id;
-    for (const [i] of ANSICHTEN) sekt[i].hidden = i !== id; window.scrollTo(0, 0);
-    kopfZeile(); bau(id); if (id === "start") window.dispatchEvent(new Event("resize")); };
-  const zurueck = (e) => wechsle((e.state && e.state.sicht) || "start", true);
-  window.addEventListener("popstate", zurueck);
+  // Jede Ansicht behält ihre Stelle; sie übersteht auch ein Neuladen (iPhone beendet die App im Hintergrund)
+  const rolle = {};
+  const merkeOrt = () => { try { sessionStorage.setItem("konsole-ort", JSON.stringify({ sicht: aktiv, rolle: { ...rolle, [aktiv]: window.scrollY } })); } catch (e) { /* egal */ } };
+  const wechsle = (id) => { if (!sekt[id]) return; alleZu(); schliesseSeite(); if (id === aktiv && wf.dataset.sicht) return;
+    if (wf.dataset.sicht) rolle[aktiv] = window.scrollY;
+    aktiv = id; wf.dataset.sicht = id; abgleich();
+    for (const [i] of ANSICHTEN) sekt[i].hidden = i !== id;
+    kopfZeile(); bau(id); window.scrollTo(0, rolle[id] || 0); merkeOrt(); if (id === "start") window.dispatchEvent(new Event("resize")); };
   // Claude/ChatGPT/Gemini lassen sich nicht einbetten: eigenes schmales Fenster rechts neben der Konsole, wird für alle drei wiederverwendet
   let pop = null;
   const popup = (name, url) => {
@@ -46,11 +47,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
   let seite = null, doku = null, werkzeugBox = null;
-  const schliesseSeite = () => { if (seite) { if (seite.dataset.art === "Dokumente") seite.hidden = true; else seite.remove(); seite = null; werkzeugBox = null; } };
+  let seiteAb = null, dokuRolle = [];
+  const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
+  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); seite = null; werkzeugBox = null; seiteAb(); };
+  const alsEbene = (s) => { seite = s; seiteAb = ebene(schliesseSeite); };
   const zeigeSeite = (titel, inhaltEl, extra) => { schliesseSeite();
     const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", schliesseSeite, "seite-zurueck");
-    kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); seite = s; x.focus({ preventScroll: true }); return s; };
-  const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; seite = doku; return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
+    kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
+  const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
   const einbetten = (name, url) => {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
@@ -289,8 +293,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
   // Ab 22.12.2026: /konsole?auftrag=Text füllt das Feld vor (iPhone-Kurzbefehl, Teilen-Menü). Gesendet wird erst mit dem Knopf, nie von selbst.
   const von = new URLSearchParams(location.search), geteilt = [von.get("titel"), von.get("auftrag"), von.get("link")].filter(Boolean).join("\n");
-  history.replaceState(null, ""); wechsle("start", true);
+  const endeVerlauf = verlaufStart({ tiefe: () => (aktiv === "start" ? 0 : 1), start: () => wechsle("start") });
+  let ort = null; try { ort = JSON.parse(sessionStorage.getItem("konsole-ort")); } catch (e) { /* egal */ }
+  Object.assign(rolle, ort && ort.rolle);
+  wechsle(!geteilt && ort && sekt[ort.sicht] ? ort.sicht : "start");
+  // Nach einem Neuladen kommen die Listen erst mit den Daten: dann noch einmal an die Stelle, außer es wurde schon gescrollt
+  const ziel = rolle[aktiv] || 0; if (ziel) { let n = 0; const nach = () => { if (window.scrollY > 0 && Math.abs(window.scrollY - ziel) > 2) return; window.scrollTo(0, ziel); if (Math.abs(window.scrollY - ziel) > 2 && ++n < 20) setTimeout(nach, 150); }; setTimeout(nach, 150); }
+  window.addEventListener("pagehide", merkeOrt);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("popstate", zurueck); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
 }
