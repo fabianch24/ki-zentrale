@@ -241,12 +241,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       p.append(k);
     }
     const st = el("button", "Selbsttest: alle lesenden Werkzeuge prüfen", "bar-knopf"), erg = el("div", "", "leise mono"); st.type = "button";
-    st.onclick = async () => { st.disabled = true; erg.replaceChildren(el("p", "Läuft …")); let bad = 0;
+    st.onclick = async () => { st.disabled = true; const laeuft = el("p", "Läuft …"); erg.replaceChildren(laeuft); let bad = 0;
       try { const kopf = { authorization: "Bearer " + await idToken() }, l = await (await fetch("/api/selbsttest", { headers: kopf })).json();
         for (const w of l.werkzeuge) { let j; try { j = await (await fetch("/api/selbsttest?w=" + encodeURIComponent(w), { headers: kopf })).json(); } catch (e) { j = { ok: false, meldung: "keine Antwort" }; }
           if (!j.ok) bad++; erg.append(el("p", (j.ok ? "✓ " : "✗ ") + w + (j.ms != null ? " · " + j.ms + " ms" : "") + (j.n != null ? " · " + j.n + " Zeichen" : "") + (j.ok ? "" : " · " + (j.meldung || "")))); }
-        erg.append(el("p", bad ? bad + " Fehler. Fehlerzeilen kopieren und Claude zeigen." : "Alles in Ordnung (" + l.werkzeuge.length + " von " + l.summe + " Werkzeugen geprüft, schreibende nie).")); }
-      catch (e) { erg.append(el("p", "Selbsttest abgebrochen: " + (e && e.message ? e.message : e))); } st.disabled = false; };
+        laeuft.remove(); erg.append(el("p", bad ? bad + " Fehler. Fehlerzeilen kopieren und Claude zeigen." : "Alles in Ordnung (" + l.werkzeuge.length + " von " + l.summe + " Werkzeugen geprüft, schreibende nie).")); }
+      catch (e) { laeuft.remove(); erg.append(el("p", "Selbsttest abgebrochen: " + (e && e.message ? e.message : e))); } st.disabled = false; };
     const sk = el("button", "Sicherung laden (Gedächtnis und Aufträge als Datei)", "bar-knopf"); sk.type = "button";
     sk.onclick = async () => { sk.disabled = true; try { const r = await fetch("/api/sicherung", { headers: { authorization: "Bearer " + await idToken() } }); if (!r.ok) throw new Error(r.status); const b = await r.blob(), a = el("a"); a.href = URL.createObjectURL(b); a.download = "ki-zentrale-sicherung-" + new Date().toISOString().slice(0, 10) + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) { erg.replaceChildren(el("p", "Sicherung fehlgeschlagen: " + (e && e.message ? e.message : e))); } sk.disabled = false; };
     p.append(st, sk, el("a", "Hilfe: was kann was?", "", { href: "/konsole/hilfe", target: "_blank", rel: "noopener" }), erg);
