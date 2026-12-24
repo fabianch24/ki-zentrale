@@ -2,6 +2,7 @@
 /website/
 /kern/material.mjs
 /kern/projekt.mjs
+/kern/skills.mjs
 node_modules/
 __pycache__/
 .netlify/

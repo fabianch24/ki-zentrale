@@ -17,6 +17,8 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **Skills über den Connector (24.12.2026, live):** skills-mcp.mjs liefert `.claude/skills/` nach MCP 2026-07-28 (server/discover, skills/list, skills/get, resources/read); Claude-Chats und Claude Code ab 2.1.331 laden sie ohne Regel. Ältere Clients bleiben beim alten Weg (initialize). Neuer Skill: Ordner anlegen, neu veröffentlichen. Kopf nur einfache Zeilen (bauen.py prüft). Test tests/skills_mcp_test.mjs.
+- Fehlergründe stehen seit 24.12. im Protokoll (Feld f), sichtbar in `wochenrueckblick` und in der Konsole beim Aufruf.
 - **Gedächtnisnetz pflegt sich selbst (24.12.2026, Fabian):** `projektAbgleich` in anschluss.mjs holt höchstens stündlich (Arbeiter, gedaechtnis_suchen) je Repo die letzte Änderung und „## Offen“ aus UEBERGABE.md an den Projektknoten (Fakten mit „(auto“; Handeinträge bleiben). Neues Projekt: REPOS und PROJEKT_KNOTEN ergänzen. Darum in jeder UEBERGABE.md den Abschnitt „## Offen“ aktuell halten.
 - **Fest wie eine App (24.12.2026, Fabian: für alle Apps):** jede Ansicht behält ihre Stelle (auch nach Neuladen), Zurück-Wischen schließt erst Menü/Blatt/Seite, dann die Unterseite (konsole-ui.js, Verlauf), kein Ziehen-zum-Neuladen, Netz wird nur bei Größenänderung neu gezeichnet, Firestore-Daten liegen auf dem Gerät (sofort gefüllt). Neue Fenster immer über `ebene()` anmelden.
 - **Neues Aussehen und App-Bedienung (22./23.12.2026, Nachtschicht, Fabian):** Start ist Geminis Entwurf 2 „Kommandobrücke“ (Netz als Bühne, Bernstein/Glut, Syne, Instrument Serif, IBM Plex Mono). Keine lange Seite und kein Reiterbalken mehr: Unterseiten Aufträge, Gedächtnis (Liste), Aktivität mit „‹ Start“; Seltenes im Menü ⋯ oben rechts; je Eintrag ⋯ bzw. langes Drücken/Rechtsklick. Am PC (ab 1100 px) füllt das Netz den Bildschirm. Löst die Regel vom 14.12. („alles auf einer Seite“) in dieser Form ab. Entwürfe: Drive Claude/Koordinator/design/gemini-2026-12-22-frei.
@@ -58,7 +60,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 `.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
 
 ## Offen
-- Prüfen: Skills direkt über den Connector ausliefern („Skills over MCP“, claude.com/docs/connectors/building/skills), dann erscheinen sie in jedem Projekt von selbst.
+- Prüfen, ob Claude die eigenen Skills von selbst lädt (kann nach dem 24.12. bis zu einem Tag dauern): im Protokoll steht dann skill_holen mit dem Skill-Namen.
 - Fabian prüft das neue Aussehen der Konsole mit seiner Anmeldung.
 
 ## Testanleitung (16.12.2026)
