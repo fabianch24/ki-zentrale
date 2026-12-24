@@ -400,5 +400,10 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const Fälle = [{}, { suche: 5, text: {}, frage: [], anzahl: "abc", pfad: null }, { text: "x".repeat(200000), frage: "y".repeat(50000), suche: "z".repeat(50000), pfad: "../../etc/passwd", repo: "gibtesnicht" }, { suche: "'; DROP --", thema: "<script>alert(1)</script>", url: "javascript:alert(1)" }];
   for (const w of liste) for (const [i, fall] of Fälle.entries()) { try { const r = await ruf(w.name, fall); if (!r || !Array.isArray(r.content) || typeof r.content[0].text !== "string") schlecht.push(w.name + "#" + i + " ohne geordnete Antwort"); } catch (e) { schlecht.push(w.name + "#" + i + " " + e.message); } }
   ok(!schlecht.length, "Randfälle: " + schlecht.slice(0, 5).join("; ")); }
+{ await ruf("gedaechtnis_merken", { knoten: [{ n: "Abgabe Probe 2099-01-01", typ: "termin" }, { n: "Punkt Probe", typ: "aufgabe" }] });
+  const vor = (await ruf("tagesstart", { voll: true })).content[0].text;
+  await ruf("gedaechtnis_merken", { knoten: [{ n: "Abgabe Probe 2099-01-01", f: ["Erledigt: hochgeladen"] }, { n: "Punkt Probe", f: ["erledigt am 25.12."] }] });
+  const nach = (await ruf("tagesstart", { voll: true })).content[0].text;
+  ok(/Abgabe Probe/.test(vor) && /Punkt Probe/.test(vor) && !/Abgabe Probe/.test(nach) && !/Punkt Probe/.test(nach), "Erledigte Termine und Punkte erinnern nicht mehr"); }
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);
