@@ -6,6 +6,10 @@ description: Nutzen für jede 3D-Szene, 3D-Animation oder 3D-Spiel im Browser (t
 
 Ausführliche Anleitungen (MIT, 18 Stück, Stand three.js r188): github.com/CloudAI-X/threejs-skills. Nur die passende holen: `https://raw.githubusercontent.com/CloudAI-X/threejs-skills/HEAD/skills/threejs-<thema>/SKILL.md` (fundamentals, lighting, materials, animation, interaction, performance, shaders, postprocessing, loaders, asset-pipeline). Vor Code die aktuelle Version mit `npm view three version` prüfen.
 
+## Vorgehen
+- In Stufen bauen, nach jeder starten und Konsole prüfen: Szene und Kamera, dann Figuren, dann Bewegung, dann Bedienung, zuletzt Feinschliff.
+- Referenzbild vom echten Ding besorgen (Halle, Netz, Körperhaltung) und daneben vergleichen.
+
 ## Aussehen (macht den Unterschied zum „Klötzchen“-Look)
 - Echte Maße in Metern. Kanten runden (RoundedBoxGeometry), Figuren aus Kapseln oder fertige CC0-Modelle (GLB: Quaternius, Kenney, Poly Haven), Lizenz notieren.
 - Licht: Hemisphere plus eine Richtungssonne mit weichem Schatten; `toneMapping = ACESFilmicToneMapping`; für Glanz eine Umgebung (RoomEnvironment).
@@ -19,4 +23,5 @@ Ausführliche Anleitungen (MIT, 18 Stück, Stand three.js r188): github.com/Clou
 1. Im Code eine Funktion anbieten, die auf eine Zeit und Kamera springt: `window.zeige(t, ansicht)`; Zeichenschleife im Test anhalten.
 2. Playwright (WebGL läuft im Container ohne Grafikkarte): 3 bis 4 Zeitpunkte aus 2 Blickwinkeln, Handybreite.
 3. Bilder ansehen: Schwebt etwas? Durchdringungen? Proportionen? Ball und Hände am selben Punkt? Verbessern und wiederholen, mindestens zwei Runden.
-4. Echte Bildrate nur auf einem echten Handy: als ungeprüft nennen.
+4. Zusätzlich per Code messen: Füße auf Bodenhöhe, nichts außerhalb des Bildausschnitts, Ball trifft die Hand (Abstand in Metern).
+5. Echte Bildrate nur auf einem echten Handy: als ungeprüft nennen.
