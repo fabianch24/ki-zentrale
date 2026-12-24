@@ -25,9 +25,10 @@ const holen = async (url, opt = {}) => {
 };
 const blobs = {};
 const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
-const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort", id: "gem" }) } };
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => /Du arbeitest Fabian zu/.test(an.system) && /Mach das Fenster auf/.test(an.nachrichten[0].text) ? { text: "AN_CLAUDE: Fenster am PC öffnen", id: "x" } : ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort", id: "gem" }) } };
 const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
 ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
+ok(["kannst du claude öffnen", "bitte ändere die Überschrift", "Öffne am PC den Ordner", "behebe das"].every((x) => A.intern.route(x) === "claude") && ["was wären die nächsten sinnvollen Schritte", "Erkläre Epik und Dramatik", "Schreibe eine Testnachricht"].every((x) => A.intern.route(x) === "gemini"), "Router: Handlungen an Claude, auch mit Umlaut am Wortanfang");
 ok((await A.arbeiter()).includes("kein Zugang"), "Ohne gemerkten Zugang passiert nichts");
 blobs.zugang = JSON.stringify({ rt: "rt", uid: "u1" });
 const r = await A.arbeiter();
@@ -49,7 +50,9 @@ ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldu
 ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
 ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
+doc.eintraege.zfen = { x: "Mach das Fenster auf", an: "auto", s: "offen", t: 2 };
 blobs.arbeiterlauf = "0"; await A.arbeiter();
+ok(e.zfen.s === "offen" && e.zfen.an === "claude" && /Fenster am PC öffnen/.test(e.zfen.r), "Gemini kann es nicht: Auftrag geht an Claude statt als erledigt zu gelten");
 ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
 const lk = await A.intern.werkzeug("lernkarten", { thema: "Morpheme", text: "Ein Morphem ist die kleinste bedeutungstragende Einheit (Folie 26).", anzahl: 5 }, zg);
 ok(/^1 Karten/.test(lk) && /Was ist ein Morphem/.test(lk) && /"ungeprueft":true/.test(lk), "lernkarten: JSON aus der Modellantwort, leere Karten verworfen");
