@@ -745,10 +745,13 @@ authM.onAuthStateChanged(auth, zeige);
     }
     // Warnungen zuerst („Achtung:“, „Falle:“); Treffer mit allen Fakten, Nachbarn nur mit den ersten (Abruf in Stufen, spart Tokens); voll = alles
     const warn = (x) => (x.f || []).some((f) => /^(achtung|falle)\b/i.test(f)), sortF = (x) => [...(x.f || [])].sort((p, q) => /^(achtung|falle)\b/i.test(q) - /^(achtung|falle)\b/i.test(p));
-    const reihe = [...nachbarn].filter((id) => N.knoten[id]).sort((p, q) => warn(N.knoten[q]) - warn(N.knoten[p]));
-    const zeilen = reihe.slice(0, anzahl * 2).map((id) => { const x = N.knoten[id], treffer = voll || !woerter.length || auswahl.includes(id), f = sortF(x).map((t) => (treffer ? t : t.slice(0, 70))).slice(0, treffer ? 12 : 1);
+    // Erst alle Treffer sichern, dann Nachbarn bis zur Grenze auffüllen (Warnungen zuerst), damit kein Treffer hinter Nachbarn herausfällt
+    const vorne = (l) => l.filter((id) => N.knoten[id]).sort((p, q) => warn(N.knoten[q]) - warn(N.knoten[p])), treff = new Set(auswahl);
+    const reihe = vorne([...auswahl, ...vorne([...nachbarn].filter((id) => !treff.has(id)))].slice(0, anzahl * 2)), gezeigt = new Set(reihe);
+    const zeilen = reihe.map((id) => { const x = N.knoten[id], treffer = voll || !woerter.length || auswahl.includes(id), f = sortF(x).map((t) => (treffer ? t : t.slice(0, 70))).slice(0, treffer ? 12 : 1);
       return "- " + x.n + " (" + x.typ + (x.p ? " · " + x.p : "") + (x.a && x.a.length ? "; auch: " + x.a.join(", ") : "") + ")" + (f.length ? ": " + f.join(" · ") : "") + (voll && (x.frueher || []).length ? " [früher: " + x.frueher.slice(-3).join(" · ") + "]" : "") + (!treffer && (x.f || []).length > 1 ? " … +" + (x.f.length - 1) + " mehr (voll: true)" : ""); });
-    const kanten = N.kanten.filter((x) => nachbarn.has(x.von) && nachbarn.has(x.zu)).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, 60).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
+    // Kanten nur zwischen gezeigten Knoten; bei einer Suche nur die an einem Treffer (spart bei jedem Aufruf Tokens, voll: true zeigt mehr)
+    const kanten = N.kanten.filter((x) => gezeigt.has(x.von) && gezeigt.has(x.zu) && (voll || !woerter.length || treff.has(x.von) || treff.has(x.zu))).sort((a, b) => staerke(b) - staerke(a) || (b.t || 0) - (a.t || 0)).slice(0, voll ? 60 : 20).map((x) => "- " + ((N.knoten[x.von] || {}).n || x.von) + " → " + x.rel + " → " + ((N.knoten[x.zu] || {}).n || x.zu) + (staerke(x) >= 2 ? " (Stärke " + staerke(x) + ")" : "") + (x.k !== "EXTRACTED" ? " [" + x.k + "]" : ""));
     return (zeilen.length ? "Knoten:\n" + zeilen.join("\n") : "Keine passenden Knoten.") + (kanten.length ? "\n\nKanten:\n" + kanten.join("\n") : "") + "\n\n(" + ids.length + " Knoten, " + N.kanten.length + " Kanten insgesamt)";
   }
 

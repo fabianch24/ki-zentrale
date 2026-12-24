@@ -49,6 +49,12 @@ const NZ = { knoten: { a: { n: "Prüfungsanmeldung", typ: "termin", f: ["bis 31.
 ok(/Prüfungsanmeldung/.test(A.intern.netzText(NZ, "Wann ist die Klausur-Anmeldung?", 3, false)), "Suche: Synonym Klausur findet Prüfungsanmeldung");
 ok(/Kraftbuch/.test(A.intern.netzText(NZ, "Trainingsplänen", 3, false)) && /Netlify/.test(A.intern.netzText(NZ, "veröffentlichen", 3, false)), "Suche: Wortstamm und Umlaut (Trainingspläne, veröffentlichen)");
 ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "Suche: kein Treffer bleibt kein Treffer");
+{ // Sparsam: viele Nachbarn verdrängen keinen Treffer, Kanten nur an Treffern und höchstens 20
+  const G = { knoten: { h: { n: "Zielknoten", typ: "ding", f: ["x"] } }, kanten: [] };
+  for (let i = 0; i < 40; i++) { G.knoten["n" + i] = { n: "Nachbar" + i, typ: "ding", f: ["Achtung: y"] }; G.kanten.push({ von: "h", zu: "n" + i, rel: "hat", z: 1 }); if (i) G.kanten.push({ von: "n" + (i - 1), zu: "n" + i, rel: "neben", z: 9 }); }
+  const t = A.intern.netzText(G, "Zielknoten", 6, false), v = A.intern.netzText(G, "Zielknoten", 6, true);
+  ok(/- Zielknoten/.test(t) && !/→ neben →/.test(t) && (t.match(/→ hat →/g) || []).length === 11 && /→ neben →/.test(v), "Suche: Treffer bleibt, Kanten nur an Treffern, voll zeigt mehr");
+}
 ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
 doc.eintraege.zfen = { x: "Mach das Fenster auf", an: "auto", s: "offen", t: 2 };
 blobs.arbeiterlauf = "0"; await A.arbeiter();
