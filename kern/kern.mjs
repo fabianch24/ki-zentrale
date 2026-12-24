@@ -357,7 +357,7 @@ Regeln:
 - k: EXTRACTED = Fabian hat es selbst gesagt. INFERRED = naheliegend geschlossen. AMBIGUOUS = unsicher.
 - Speichere nie Passwörter, Schlüssel, Konto-, Karten- oder Ausweisnummern und keine Gesundheitsdaten.
 - Nichts Neues: {"knoten": [], "kanten": []}`;
-const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesung", "literatur", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding", "entscheidung", "idee", "fakt", "lektion", "frage", "fehler", "werkzeug", "quelle"], NETZ_PROJEKTE = ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium", "privat", "allgemein"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
+const NETZ_TYPEN = ["person", "ort", "organisation", "projekt", "fach", "vorlesung", "literatur", "konzept", "vorliebe", "ziel", "termin", "aufgabe", "ordner", "datei", "regel", "ding", "entscheidung", "idee", "fakt", "lektion", "frage", "fehler", "werkzeug", "quelle"], NETZ_PROJEKTE = ["klausurtrainer", "kraftbuch", "ki-zentrale", "volleyball", "studium", "privat", "allgemein"], NETZ_K = ["EXTRACTED", "INFERRED", "AMBIGUOUS"];
 // Säubert den Vorschlag eines Modells für das Gedächtnis-Netz: nur bekannte Felder, begrenzte Mengen und Längen.
 export function netzSauber(j, g = { knoten: 10, kanten: 12 }) { // Claude-Anschluss darf mehr auf einmal (Ordnerstruktur)
   const text = (x, max) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");

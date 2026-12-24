@@ -30,7 +30,8 @@ def material():
 # aller drei Repos. So muss eine Claude-Sitzung ohne Klon keine ganzen Dateien lesen. Kraftbuch: ../kraftbuch oder KRAFTBUCH.
 DOKU = [("klausurtrainer", "Klausurtrainer", ["UEBERGABE.md"]),
         ("kraftbuch", "Kraftbuch", ["UEBERGABE.md", "LIESMICH.md", "doku/aenderungen.md"]),
-        ("ki-zentrale", "KI-Zentrale", ["UEBERGABE.md", "LIESMICH.md"])]
+        ("ki-zentrale", "KI-Zentrale", ["UEBERGABE.md", "LIESMICH.md"]),
+        ("volleyball", "Sideout (Volleyball)", ["UEBERGABE.md", "konzept.md"])]
 
 
 def doku(kt):
@@ -40,7 +41,8 @@ def doku(kt):
     kopf, rest = open(ziel, encoding="utf-8").read().split("export default ", 1)
     daten = json.loads(rest.strip().rstrip(";"))
     wurzeln = {"klausurtrainer": kt, "ki-zentrale": HIER,
-               "kraftbuch": os.path.abspath(os.environ.get("KRAFTBUCH") or os.path.join(HIER, "..", "kraftbuch"))}
+               "kraftbuch": os.path.abspath(os.environ.get("KRAFTBUCH") or os.path.join(HIER, "..", "kraftbuch")),
+               "volleyball": os.path.abspath(os.environ.get("VOLLEYBALL") or os.path.join(HIER, "..", "volleyball"))}
     neu = 0
     for repo, name, dateien in DOKU:
         for datei in dateien:

@@ -6,7 +6,7 @@ import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber
 import { zeigeDoku } from "/konsole-doku.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
-const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "studium", name: "Studium" }];
+const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
 const KIS = [["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"]];
 const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
 const WOCHE = 7 * 864e5;

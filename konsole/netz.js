@@ -7,7 +7,7 @@ import { menue, ebene } from "/konsole-ui.js";
 const TYP = { person: "Person", ort: "Ort", organisation: "Organisation", projekt: "Projekt", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff",
   vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges", entscheidung: "Entscheidung", idee: "Idee", fakt: "Fakt", lektion: "Lektion", frage: "Frage", fehler: "Fehler", werkzeug: "Werkzeug", quelle: "Quelle" };
 const ARBEIT = new Set(["ordner", "datei"]), NABE = new Set(["projekt", "organisation", "ort", "person", "aufgabe"]);
-const PROJ = { klausurtrainer: ["Klausurtrainer", "#ffba5c"], kraftbuch: ["Kraftbuch", "#7be3b5"], "ki-zentrale": ["KI-Zentrale", "#d9f95c"], studium: ["Studium", "#ff6b4a"], privat: ["Privat", "#c9a2ff"], allgemein: ["Allgemein", "#b7a58c"] };
+const PROJ = { klausurtrainer: ["Klausurtrainer", "#ffba5c"], kraftbuch: ["Kraftbuch", "#7be3b5"], "ki-zentrale": ["KI-Zentrale", "#d9f95c"], volleyball: ["Sideout", "#6fb8ff"], studium: ["Studium", "#ff6b4a"], privat: ["Privat", "#c9a2ff"], allgemein: ["Allgemein", "#b7a58c"] };
 const norm = (x) => "-" + String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 
