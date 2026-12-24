@@ -180,6 +180,10 @@ ok(!vy.isError && /Antwort von Gemini/.test(vy.content[0].text) && /YouTube dire
 globalThis.__haengt = true;
 const vzz = await ruf("video_ansehen", { url: "https://youtu.be/dQw4w9WgXcQ", frage: "Zeitüberschreitung?" });
 globalThis.__haengt = false;
+globalThis.__haengt = true;
+const fl = await ruf("ki_frage", { aufgabe: "Kurz: was ist ein Morphem?", modell: "gemini-flash" });
+globalThis.__haengt = false;
+ok(!fl.isError && /Antwort von/.test(fl.content[0].text) && /Ersatz: Gemini Flash war nicht rechtzeitig/.test(fl.content[0].text), "ki_frage: hängt das gewählte Modell, antwortet ein schnelles Ersatzmodell");
 ok(!vzz.isError && /Antwort von Gemini/.test(vzz.content[0].text) && /flash-lite/.test(vzz.content[0].text), "video_ansehen: Flash zu langsam, automatisch Flash-Lite");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
