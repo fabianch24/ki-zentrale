@@ -134,6 +134,7 @@ export async function schreibeNetz(fs, ref, holeNetz, neu, text) {
 
 /* ---- Fristen: Countdown (nur hier im Bearbeiten-Bereich, nie auf der Hauptseite) ---- */
 export function frist(k, jetzt = new Date()) {
+  if ((k.f || []).some((f) => /^erledigt\b/i.test(String(f).trim()))) return null;
   const heute = Date.UTC(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate()), alle = [];
   for (const f of [k.n, ...(k.f || [])]) for (const m of String(f || "").matchAll(/(\d{4})-(\d{2})-(\d{2})/g)) { const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); if (new Date(t).getUTCDate() === +m[3]) alle.push(t); }
   if (!alle.length) return null;

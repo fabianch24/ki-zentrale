@@ -115,7 +115,7 @@ const WERKZEUGE = [
     description: "In der App als falsch oder unklar gemeldete Aufgaben (Kennung, Grund, Datum). Korrigieren in src/inhalt/<fach>/vNN.py/.json oder in src/daten.py unter OHNE; danach nimmt Fabian die Meldung zurück.",
     inputSchema: { type: "object", properties: {} } },
   { name: "gedaechtnis_merken", title: "Im Gedächtnis ergänzen",
-    description: "Ergänzt das gemeinsame Gedächtnis um Knoten (n, typ, p = Projekt (auch volleyball = App Sideout), a = Aliase, f = Fakten) und Kanten (von, zu, rel). Gleiche Namen werden ein Knoten, wiederholte Kanten stärker. Nur Gesagtes oder Eindeutiges (EXTRACTED), sonst INFERRED. Typen z. B. entscheidung, regel, vorliebe, idee, fakt, lektion, frage, aufgabe, termin (Datum JJJJ-MM-TT).",
+    description: "Ergänzt das gemeinsame Gedächtnis um Knoten (n, typ, p = Projekt (auch volleyball = App Sideout), a = Aliase, f = Fakten) und Kanten (von, zu, rel). Gleiche Namen werden ein Knoten, wiederholte Kanten stärker. Nur Gesagtes oder Eindeutiges (EXTRACTED), sonst INFERRED. Typen z. B. entscheidung, regel, vorliebe, idee, fakt, lektion, frage, aufgabe, termin (Datum JJJJ-MM-TT). Termin oder offener Punkt erledigt: am Knoten den Fakt „Erledigt: <wann, Beleg>“ ergänzen, dann erinnert nichts mehr.",
     inputSchema: { type: "object", properties: {
       knoten: { type: "array", maxItems: 40, items: { type: "object", properties: { n: { type: "string" }, typ: { type: "string" }, p: { type: "string", description: "Projekt: klausurtrainer, kraftbuch, ki-zentrale, studium, privat oder allgemein" }, a: { type: "array", items: { type: "string" } }, f: { type: "array", items: { type: "string" } }, ersetzt: { type: "array", items: { type: "string" }, description: "Ausschnitte überholter Fakten dieses Knotens (wandern nach „früher“)." } }, required: ["n"] } },
       kanten: { type: "array", maxItems: 60, items: { type: "object", properties: { von: { type: "string" }, zu: { type: "string" }, rel: { type: "string" }, k: { type: "string", enum: ["EXTRACTED", "INFERRED", "AMBIGUOUS"] } }, required: ["von", "zu", "rel"] } } } } },
@@ -322,6 +322,8 @@ export const VORLAGEN = {
   massenarbeit: { beschreibung: "Viel Arbeit an kostenlose Modelle abgeben", argumente: [{ name: "aufgabe", description: "Aufgabe", required: true }], text: (a) => "Gib diese Arbeit an ki_frage (pruefen: true) oder ki_rat ab und lies das Ergebnis nur gegen: " + (a.aufgabe || "?") },
 };
 // Pfade im Repository: keine Sprünge nach oben, nichts unter .git
+// Termin oder offener Punkt gilt als erledigt, wenn ein Fakt mit „Erledigt“ beginnt (nichts wird gelöscht)
+export const istErledigt = (k) => (k && k.f || []).some((f) => /^erledigt\b/i.test(String(f).trim()));
 export const repoPfadOk = (p) => typeof p === "string" && /^[\w.][\w ./()+-]{0,200}$/.test(p) && !p.split("/").some((t) => t === ".." || t === "." || t === "") && !/^\.git(\/|$)/.test(p);
 // Was nach einem Schlüssel aussieht, kommt nie ins Repository
 export const siehtGeheimAus = (s) => /AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{40,}|\bsk-(?:or-|proj-)?[0-9A-Za-z_-]{30,}|\bgsk_[0-9A-Za-z]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(String(s));
@@ -851,9 +853,9 @@ authM.onAuthStateChanged(auth, zeige);
     if (name === "tagesstart") { // ab 13.12.2026
       const { netz } = await netzLesen(a), heute = new Date(tagDe(jetzt())).getTime(), proj = text(arg.projekt, 40), knoten = Object.values(netz.knoten || {});
       const fristen = [];
-      for (const k of knoten) if (k.typ === "termin" && (!proj || !k.p || k.p === proj)) for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); if (t >= heute) fristen.push({ t, n: String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), tage: Math.round((t - heute) / 864e5) }); break; } }
+      for (const k of knoten) if (k.typ === "termin" && !istErledigt(k) && (!proj || !k.p || k.p === proj)) for (const f of [k.n, ...(k.f || [])]) { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (m) { const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); if (t >= heute) fristen.push({ t, n: String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}\s*/, " ").trim(), tage: Math.round((t - heute) / 864e5) }); break; } }
       fristen.sort((x, y) => x.t - y.t);
-      const punkte = knoten.filter((k) => (k.typ === "frage" || k.typ === "aufgabe") && (!proj || k.p === proj));
+      const punkte = knoten.filter((k) => (k.typ === "frage" || k.typ === "aufgabe") && !istErledigt(k) && (!proj || k.p === proj));
       let auftraege = "";
       try { auftraege = await werkzeug("auftraege_lesen", {}, a); } catch (e) { auftraege = "(Aufträge nicht lesbar)"; }
       let mails = ""; // ab 14.12.2026: ungelesene Uni-Mails der letzten 3 Tage (nur lesen, bei Fehler still)
@@ -1731,7 +1733,7 @@ authM.onAuthStateChanged(auth, zeige);
             if (ids.length > 400) await holen(netzUrl(uid, "protokoll") + "?" + ids.slice(300, 600).map((i) => "updateMask.fieldPaths=e." + i).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: {} }), signal: AbortSignal.timeout(6000) }); }
         }
         const { netz } = await netzLesen(A), heute0 = new Date(heuteTag).getTime(), fr = [];
-        for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin") for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }
+        for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin" && !istErledigt(k)) for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }
         for (const { k, tage, d } of fr.slice(0, 3)) {
           let h = 0; for (const c of String(k.n)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
           await neuerAuftrag("fw" + d.replace(/-/g, "") + h.toString(36), { x: "Frist " + (tage === 0 ? "heute" : "in " + tage + (tage === 1 ? " Tag" : " Tagen")) + " (" + d + "): " + text(String(k.n).replace(/\s*\d{4}-\d{2}-\d{2}/, ""), 160) + (k.p ? " (" + k.p + ")" : "") + ". Mach daraus eine kurze Checkliste: was ist bis dahin zu tun, welche Unterlagen helfen? Nichts erfinden.", an: "gemini", s: "offen", t: jetzt(), ...(k.p ? { p: k.p } : {}) });

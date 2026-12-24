@@ -53,6 +53,7 @@ pruefe(knotenSpeichern(N0, null, { n: "x", typ: "unsinn", p: "volleyball" }).net
   pruefe(frist(k("Abgabe 2026-12-22"), heute).text === "heute" && frist(k("2026-12-23"), heute).text === "morgen" && frist(k("2027-01-13"), heute).tage === 22 && frist(k("2026-12-20"), heute).text === "vor 2 Tagen", "Countdown");
   pruefe(frist(k("Klausur 2027-02-11", "alt 2026-01-01", "2027-02-12"), heute).tage === 51 && frist(k("ohne Datum"), heute) === null && frist(k("2027-02-30"), heute) === null, "nächstes Datum, ungültige zählen nicht");
   pruefe(fristRang(k("2026-12-23"), heute) < fristRang(k("2027-01-13"), heute) && fristRang(k("2027-01-13"), heute) < fristRang(k("2026-12-20"), heute) && fristRang(k("2026-12-20"), heute) < fristRang(k("x"), heute), "Reihenfolge");
+  pruefe(frist(k("Abgabe 2027-01-13", "Erledigt: hochgeladen"), heute) === null, "erledigt zählt nicht mehr");
 }
 
 // Ab 22.12.2026: Änderungen aus der Konsole legen sich auf den frischen Serverstand
