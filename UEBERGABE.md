@@ -56,7 +56,6 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 
 ## Offen
 - Fabian prüft das neue Aussehen der Konsole mit seiner Anmeldung.
-- Codex am PC anbinden (zwei Befehle oben bei „Offen nach Konzept“).
 
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
