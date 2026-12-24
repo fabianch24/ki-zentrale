@@ -38,6 +38,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 /* ---- Start: die Kommandobrücke ---- */
 .karte,.frage-karte{background:var(--glas);border:1px solid var(--line);border-radius:var(--r2);padding:14px}
 .b-fragen{display:flex;flex-direction:column;gap:8px}.b-fragen:empty{display:none}
+.wartet-karte{flex:none}.wartet-karte p{margin:6px 0 0}
+.claude-start{display:block;margin-top:10px;padding:11px 16px;border-radius:99px;text-align:center;text-decoration:none;background:var(--acc);color:var(--acc-ink);font-weight:600}
 .frage-karte{border-color:rgba(255,186,92,.55)}.frage-karte p{margin:6px 0 0}
 .antwort{display:flex;gap:8px;margin-top:10px}.antwort input{flex:1}
 .b-neu{display:flex;flex-direction:column;gap:10px}.eingabe textarea{background:rgba(0,0,0,.35);border:1px solid var(--line);min-height:72px;margin-bottom:8px}
@@ -132,7 +134,7 @@ canvas{display:block;margin:8px auto;max-width:100%;border-radius:var(--r2)}
 .app[data-sicht=start] .app-inhalt{max-width:none;padding:0}
 .s-start{display:grid;height:100vh;padding:74px 22px 18px;gap:12px 14px;grid-template-columns:350px minmax(0,1fr) 280px;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:". . kis" ". . ." "fragen neu akt" "auf neu akt";pointer-events:none}
 .s-start>*{pointer-events:auto}.s-start>.b-netz{pointer-events:auto}
-.b-kis{grid-area:kis}.b-fragen{grid-area:fragen;align-self:end;max-height:28vh;overflow:auto;position:relative;z-index:1}.b-neu{grid-area:neu;align-self:end;justify-self:center;width:100%;max-width:760px;position:relative;z-index:1}.b-auf{grid-area:auf;position:relative;z-index:1;max-height:50vh;overflow:auto}.b-akt{grid-area:akt;align-self:end;position:relative;z-index:1}.b-kis{position:relative;z-index:1}
+.b-kis{grid-area:kis}.b-fragen{grid-area:fragen;align-self:end;max-height:36vh;overflow:auto;position:relative;z-index:1}.b-neu{grid-area:neu;align-self:end;justify-self:center;width:100%;max-width:760px;position:relative;z-index:1}.b-auf{grid-area:auf;position:relative;z-index:1;max-height:50vh;overflow:auto}.b-akt{grid-area:akt;align-self:end;position:relative;z-index:1}.b-kis{position:relative;z-index:1}
 .b-netz{position:fixed;inset:0;height:auto;margin:0;z-index:0}
 .netz-oben{top:18px;left:390px;right:320px}
 .netz-zoom{right:18px;bottom:auto;top:46%;flex-direction:column}

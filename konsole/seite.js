@@ -114,13 +114,19 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     senden.onclick = () => { const v = ant.value.trim(); if (!v) return; senden.disabled = true; delete entwurf[x.id]; ant.blur(); fs.updateDoc(ref("auftraege"), new fs.FieldPath("eintraege", x.id, "x"), String(x.x || "").slice(0, 6000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), new fs.FieldPath("eintraege", x.id, "s"), "offen", new fs.FieldPath("eintraege", x.id, "e"), "").then(() => { if (danach) danach(); return sofort(); }).catch(() => { senden.disabled = false; }); };
     ant.onkeydown = (e) => { if (e.key === "Enter") senden.onclick(); };
     w.append(ant, senden); return w; };
+  // Aufträge „für Claude“ holt niemand von selbst ab (ein Abholer würde laufend Nutzung kosten). Der Link öffnet Claude mit fertigem Text,
+  // Fabian muss nur senden. In der Adresse steht nur fester Text und die Kennung, nie der Auftragstext.
+  const wartetClaude = (x) => (x.s || "offen") === "offen" && x.an === "claude";
+  const claudeStart = (id) => { const t = "Arbeite " + (id ? "den Auftrag " + id : "meine offenen Aufträge") + " aus der KI-Zentrale ab: auftraege_lesen (fuer: claude), mit auftrag_melden übernehmen und am Ende mit Ergebnis und Beleg erledigt melden.";
+    return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
     const b = blatt({ titel: "Auftrag", mehr: () => aktionen(x)().filter((a) => a.t !== "Öffnen").map((a) => ({ ...a, f: () => { b.schliesse(); a.f(); } })) }), k = b.koerper;
     k.append(el("p", [STAND[x.s || "offen"], AN[x.an] || x.an || "Egal", x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(" · "), "leise"), el("p", x.x || "", "voll"));
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.wer || "Ergebnis"), el("p", x.e, "voll"));
     if (x.s === "erledigt" && !x.b) k.append(el("p", "ohne Beleg", "leise"));
-    for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && (x.an === "claude" || x.an === "codex") ? "Wartet: Sag in einem Chat mit " + AN[x.an] + " „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
+    for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && x.an === "codex" ? "Wartet: Sag in einem Chat mit Codex „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
+    if (wartetClaude(x)) k.append(claudeStart(x.id), el("p", "Claude öffnet sich mit fertigem Text. Dort nur noch senden.", "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
@@ -158,6 +164,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     b.koerper.append(el("p", "Offene Aufträge für " + n + ": " + wartet, "leise"), el("p", "Diese Woche kostenlos erledigt: " + frei + " Aufträge, " + D.log.filter((e) => e.t > woche && e.m).length + " Aufrufe an kostenlose Modelle", "leise")); };
   ansichten.start = () => {
     fragenBox.replaceChildren(...D.auf.filter((x) => x.s === "frage").map((x) => { const k = el("div", "", "frage-karte"); k.append(el("h2", "Frage an dich"), el("p", String(x.e || x.x || "").slice(0, 300)), antwortFeld(x)); return halten(k, "Auftrag", aktionen(x)); }));
+    { const w = D.auf.filter(wartetClaude); if (w.length) { const k = el("div", "", "karte wartet-karte"); k.append(el("h2", "Wartet auf Claude"), el("p", w.length === 1 ? erste(w[0].x) : w.length + " Aufträge"), claudeStart(w.length === 1 ? w[0].id : "")); fragenBox.append(k); } }
     kiBox.replaceChildren(...KIS.map(([w, n]) => { const s = kiStand(w), alt = s.t ? Date.now() - s.t : 1e12, b = knopf("", () => kiBlatt(w, n), "ki", { "aria-label": n + ", zuletzt " + (s.t ? vor(s.t) : "nie") + (s.p != null ? ", " + s.p + " % genutzt" : "") }), bk = el("span", "", "ki-balken"), f = el("span"); f.style.width = (s.p || 0) + "%"; bk.append(f);
       b.append(el("span", "", "punkt ki-" + w), el("b", n), bk, el("span", s.p != null ? s.p + " %" : "", "ki-zahl"), el("span", alt < 6e5 ? "arbeitet" : alt < 864e5 ? "bereit" : "ruht", "ki-stand" + (alt < 6e5 ? " an" : ""))); return b; }));
     const rang = { frage: 0, arbeit: 1, offen: 2, erledigt: 3 }, l = D.auf.filter((x) => x.s !== "frage").sort((a, b) => (rang[a.s || "offen"] - rang[b.s || "offen"]) || ((b.te || b.t || 0) - (a.te || a.t || 0))), ul = el("ul", "", "liste"); ul.append(...l.slice(0, 3).map(auftragZeile));

@@ -76,6 +76,7 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   await bild("start"); await p.screenshot({ path: T + "/ganz-" + n + ".png", fullPage: true }); await quer("Start");
   pruefe(n, await p.locator(".s-start").isVisible() && await p.locator(".s-auf").isHidden(), "nur eine Ansicht auf einmal");
   pruefe(n, await p.locator(".frage-karte").count() === 1 && await p.locator(".ki").count() === 3 && await p.locator(".s-start .b-auf li").count() === 3 && await p.locator(".b-netz canvas").count() === 1, "Start: Rückfrage, drei KIs, drei Aufträge, Netz");
+  pruefe(n, /new\?q=.*a2/.test(await p.locator(".wartet-karte a.claude-start").getAttribute("href")) && !/Pausen/.test(decodeURIComponent(await p.locator(".wartet-karte a").getAttribute("href"))), "Start: wartender Claude-Auftrag mit Start-Link ohne Auftragstext");
   const ant = p.locator(".frage-karte input"); await ant.fill("halb getippt"); await p.evaluate(() => window.__fsxLog()); await warte(700);
   pruefe(n, await ant.inputValue() === "halb getippt" && await ant.evaluate((e) => document.activeElement === e), "neue Daten löschen die angefangene Antwort nicht");
   await ant.blur(); await p.evaluate(() => window.__fsxLog()); await warte(2200); pruefe(n, await ant.inputValue() === "halb getippt", "Entwurf bleibt nach Neuzeichnen");
