@@ -54,7 +54,11 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Video-Upload und mehr (13.12., ungetestet live): Konsole › Videos lädt MP4 (bis 500 MB, in 4-MB-Stücken über /api/video/start und /api/video/chunk) an die Gemini-Dateischnittstelle (48 Stunden gültig); `video_ansehen` mit `datei` oder `liste: true`. Neue Werkzeuge `web_lesen` (Webseite oder PDF, kostenloses Modell antwortet auf die Frage) und `video_lernzettel` (Lernzettel aus Video, mit speichern: true nach Studium/Claude/Lernzettel). Firebase Storage nicht genutzt (braucht Blaze).
 - Offen nach Konzept: Codex am PC (`codex mcp add ki-zentrale --url https://fabians-ki-zentrale.netlify.app/mcp`, dann `codex mcp login ki-zentrale`), Claude-Abholer als geplante Sitzung, Fristen-Wächter (Auftrag 3 Tage vorher), sanftes Vergessen, Diskussionsrunde, Bilder (Veo-Video: Werkzeug uebungsvideo, kostet, vorher fragen). Firestore-Regeln: `nutzer/{uid}/daten/{dokument}` gilt für Fabians Konto, deckt protokoll und auftraege ab (geprüft in src/firestore.rules des Klausurtrainers).
 
+## Eigene Skills (24.12.2026)
+`.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
+
 ## Offen
+- Prüfen: Skills direkt über den Connector ausliefern („Skills over MCP“, claude.com/docs/connectors/building/skills), dann erscheinen sie in jedem Projekt von selbst.
 - Fabian prüft das neue Aussehen der Konsole mit seiner Anmeldung.
 
 ## Testanleitung (16.12.2026)
