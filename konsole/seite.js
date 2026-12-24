@@ -120,7 +120,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.wer || "Ergebnis"), el("p", x.e, "voll"));
     if (x.s === "erledigt" && !x.b) k.append(el("p", "ohne Beleg", "leise"));
-    for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : ""]) if (t) k.append(el("p", t, "leise"));
+    for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && (x.an === "claude" || x.an === "codex") ? "Wartet: Sag in einem Chat mit " + AN[x.an] + " „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
