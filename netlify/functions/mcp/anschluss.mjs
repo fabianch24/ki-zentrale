@@ -797,9 +797,18 @@ authM.onAuthStateChanged(auth, zeige);
       }
       if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
       const erlaubt = new Set(I.status("besitzer", a).modelle.map((m) => m.id));
-      const r = arg.modell && erlaubt.has(arg.modell) ? await I.frageModell(arg.modell, anfrage(arg), ende)
-        : await I.rolle(arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende, wer: "besitzer" });
-      if (!arg.pruefen) return r.text + herkunft(r);
+      // Erster Versuch lässt 7 s übrig: ist er zu langsam oder sein Kontingent leer, antwortet noch ein schnelles Modell statt nur eine Fehlermeldung zu liefern.
+      const gewuenscht = arg.modell && erlaubt.has(arg.modell) ? arg.modell : "", frist = ende - 7000;
+      let r, ersatz = "";
+      try {
+        r = gewuenscht ? await I.frageModell(gewuenscht, anfrage(arg), frist)
+          : await I.rolle(arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende: frist, wer: "besitzer" });
+      } catch (e) {
+        if (!(e instanceof Fehler) || e.code === "keinmodell") throw e;
+        r = await I.rolle(["gemini-lite", "groq-gpt", "cf-gpt"], anfrage(arg), { ende, wer: "besitzer", ohne: gewuenscht ? [gewuenscht] : [] });
+        ersatz = "\n(Ersatz: " + (gewuenscht ? I.MODELLE[gewuenscht].name : "das erste Modell") + " war nicht rechtzeitig verfügbar.)";
+      }
+      if (!arg.pruefen) return r.text + herkunft(r) + ersatz;
       // Gegenprobe (ab 13.12.2026): ein Modell aus einer anderen Familie prüft die Antwort und nennt nur Fehler, Lücken und Ungenaues.
       const erste = I.MODELLE[r.id] ? I.MODELLE[r.id].familie : "", andere = I.ROLLEN.stimmen.find((id) => I.MODELLE[id] && I.MODELLE[id].familie !== erste && erlaubt.has(id));
       let pruef = "(Keine Gegenprobe möglich: kein Modell aus einer anderen Familie eingerichtet.)";
@@ -810,7 +819,7 @@ authM.onAuthStateChanged(auth, zeige);
           pruef = "Gegenprobe (" + (I.MODELLE[andere].name) + "): " + p.text.trim();
         } catch (e) { pruef = "(Gegenprobe fehlgeschlagen: " + meldung(e) + ")"; }
       }
-      return r.text + herkunft(r) + "\n\n" + pruef;
+      return r.text + herkunft(r) + ersatz + "\n\n" + pruef;
     }
     if (name === "ki_rat") {
       if (!text(arg.aufgabe, 10)) throw new Error("aufgabe fehlt");
