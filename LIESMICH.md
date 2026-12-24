@@ -11,6 +11,7 @@ Adressen: `/mcp` (alle Werkzeuge), `/mcp/klein` (Kernwerkzeuge), `/konsole` (Lei
 - `netlify/functions/mcp/anschluss.mjs`: Werkzeuge, OAuth, Konsolenseite, Server-Arbeiter. Nie ganz lesen (`grep -n`, Ausschnitte).
 - `netlify/functions/mcp/mcp.mjs`: welche Adressen an der Funktion hängen (neue Adresse hier eintragen, `tests/routen_test.mjs` prüft das).
 - `netlify/functions/mcp/instanz.mjs`, `anleitungen.mjs`, `unimail.mjs`: Instanz, Skills/Dateien/Doku, Uni-Mail.
+- `netlify/functions/mcp/skills-mcp.mjs`: eigene Skills (`.claude/skills/`, beim Bauen nach `kern/skills.mjs`) direkt über den Connector (MCP-Revision 2026-07-28); Claude lädt den passenden selbst.
 - `netlify/functions/gemini-arbeiter/` (alle 5 Min.: kostenlose Aufträge, Morgenbriefing um 5 Uhr, Montags-Wartung), `abholen-wache/`.
 - `kern/`: Modelle, Suche, Regeln (Kopie aus `klausurtrainer/netlify/functions/ki`, Änderungen gehen nicht automatisch hinüber).
   `kern/material.mjs` und `projekt.mjs` entstehen beim Bauen, nicht im Git.

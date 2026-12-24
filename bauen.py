@@ -4,7 +4,7 @@
 #      Beide Dateien bleiben in der Funktion (Server) und kommen nie nach website/, dort wären sie öffentlich.
 #   2. website/: kleine Startseite und das Firebase-SDK für die Anmeldeseite (/oauth/authorize).
 # Aufruf: python3 bauen.py   (ohne Klausurtrainer-Kopie: python3 bauen.py --ohne-material, nur für Tests der Website)
-import json, os, shutil, subprocess, sys
+import hashlib, json, os, shutil, subprocess, sys
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 ZIEL = os.path.join(HIER, "website")
@@ -63,6 +63,31 @@ def doku(kt):
 
 
 
+def skills():
+    """Eigene Skills (.claude/skills) als Modul für den Connector (skills-mcp.mjs): je Datei Adresse, Prüfsumme, Größe, Text."""
+    wurzel, liste = os.path.join(HIER, ".claude", "skills"), []
+    for name in sorted(os.listdir(wurzel)):
+        ordner, dateien = os.path.join(wurzel, name), []
+        for pfad, _, namen in sorted(os.walk(ordner)):
+            for n in sorted(namen):
+                if n.startswith("."):
+                    continue
+                roh = open(os.path.join(pfad, n), "rb").read()
+                rel = os.path.relpath(os.path.join(pfad, n), ordner).replace(os.sep, "/")
+                dateien.append({"uri": f"skill://{name}/{rel}", "digest": "sha256:" + hashlib.sha256(roh).hexdigest(), "size": len(roh),
+                                "mimeType": "text/markdown" if n.endswith(".md") else "text/plain", "text": roh.decode("utf-8")})
+        kopf = open(os.path.join(ordner, "SKILL.md"), encoding="utf-8").read().split("---\n")[1]
+        front = dict(z.split(": ", 1) for z in kopf.strip().splitlines())
+        # Nur einfache Zeilen "schlüssel: wert", damit YAML bei Claude dasselbe liest wie hier
+        assert front["name"] == name, f"{name}: name im Kopf passt nicht zum Ordner"
+        assert all(": " not in w and " #" not in w and w[0] not in "\"'[{&*!|>%@`" for w in front.values()), f"{name}: Wert im Kopf in YAML mehrdeutig"
+        liste.append({"uri": f"skill://{name}/SKILL.md", "frontmatter": front, "dateien": dateien})
+    os.makedirs(os.path.join(HIER, "kern"), exist_ok=True)
+    with open(os.path.join(HIER, "kern", "skills.mjs"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("export default " + json.dumps(liste, ensure_ascii=False) + ";\n")
+    print(f"Skills für den Connector: {len(liste)}")
+
+
 def website():
     shutil.rmtree(ZIEL, ignore_errors=True)
     os.makedirs(os.path.join(ZIEL, "firebase", FIREBASE_VERSION))
@@ -95,4 +120,5 @@ def website():
 if __name__ == "__main__":
     if "--ohne-material" not in sys.argv:
         material()
+    skills()
     website()

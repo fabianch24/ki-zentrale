@@ -380,6 +380,7 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
     c: { t: J - 3 * 86400000, wer: "gemini", w: "ki_frage", ms: 400, ok: true }, d: { t: J - 20 * 86400000, wer: "codex", w: "alt", ok: true }, kaputt: null };
   const b = A.intern.protokollBericht(e, 7, J);
   ok(/3 Aufrufe, 1 Fehler \(33 %\)/.test(b) && /claude 2, gemini 1/.test(b) && !/codex/.test(b) && /repo_lesen 2/.test(b) && /Letzte Fehler: 12-18 11:59 repo_lesen \(x\.js\)/.test(b) && /repo_lesen 1\.2 s \(2\)/.test(b), "Wochenrückblick: zählt je KI/Werkzeug, Fehlerquote, langsame und letzte Fehler, alte Zeilen fallen weg");
+  ok(/Letzte Fehler: .*ki_frage: Zeitüberschreitung/.test(A.intern.protokollBericht({ a: { t: J - 1000, wer: "claude", w: "ki_frage", ok: false, ms: 5, f: "Zeitüberschreitung" } }, 7, J)), "Wochenrückblick: Grund eines Fehlers");
   ok(/^Keine Protokollzeilen/.test(A.intern.protokollBericht({}, 7, J)) && /^Keine Protokollzeilen/.test(A.intern.protokollBericht(undefined, 7, J)), "Wochenrückblick: leeres Protokoll");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");

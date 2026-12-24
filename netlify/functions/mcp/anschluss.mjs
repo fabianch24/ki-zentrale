@@ -8,6 +8,7 @@
 // steckt verschlüsselt im Ausweis, damit die Zentrale das Gedächtnis als Fabian liest und schreibt (Firestore-Regeln wie in der App).
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, injektionHinweis, SKILL_QUELLEN } from "./anleitungen.mjs";
+import { istNeu, neueAnfrage } from "./skills-mcp.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
 // Fähigkeiten-Überblick der Konsole (14.12.2026): wird aus WERKZEUGE erzeugt, damit er immer aktuell ist. Gruppe und Satz stehen hier,
@@ -279,7 +280,7 @@ export function protokollBericht(eintraege, tage, jetztMs) {
     "Je KI: " + liste(zaehle("wer"), 6) + "\nJe Projekt: " + liste(zaehle("p"), 6) + "\nOft genutzt: " + liste(zaehle("w"), 8) +
     (langsam.length ? "\nLangsam (Ø Sekunden, Aufrufe): " + langsam.map(([w, s, n]) => w + " " + s + " s (" + n + ")").join(", ") : "") +
     "\nJe Tag: " + Object.entries(proTag).sort().map(([d, n]) => d.slice(5) + " " + n).join(", ") +
-    (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "")).join("; ") : "");
+    (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "") + (x.f ? ": " + x.f : "")).join("; ") : "");
 }
 export const KURZINFO = {
   repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
@@ -1636,11 +1637,11 @@ authM.onAuthStateChanged(auth, zeige);
   // nutzer/<uid>/daten/protokoll, Feld e.<kennung> {t, wer, w (Werkzeug), p (Projekt), ms, ok, n (Antwortgröße), q (kurze Anfrage)}. Nur Metadaten,
   // keine Antworten. Die Konsole liest live und räumt auf über 300 Zeilen auf. Fehler hier stören nie den Aufruf.
   const PROJEKT_VON = (name, arg) => (arg && REPOS.includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
-  async function protokoll(a, name, arg, ms, ok, n, modelle) {
+  async function protokoll(a, name, arg, ms, ok, n, modelle, grund) {
     if (!a || !a.rt) return;
     try {
       const id = jetzt().toString(36) + Math.random().toString(36).slice(2, 5), q = text(arg && (arg.suche || arg.frage || arg.pfad || arg.name || arg.ziel || arg.x || ""), 80);
-      const w = { t: jetzt(), wer: a.wer || "?", w: name, ms, ok, n, ...(PROJEKT_VON(name, arg) ? { p: PROJEKT_VON(name, arg) } : {}), ...(q ? { q } : {}), ...(modelle ? { m: modelle } : {}) };
+      const w = { t: jetzt(), wer: a.wer || "?", w: name, ms, ok, n, ...(PROJEKT_VON(name, arg) ? { p: PROJEKT_VON(name, arg) } : {}), ...(q ? { q } : {}), ...(modelle ? { m: modelle } : {}), ...(grund && !siehtGeheimAus(grund) ? { f: text(grund, 120) } : {}) };
       const tok = await firebaseIdToken(a.rt);
       await holen(netzUrl(a.uid, "protokoll") + "?updateMask.fieldPaths=e." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
         body: JSON.stringify({ fields: { e: { mapValue: { fields: { [id]: zuFirestore(w) } } } } }), signal: AbortSignal.timeout(3000) });
@@ -1777,6 +1778,8 @@ authM.onAuthStateChanged(auth, zeige);
     }
     return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "") + (wacht ? ", Wächter: " + wacht + " neu" : "");
   }
+  const SERVER_INFO = { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" };
+  const ANWEISUNG = "KI-Zentrale für Fabian (Klausurtrainer, Kraftbuch, KI-Zentrale, Sideout = Volleyball, Studium). Zuerst gedaechtnis_suchen statt Dateien lesen; Code: repo_lesen mit gliederung oder repo_suchen mit kontext statt ganzer Dateien; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes, nie Geheimnisse). Code (repo: klausurtrainer | kraftbuch | ki-zentrale | volleyball): in Teilen lesen, bei langen Texten mit frage (kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen. Aufträge: tagesstart zeigt offene Aufträge samt Vorarbeit, auftrag_melden schließt sie ab, auftrag_neu legt neue an. Arbeitswege: " + WEGE.map((x) => x[0] + " = " + x[1]).join(" ") +" Ändernde Werkzeuge (repo_aendern, ablage_aendern, github_starten, gedaechtnis_weg, gedaechtnis_pflegen) nur auf ausdrücklichen Wunsch.";
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: (m && m.id) ?? null, error: { code, message } });
     if (!m || typeof m !== "object" || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
@@ -1784,8 +1787,8 @@ authM.onAuthStateChanged(auth, zeige);
     if (m.method === "initialize") {
       const gewuenscht = m.params && m.params.protocolVersion;
       return antwort({ protocolVersion: VERSIONEN.includes(gewuenscht) ? gewuenscht : VERSIONEN[0], capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
-        serverInfo: { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" },
-        instructions: "KI-Zentrale für Fabian (Klausurtrainer, Kraftbuch, KI-Zentrale, Sideout = Volleyball, Studium). Zuerst gedaechtnis_suchen statt Dateien lesen; Code: repo_lesen mit gliederung oder repo_suchen mit kontext statt ganzer Dateien; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes, nie Geheimnisse). Code (repo: klausurtrainer | kraftbuch | ki-zentrale | volleyball): in Teilen lesen, bei langen Texten mit frage (kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen. Aufträge: tagesstart zeigt offene Aufträge samt Vorarbeit, auftrag_melden schließt sie ab, auftrag_neu legt neue an. Arbeitswege: " + WEGE.map((x) => x[0] + " = " + x[1]).join(" ") +" Ändernde Werkzeuge (repo_aendern, ablage_aendern, github_starten, gedaechtnis_weg, gedaechtnis_pflegen) nur auf ausdrücklichen Wunsch." });
+        serverInfo: SERVER_INFO,
+        instructions: ANWEISUNG });
     }
     if (m.method === "ping") return antwort({});
     if (m.method === "prompts/list") return antwort({ prompts: Object.entries(VORLAGEN).map(([name, v]) => ({ name, description: v.beschreibung, arguments: v.argumente })) });
@@ -1798,7 +1801,7 @@ authM.onAuthStateChanged(auth, zeige);
       try { let text, zk = null;
         if (speicher && ZWISCHEN.has(name) && !arg.frisch) { try { zk = await zwKey(name, arg); const g = JSON.parse((await speicher.lies(zk)) || "null"); if (g && jetzt() - g.t < 6 * 36e5) text = g.v + "\n\n[aus dem Zwischenspeicher, " + Math.round((jetzt() - g.t) / 60000) + " Min. alt; frisch: true holt neu]"; } catch (e) { zk = zk || null; } }
         if (text === undefined) { text = await werkzeug(name, arg, a); if (FREMDTEXT.has(name) && typeof text === "string" && !/INJEKTIONSVERDACHT|WARNUNG: Diese|WARNUNG: Der Text/.test(text)) text += injektionHinweis(text); if (zk && typeof text === "string" && text.length < 60000 && !/Fehler|nicht verfügbar|braucht/i.test(text.slice(0, 200))) { try { await speicher.schreib(zk, JSON.stringify({ t: jetzt(), v: text })); } catch (e) { /* Zugabe */ } } } if (text.length > 15000 && !arg.frage && /^(repo_lesen|unterlagen_lesen|ablage_lesen|web_lesen|datei_lesen)$/.test(name)) text += "\n\n[Tipp: über 15.000 Zeichen. Mit frage liest ein kostenloses Modell und du bekommst nur die Antwort, das spart Kontingent.]"; await protokoll(a, name, arg, Date.now() - t0, true, String(text).length, [...String(text).matchAll(/\n— .+? \(([^)\n]{2,60})\), [\d.]+ s/g)].map((x) => x[1]).slice(0, 4).join(",")); return antwort({ content: [{ type: "text", text }] }); }
-      catch (e) { await protokoll(a, name, arg, Date.now() - t0, false, 0); return antwort({ content: [{ type: "text", text: meldung(e) }], isError: true }); }
+      catch (e) { const grund = meldung(e); await protokoll(a, name, arg, Date.now() - t0, false, 0, "", grund.split(" Was tun:")[0]); return antwort({ content: [{ type: "text", text: grund }], isError: true }); }
     }
     return fehler(-32601, "Methode unbekannt");
   }
@@ -1812,6 +1815,10 @@ authM.onAuthStateChanged(auth, zeige);
     if (!a || I.zugang({ uid: a.uid, email: a.email || "" }) !== "besitzer") return ohne();
     await zugangMerken(a);
     let body; try { body = JSON.parse(await req.text()); } catch (e) { return json(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Kein JSON" } }); }
+    if (istNeu(body)) {
+      const aus = await neueAnfrage(body, { kopf: req.headers.get("mcp-protocol-version"), alt: (x) => rpc(x, a), anweisung: ANWEISUNG, server: SERVER_INFO, geladen: (name) => protokoll(a, "skill_holen", { name }, 0, true, 0) });
+      return aus.json ? json(aus.status, aus.json) : new Response(null, { status: aus.status });
+    }
     if (Array.isArray(body)) { const aus = (await Promise.all(body.slice(0, 20).map((x) => rpc(x, a)))).filter(Boolean); return aus.length ? json(200, aus) : new Response(null, { status: 202 }); }
     const aus = await rpc(body, a);
     return aus ? json(200, aus) : new Response(null, { status: 202 });
