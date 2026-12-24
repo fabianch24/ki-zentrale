@@ -3,7 +3,7 @@
    Gepflegt wird das Netz von den Werkzeugen gedaechtnis_* der KI-Zentrale (alle Projekte, alle KIs), nicht von dieser Seite.
    Dateien: Quelle konsole/netz.js, bauen.py kopiert sie nach website/konsole-netz.js. Keine fremde Bibliothek. */
 import { knotenFormular, knotenSpeichern, knotenLoeschen, kanteAnlegen, kanteLoeschen, findeKnoten, schreibeNetz } from "/konsole-edit.js";
-import { menue } from "/konsole-ui.js";
+import { menue, ebene } from "/konsole-ui.js";
 const TYP = { person: "Person", ort: "Ort", organisation: "Organisation", projekt: "Projekt", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff",
   vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges", entscheidung: "Entscheidung", idee: "Idee", fakt: "Fakt", lektion: "Lektion", frage: "Frage", fehler: "Fehler", werkzeug: "Werkzeug", quelle: "Quelle" };
 const ARBEIT = new Set(["ordner", "datei"]), NABE = new Set(["projekt", "organisation", "ort", "person", "aufgabe"]);
@@ -87,6 +87,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
   function zeichneAlles() {
     const N = Z.N, alle = Object.keys(N.knoten), grad = {}; for (const e of N.kanten) { grad[e.von] = (grad[e.von] || 0) + 1; grad[e.zu] = (grad[e.zu] || 0) + 1; }
     kopf.replaceChildren(); karte.hidden = !(Z.sel && N.knoten[Z.sel]);
+    if (!karte.hidden && !Z.ab) Z.ab = ebene(() => { Z.bearb = Z.form = null; waehle(null); }); else if (karte.hidden && Z.ab) { Z.ab(); Z.ab = null; }
     rahmen.replaceChildren(); chips.replaceChildren(); detail.replaceChildren(); lose.replaceChildren(); info.replaceChildren();
     if (!alle.length) { info.append(el("p", "Noch leer. Claude, Codex und Gemini füllen es über die Werkzeuge gedaechtnis_merken und gedaechtnis_weg.", "leise")); return; }
     const haupt = teile(N), arbeit = alle.filter((id) => ARBEIT.has(N.knoten[id].typ)).length;
@@ -102,6 +103,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
       for (const id of [...gewaehlt]) { if (hat.has(id)) continue; const nb = N.kanten.filter((e) => (e.von === id || e.zu === id) && bild.has(e.von) && bild.has(e.zu)).map((e) => (e.von === id ? e.zu : e.von)).sort((a, b) => (grad[b] || 0) - (grad[a] || 0))[0]; if (nb && runde === 0) gewaehlt.add(nb); else if (runde === 1) gewaehlt.delete(id); } }
     const ids = sort.filter((id) => gewaehlt.has(id)), drin = new Set(ids);
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
+    Z.b = wurzel.clientWidth; Z.h = wurzel.clientHeight;
     const B = Math.max(280, wurzel.clientWidth || 640), H = Math.max(280, wurzel.clientHeight || 460), sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
     const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
     rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
@@ -211,6 +213,6 @@ export function zeigeNetz(box, { fs, db, uid }) {
   const ab = fs.onSnapshot(ref, (d) => { const x = d.exists() ? d.data() : {}; Z.N = { knoten: x.knoten || {}, kanten: Array.isArray(x.kanten) ? x.kanten : [], t: x.t || 0 }; zeichneAlles(); },
     (e) => { wurzel.replaceChildren(el("p", "Gedächtnis nicht lesbar: " + e.code, "leise")); });
   zeichneAlles();
-  let rz = 0; const neuGroesse = () => { clearTimeout(rz); rz = setTimeout(() => { if (wurzel.isConnected) zeichneAlles(); }, 200); }; window.addEventListener("resize", neuGroesse);
+  let rz = 0; const neuGroesse = () => { clearTimeout(rz); rz = setTimeout(() => { if (wurzel.isConnected && wurzel.clientWidth && (wurzel.clientWidth !== Z.b || Math.abs(wurzel.clientHeight - Z.h) > 90)) zeichneAlles(); }, 200); }; window.addEventListener("resize", neuGroesse);
   return () => { ab(); window.removeEventListener("resize", neuGroesse); wurzel.remove(); };
 }
