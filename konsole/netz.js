@@ -176,6 +176,8 @@ export function zeigeNetz(box, { fs, db, uid }) {
         if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; } }
       ctx.globalAlpha = 1; ctx.font = "600 12px 'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace"; ctx.textAlign = "center"; ctx.lineJoin = "round";
       const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [], ZOOMNAH = blick.zoom > 1.8;
+      // Namen nicht hinter Suchfeld, Filtern und Karten setzen, die über dem Netz liegen
+      { const cr = c.getBoundingClientRect(); for (const o of document.querySelectorAll(".marke, .netz-oben>*, .netz-zoom, .b-fragen, .b-neu, .b-auf, .b-akt, .b-kis")) { const r = o.getBoundingClientRect(); if (r.width && r.height) belegt.push({ l: r.left - cr.left, r: r.right - cr.left, o: r.top - cr.top, u: r.bottom - cr.top }); } }
       for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i) || (ZOOMNAH && proj.get(i).z > -0.2)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
         const q = proj.get(id), name = N.knoten[id].n, t = name.length > 22 ? name.slice(0, 21) + "…" : name, w = ctx.measureText(t).width;
         const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 6), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
