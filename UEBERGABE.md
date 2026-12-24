@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **Wartende Claude-Aufträge (24.12.2026):** Startseite und Auftragsblatt zeigen „In Claude starten“ (claude.ai/new?q= mit festem Text und Kennung, nie Auftragstext); Fabian sendet nur noch. Automatischer Abholer bewusst nicht (laufende Nutzung).
 - **ki_frage mit Ersatz (24.12.2026):** Ist das erste oder gewählte Modell zu langsam oder leer, antwortet ein schnelles (7 s Reserve), die Antwort nennt den Ersatz.
 - **Konsolen-Aufträge (24.12.2026):** Handlungen (öffnen, ändern, am PC …) gehen an Claude; merkt Gemini erst beim Antworten, dass es das nicht kann, antwortet es AN_CLAUDE und der Auftrag wechselt zu Claude. Regex nutzt (?<![a-zäöüß]) statt \b (Umlaute).
 - **Skills über den Connector (24.12.2026, live):** skills-mcp.mjs liefert `.claude/skills/` nach MCP 2026-07-28 (server/discover, skills/list, skills/get, resources/read); Claude-Chats und Claude Code ab 2.1.331 laden sie ohne Regel. Ältere Clients bleiben beim alten Weg (initialize). Neuer Skill: Ordner anlegen, neu veröffentlichen. Kopf nur einfache Zeilen (bauen.py prüft). Test tests/skills_mcp_test.mjs.
@@ -64,7 +65,6 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 ## Offen
 - Prüfen, ob Claude die eigenen Skills auch unaufgefordert lädt (lesbar sind sie seit 24.12., nachgewiesen aus Claude Code): im Protokoll steht dann skill_holen mit dem Skill-Namen.
 - Fabians Meinung zum neuen Aussehen der Konsole (technisch mit echter Anmeldung geprüft am 24.12., Selbsttest ohne Fehler).
-- Aufträge „für Claude“ holt niemand von selbst ab; Claude-Abholer erst, wenn das Kontingent es erlaubt.
 
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
