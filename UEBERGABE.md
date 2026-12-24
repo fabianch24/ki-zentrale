@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **Erledigt merken (25.12.2026):** Fakt „Erledigt: …“ am Termin oder offenen Punkt blendet ihn aus (Tagesstart, Wächter, Konsole); nichts wird gelöscht. Funktion istErledigt.
 - **Wartende Claude-Aufträge (24.12.2026):** Startseite und Auftragsblatt zeigen „In Claude starten“ (claude.ai/new?q= mit festem Text und Kennung, nie Auftragstext); Fabian sendet nur noch. Automatischer Abholer bewusst nicht (laufende Nutzung).
 - **ki_frage mit Ersatz (24.12.2026):** Ist das erste oder gewählte Modell zu langsam oder leer, antwortet ein schnelles (7 s Reserve), die Antwort nennt den Ersatz.
 - **Konsolen-Aufträge (24.12.2026):** Handlungen (öffnen, ändern, am PC …) gehen an Claude; merkt Gemini erst beim Antworten, dass es das nicht kann, antwortet es AN_CLAUDE und der Auftrag wechselt zu Claude. Regex nutzt (?<![a-zäöüß]) statt \b (Umlaute).
