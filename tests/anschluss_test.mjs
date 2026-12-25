@@ -378,6 +378,12 @@ ok(abgelaufen.status === 401, "Abgelaufener Ausweis: 401");
 ENV.KI_NUTZER = "jemand@anders.de";
 ok((await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 401, "Fabian aus KI_NUTZER entfernt: Ausweis gilt nicht mehr");
 ENV.KI_NUTZER = "fabian@test.de";
+{ const vorher = protokollZeilen.length;
+  await ruf("gedaechtnis_merken", { knoten: [{ n: "Pausenuhr", p: "kraftbuch" }] });
+  await ruf("gedaechtnis_suchen", { suche: "Sideout Editor" });
+  await ruf("gedaechtnis_suchen", { suche: "Kraftbuch und Klausurtrainer" });
+  const p = protokollZeilen.slice(vorher).map((z) => Object.values(z.fields.e.mapValue.fields)[0].mapValue.fields).map((f) => f.p ? f.p.stringValue : "");
+  ok(p.join(",") === "kraftbuch,volleyball,", "Protokoll: Projekt aus p der Knoten oder aus der Suche, bei zwei Namen keins (" + p.join(",") + ")"); }
 ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
 { const k = await (await anfrage("/konsole")).text(); ok(k.includes("/konsole.css") && k.includes("/konsole-seite.js") && !k.includes("background:#2f6fde"), "Konsole: Design des Entwurfs und Seitenskript sind in der Hülle"); }
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
