@@ -1682,7 +1682,15 @@ authM.onAuthStateChanged(auth, zeige);
   // Ereignisprotokoll (ab 11.12.2026, Fabian: „ich will alles verfolgen können“): jeder Werkzeug-Aufruf schreibt eine Zeile nach
   // nutzer/<uid>/daten/protokoll, Feld e.<kennung> {t, wer, w (Werkzeug), p (Projekt), ms, ok, n (Antwortgröße), q (kurze Anfrage)}. Nur Metadaten,
   // keine Antworten. Die Konsole liest live und räumt auf über 300 Zeilen auf. Fehler hier stören nie den Aufruf.
-  const PROJEKT_VON = (name, arg) => (arg && REPOS.includes(arg.repo) ? arg.repo : /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "");
+  // Projekt einer Zeile: was der Aufruf selbst nennt (repo, projekt, p der gemerkten Knoten), sonst genau ein Projektname in Suche oder Frage, sonst nach Werkzeug.
+  const PROJEKT_IDS = [...REPOS, "studium"], PROJEKT_WORT = [["klausurtrainer", /klausurtrainer/i], ["kraftbuch", /kraftbuch/i], ["ki-zentrale", /ki-zentrale/i], ["volleyball", /volleyball|sideout/i]];
+  const PROJEKT_VON = (name, arg) => {
+    const x = arg || {}, klar = [x.repo, x.projekt, x.p].find((v) => PROJEKT_IDS.includes(v)); if (klar) return klar;
+    const je = {}; for (const k of Array.isArray(x.knoten) ? x.knoten : []) if (k && PROJEKT_IDS.includes(k.p)) je[k.p] = (je[k.p] || 0) + 1;
+    const meist = Object.keys(je).sort((i, j) => je[j] - je[i])[0]; if (meist) return meist;
+    const worte = PROJEKT_WORT.filter(([, r]) => r.test(String(x.suche || "") + " " + String(x.frage || ""))); if (worte.length === 1) return worte[0][0];
+    return /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "";
+  };
   async function protokoll(a, name, arg, ms, ok, n, modelle, grund) {
     if (!a || !a.rt) return;
     try {
