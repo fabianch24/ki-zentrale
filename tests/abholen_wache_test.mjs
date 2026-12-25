@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { pruefe } from "../netlify/functions/abholen-wache/abholen-wache.mjs";
+import { pruefe, wartezeit } from "../netlify/functions/abholen-wache/abholen-wache.mjs";
 const jetzt = Date.parse("2026-12-14T12:00:00Z");
 const holen = (laeufe, status = 204, log = []) => async (u, o = {}) => { log.push([u, o.method || "GET", o.body]); return u.includes("/dispatches") ? { status, ok: status < 300 } : { ok: true, status: 200, json: async () => ({ workflow_runs: laeufe }) }; };
 const lauf = (min, status = "completed") => ({ status, updated_at: new Date(jetzt - min * 60000).toISOString() });
@@ -12,4 +12,9 @@ assert.equal(r.aktion, "gestartet"); assert.match(log[1][2], /"schnell":"true"/)
 assert.equal((await pruefe({ holen: holen([], 204, []), env, jetzt })).aktion, "gestartet");
 assert.equal((await pruefe({ holen: holen([lauf(400)], 403), env, jetzt })).aktion, "fehler");
 assert.equal((await pruefe({ holen: holen([lauf(400)]), env: {}, jetzt })).aktion, "fehler");
+// Vorlesungszeit mit OLAT-Folien: Montag 10:00 Frankfurt reicht eine halbe Stunde, Mittwoch nicht
+const montag = Date.parse("2027-01-11T09:00:00Z"), vor = (t, min) => ({ status: "completed", updated_at: new Date(t - min * 60000).toISOString() });
+assert.equal(wartezeit(montag), 25); assert.equal(wartezeit(montag + 2 * 864e5), 180); assert.equal(wartezeit(montag + 4 * 3600000), 180);
+assert.equal((await pruefe({ holen: holen([vor(montag, 30)]), env, jetzt: montag })).aktion, "gestartet");
+assert.equal((await pruefe({ holen: holen([vor(montag, 10)]), env, jetzt: montag })).aktion, "keine");
 console.log("abholen-wache: ok");
