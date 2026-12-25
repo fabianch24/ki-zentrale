@@ -45,5 +45,7 @@ r = await ruf({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolV
 ok(r.j.result.protocolVersion === "2025-06-18" && !r.j.result.capabilities.resources && !r.j.result.resultType, "initialize unverändert");
 r = await ruf({ jsonrpc: "2.0", id: 1, method: "tools/list" });
 ok(r.j.result.tools.length >= 40 && !r.j.result.resultType, "tools/list alt unverändert");
+{ const i = (await ruf({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })).j.result.instructions;
+  ok(liste.every((s) => i.includes(s.frontmatter.name + " = ")) && i.length < 2048, "Anweisung nennt jeden eigenen Skill und bleibt unter 2048 Zeichen (" + i.length + ")"); }
 console.log(fehler ? fehler + " von " + n + " Prüfungen fehlgeschlagen" : "Skills über MCP: alle " + n + " Prüfungen bestanden.");
 process.exit(fehler ? 1 : 0);
