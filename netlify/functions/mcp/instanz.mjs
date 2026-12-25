@@ -11,7 +11,8 @@ export const FIREBASE = {"apiKey": "AIzaSyDi5UpfoQOXfQA0WabKzNNcrpKCV6z5wQE", "a
 const env = (k) => (globalThis.Netlify && globalThis.Netlify.env ? globalThis.Netlify.env.get(k) : undefined) ?? process.env[k];
 // Jede Anfrage ohne eigene Zeitgrenze bekommt 25 Sekunden (ab 16.12.2026), damit eine hängende Gegenstelle nicht die ganze Funktion blockiert.
 const holen = (u, o = {}) => fetch(u, o && o.signal ? o : { ...(o || {}), signal: AbortSignal.timeout(25000) });
-// Privater Speicher (Netlify Blobs, Free): hält nur den gemerkten Zugang für den Gemini-Arbeiter.
-const speicher = { async lies(k) { const { getStore } = await import("@netlify/blobs"); return (await getStore("ki-zentrale").get(k)) || null; }, async schreib(k, v) { const { getStore } = await import("@netlify/blobs"); await getStore("ki-zentrale").set(k, v); } };
+// Privater Speicher (Netlify Blobs, Free): gemerkter Zugang für den Gemini-Arbeiter, Zwischenspeicher, Sicherungen, verschlüsselter Google-Zugang für Skripte.
+// stark = sofort den neuesten Stand lesen (sonst kann ein gerade gespeicherter Wert bis zu einer Minute fehlen).
+const speicher = { async lies(k, stark) { const { getStore } = await import("@netlify/blobs"); if (stark) { try { return (await getStore({ name: "ki-zentrale", consistency: "strong" }).get(k)) || null; } catch (e) { /* hier nicht möglich: normal lesen */ } } return (await getStore("ki-zentrale").get(k)) || null; }, async schreib(k, v) { const { getStore } = await import("@netlify/blobs"); await getStore("ki-zentrale").set(k, v); } };
 export const anschluss = erstelleAnschluss({ speicher, env, holen, zentrale: erstelle({ env, fetch: holen, material, projekt, plugins }), material, projekt, firebase: FIREBASE });
 

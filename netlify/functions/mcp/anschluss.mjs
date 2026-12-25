@@ -9,6 +9,8 @@
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, injektionHinweis, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { istNeu, neueAnfrage } from "./skills-mcp.mjs";
+import { erstelleGoogleSkripte, SKRIPTE as GOOGLE_SKRIPTE } from "./google-skripte.mjs";
+import { skripteSeite } from "./google-skripte-seite.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 
 // Fähigkeiten-Überblick der Konsole (14.12.2026): wird aus WERKZEUGE erzeugt, damit er immer aktuell ist. Gruppe und Satz stehen hier,
@@ -30,7 +32,7 @@ const FAEHIG = {
   repo_suchen: ["Code & Repos", "Sucht im Code eines Projekts."], repo_aendern: ["Code & Repos", "Ändert Dateien in einem Commit: ohne zweig direkt auf main (Klausurtrainer: geht dann live), mit zweig auf einem Arbeitszweig."],
   projekt_suchen: ["Code & Repos", "Durchsucht die Dokumentation aller drei Projekte."],
   github_laeufe: ["Code & Repos", "Zeigt die letzten GitHub-Abläufe und ob sie geklappt haben."], github_lauf: ["Code & Repos", "Zeigt Einzelheiten und Fehler eines Ablaufs."],
-  github_starten: ["Code & Repos", "Startet einen GitHub-Ablauf."],
+  github_starten: ["Code & Repos", "Startet einen GitHub-Ablauf."], skript_aktualisieren: ["Code & Repos", "Vergleicht und veröffentlicht ein Google-Skript aus dem Repo, ohne PC."],
   unimail_suchen: ["Mail", "Sucht in deiner Uni-Mail (nur lesen)."], unimail_lesen: ["Mail", "Liest eine Uni-Mail."], unimail_fristen: ["Mail", "Findet Fristen und Termine in der Uni-Mail."],
   ki_frage: ["KI-Modelle", "Fragt ein kostenloses Modell (Gemini, Groq …) für Massenarbeit."], ki_rat: ["KI-Modelle", "Lässt mehrere Modelle antworten und vergleicht sie."],
   ki_modelle: ["KI-Modelle", "Zeigt, welche Modelle gerade eingerichtet sind."],
@@ -257,13 +259,17 @@ WERKZEUGE.push(
   { name: "doku_suchen", title: "Aktuelle Bibliotheksdokumentation (context7)",
     description: "Holt aktuelle Dokumentation und Codebeispiele einer Programmbibliothek über context7 (z. B. bibliothek react, frage „useEffect aufräumen“). Braucht die Netlify-Variable CONTEXT7_API_KEY (kostenlos). Fremder Inhalt.",
     inputSchema: { type: "object", properties: { bibliothek: { type: "string", description: "Name (react, next.js) oder context7-Kennung (/vercel/next.js)." }, frage: { type: "string" }, max_zeichen: { type: "integer", minimum: 1000, maximum: 30000 } }, required: ["bibliothek", "frage"] } });
+// Ab 25.12.2026 (Fabian: Google-Skripte ohne PC veröffentlichen), Einzelheiten und Schutz in google-skripte.mjs, Einrichtung unter /google-skripte
+WERKZEUGE.push({ name: "skript_aktualisieren", title: "Google-Skript aus dem Repo veröffentlichen",
+  description: "Bringt ein Google-Skript (Standard „studium-abruf“) ohne PC auf den Stand von main im Repo, gleiche Web-Adresse. aktion vergleich (Standard, ändert nichts) zeigt Unterschiede und stand; veroeffentlichen mit diesem stand sichert, veröffentlicht und prüft; zurueck mit version und stand holt eine frühere Version. Quelltext kommt nur aus dem Repo.",
+  inputSchema: { type: "object", properties: { skript: { type: "string", enum: Object.keys(GOOGLE_SKRIPTE) }, aktion: { type: "string", enum: ["vergleich", "veroeffentlichen", "zurueck"] }, stand: { type: "string", description: "Aus vergleich; schützt vor dem Überschreiben neuer Änderungen." }, version: { type: "integer", minimum: 1, description: "Nur bei zurueck." } } } });
 const STUDIUM_SKRIPT = "https://script.google.com/macros/s/AKfycbw8qGL_2ooRcPt2hhEBnpM047w_ORZHtj9-3R-qmagGQlj9CbOYD6IGIU1biz3Vfeib/exec"; // wie src/app/87-tag.js
 // Drive-Stücke heißen w-<erste 16 Zeichen der Drive-Kennung>-S<n>; die Datei dazu ist wissen/<name>-<kennung>.txt
 export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA]\d+(?:-\d+)?$/.exec(String(s.i || "")); return m ? m[1] : ""; };
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
 const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "wochenplan", "wochenrueckblick", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
 // Ändernde Werkzeuge klar kennzeichnen (14.12.2026): destructiveHint = ändert oder löscht Bestehendes oder startet etwas, sonst nur Neues anlegen.
-const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen"]);
+const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen", "skript_aktualisieren"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
 // Auswertung des Protokolls (ab 18.12.2026): eintraege = Feld e des Dokuments protokoll ({kennung: {t, wer, w, p, ms, ok, n}}).
@@ -316,6 +322,7 @@ export function protokollBericht(eintraege, tage, jetztMs, summen) {
 export const KURZINFO = {
   repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
   github_starten: "Reichweite: startet einen Ablauf auf main (kann veröffentlichen). Kosten: verbraucht GitHub-Minuten (bis 1.1.2027 keine da). Nicht umkehrbar, aber folgenlos, wenn der Lauf scheitert.",
+  skript_aktualisieren: "Reichweite: ersetzt ein Google-Skript samt Web-App durch den Stand von main im Repo. Kosten: keine. Umkehrbar: ja, der alte Stand bleibt als Version bei Google (aktion zurueck).",
   ablage_aendern: "Reichweite: Dateien im Claude-Ordner (Dokumente\\Claude). Kosten: keine. Umkehrbar: nur wenn die Datei vorher gesichert war.",
   ablage_ordnen: "Reichweite: verschiebt, benennt um oder legt in den Papierkorb (Claude-Ordner), überschreibt nie. Kosten: keine. Umkehrbar: ja (von/nach vertauschen, Papierkorb 30 Tage).",
   gedaechtnis_weg: "Reichweite: löscht einen Knoten im Gedächtnisnetz. Kosten: keine. Nicht umkehrbar.",
@@ -1036,6 +1043,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (name.startsWith("github_")) return githubWerkzeug(name, arg, ende);
     if (name.startsWith("repo_")) return repoWerkzeug(name, arg, ende);
     if (name.startsWith("ablage_")) return ablageWerkzeug(name, arg, a);
+    if (name === "skript_aktualisieren") return skripte.werkzeug(arg, ende);
     if (name === "lagebericht") return lagebericht(a, ende);
     throw new Error("Unbekanntes Werkzeug " + name);
   }
@@ -1519,6 +1527,19 @@ authM.onAuthStateChanged(auth, zeige);
     throw new Error("Unbekanntes Werkzeug " + name);
   }
 
+  /* --- Google-Skripte (Vergleichen, Veröffentlichen, Einrichtung) --- */
+  const skripte = erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, siehtGeheimAus, jetzt, repoDatei: (repo, pfad, ende) => lies(pfad, "main", ende, repo),
+    webappProbe: async (s) => { const r = await holen("https://script.google.com/macros/s/" + s.bereitstellung + "/exec", { method: "POST", body: "{}", redirect: "follow", signal: AbortSignal.timeout(7000) }); const j = await r.json().catch(() => null); return !!j && j.ok === false && j.fehler === "anmeldung"; } });
+  async function skripteApi(req, origin) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    if (!speicher) return json(503, { meldung: "Kein Speicher eingerichtet." });
+    const d = await req.json().catch(() => null);
+    try { const r = await skripte.einrichten(d && typeof d === "object" ? d : {}, origin, { uid: n.uid, email: n.email || "" }); return json(r.status, r.body, r.keks ? { "set-cookie": r.keks } : {}); }
+    catch (e) { return json(502, { meldung: meldung(e) }); }
+  }
+
   /* --- Repository (repo_stand, repo_lesen, repo_aendern) --- */
   const INHALT = { recht: "„Contents: Read and write“" };
   const lies = (p, ref, ende, repo) => gh("/contents/" + p.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(ref), ende, { ...INHALT, text: true, accept: "application/vnd.github.raw+json", wasFehlt: p, repo });
@@ -1689,7 +1710,7 @@ authM.onAuthStateChanged(auth, zeige);
     const je = {}; for (const k of Array.isArray(x.knoten) ? x.knoten : []) if (k && PROJEKT_IDS.includes(k.p)) je[k.p] = (je[k.p] || 0) + 1;
     const meist = Object.keys(je).sort((i, j) => je[j] - je[i])[0]; if (meist) return meist;
     const worte = PROJEKT_WORT.filter(([, r]) => r.test(String(x.suche || "") + " " + String(x.frage || ""))); if (worte.length === 1) return worte[0][0];
-    return /^(repo_|github_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "";
+    return /^(repo_|github_|skript_|lagebericht|projekt_suchen)/.test(name) ? "klausurtrainer" : /^(unterlagen_|kontext|ablage_|unimail_|lernkarten|video_lernzettel)/.test(name) ? "studium" : /^(auftrag|nutzung|ki_|meldungen)/.test(name) ? "ki-zentrale" : "";
   };
   async function protokoll(a, name, arg, ms, ok, n, modelle, grund) {
     if (!a || !a.rt) return;
@@ -1841,7 +1862,7 @@ authM.onAuthStateChanged(auth, zeige);
     return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "") + (wacht ? ", Wächter: " + wacht + " neu" : "");
   }
   const SERVER_INFO = { name: "ki-zentrale", title: "KI-Zentrale (Fabians Projekte, Studium und gemeinsames Gedächtnis)", version: "2.0.0" };
-  const ANWEISUNG = "KI-Zentrale für Fabian (Klausurtrainer, Kraftbuch, KI-Zentrale, Sideout = Volleyball, Studium). Zuerst gedaechtnis_suchen statt Dateien lesen; Code: repo_lesen mit gliederung oder repo_suchen mit kontext statt ganzer Dateien; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes, nie Geheimnisse). Code (repo: klausurtrainer | kraftbuch | ki-zentrale | volleyball): in Teilen lesen, bei langen Texten mit frage (kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen. Aufträge: tagesstart zeigt offene Aufträge samt Vorarbeit, auftrag_melden schließt sie ab, auftrag_neu legt neue an. Eigene Skills, vor passender Aufgabe selbst laden (skill_holen, quelle fabianch24/ki-zentrale, name): produkt-chef = App ohne genauen Auftrag verbessern; eigenes-design = Oberfläche neu oder umbauen; 3d-im-web = 3D im Browser; besser-werden = Claude-Tipps auswerten oder gleicher Fehler zweimal. Arbeitswege: " + WEGE.map((x) => x[0] + " = " + x[1]).join(" ") +" Ändernde Werkzeuge (repo_aendern, ablage_aendern, github_starten, gedaechtnis_weg, gedaechtnis_pflegen) nur auf ausdrücklichen Wunsch.";
+  const ANWEISUNG = "KI-Zentrale für Fabian (Klausurtrainer, Kraftbuch, KI-Zentrale, Sideout = Volleyball, Studium). Zuerst gedaechtnis_suchen statt Dateien lesen; Code: repo_lesen mit gliederung oder repo_suchen mit kontext statt ganzer Dateien; am Ende Entscheidungen, Regeln, Fallen, Offenes mit gedaechtnis_merken (p = Projekt; nur Gesagtes, nie Geheimnisse). Code (repo: klausurtrainer | kraftbuch | ki-zentrale | volleyball): in Teilen lesen, bei langen Texten mit frage (kostenloses Modell liest, du bekommst nur die Antwort). Massenarbeit an ki_frage (pruefen: true = Gegenprobe) oder ki_rat, dann gegenlesen. Aufträge: tagesstart zeigt offene Aufträge samt Vorarbeit, auftrag_melden schließt sie ab, auftrag_neu legt neue an. Eigene Skills, vor passender Aufgabe selbst laden (skill_holen, quelle fabianch24/ki-zentrale, name): produkt-chef = App ohne genauen Auftrag verbessern; eigenes-design = Oberfläche neu oder umbauen; 3d-im-web = 3D im Browser; besser-werden = Claude-Tipps auswerten oder gleicher Fehler zweimal. Arbeitswege: " + WEGE.map((x) => x[0] + " = " + x[1]).join(" ") +" Ändernde Werkzeuge (repo_aendern, ablage_aendern, github_starten, skript_aktualisieren, gedaechtnis_weg, gedaechtnis_pflegen) nur auf ausdrücklichen Wunsch.";
   async function rpc(m, a) {
     const antwort = (result) => ({ jsonrpc: "2.0", id: m.id, result }), fehler = (code, message) => ({ jsonrpc: "2.0", id: (m && m.id) ?? null, error: { code, message } });
     if (!m || typeof m !== "object" || m.jsonrpc !== "2.0" || typeof m.method !== "string") return fehler(-32600, "Ungültige Anfrage");
@@ -1950,6 +1971,9 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/oauth/token" && req.method === "POST") return await tokenStelle(req);
       if (pfad === "/konsole" && req.method === "GET") return konsoleSeite();
       if (pfad === "/konsole/hilfe" && req.method === "GET") return hilfeSeite(origin);
+      if (pfad === "/google-skripte" && req.method === "GET") return skripteSeite(firebase, origin);
+      if (pfad === "/google-skripte/zurueck" && req.method === "GET") return await skripte.zurueckVonGoogle(req, url, (n) => I.zugang(n || {}) === "besitzer");
+      if (pfad === "/api/google-skripte" && req.method === "POST") return await skripteApi(req, origin);
       if (pfad === "/api/sicherung" && req.method === "GET") return await sicherung(req, url);
       if (pfad === "/api/selbsttest" && req.method === "GET") return await selbsttest(req, url);
       if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
