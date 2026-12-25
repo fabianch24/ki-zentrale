@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **Gedächtnis-Füllstand (25.12.2026):** das ganze Netz liegt in einem Firestore-Dokument (Grenze 1 MiB, 40.000 Indexeinträge). `gedaechtnis_merken` und `wochenrueckblick` nennen jetzt den Füllstand, ab 70 % mit Warnung.
 - **Skills laden (geprüft 25.12.2026):** über die Connector-Erweiterung lud Claude in den ersten 30 Stunden keinen Skill (nur skill_holen, wo Anweisungen ihn nennen). Darum nennt jetzt die MCP-Anweisung die Skills (Test: unter 2048 Zeichen, neuer Skill muss dort stehen).
 - **Abholen zur Vorlesungszeit (25.12.2026):** abholen-wache startet Montag 9:30–12:45 und Dienstag 7:30–8:45 (Frankfurt) schon nach 25 statt 180 Minuten (OLAT-Folien Sprachwissenschaft und Arithmetik zum Mitschreiben).
 - **Erledigt merken (25.12.2026):** Fakt „Erledigt: …“ am Termin oder offenen Punkt blendet ihn aus (Tagesstart, Wächter, Konsole); nichts wird gelöscht. Funktion istErledigt.

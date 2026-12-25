@@ -268,6 +268,20 @@ for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name)
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
 // Auswertung des Protokolls (ab 18.12.2026): eintraege = Feld e des Dokuments protokoll ({kennung: {t, wer, w, p, ms, ok, n}}).
 // Skills: über den Connector geladene (skills/get, Protokoll mit 0 ms und 0 Zeichen) getrennt von Aufrufen des Werkzeugs skill_holen
+// Das ganze Netz liegt in EINEM Firestore-Dokument. Grenzen: 1 MiB und 40.000 Indexeinträge; darüber schlägt jedes Merken fehl (ab 25.12.2026 sichtbar).
+export function netzGroesse(netz) {
+  let bytes = 32, index = 0;
+  const lauf = (w, inListe) => {
+    if (typeof w === "string") bytes += new TextEncoder().encode(w).length + 1;
+    else if (Array.isArray(w)) { if (!inListe) index += 2; for (const x of w) { index += 1; lauf(x, true); } return; }
+    else if (w && typeof w === "object") { for (const [k, v] of Object.entries(w)) { if (v === undefined) continue; bytes += new TextEncoder().encode(k).length + 1; lauf(v, inListe); } return; }
+    else bytes += w === null || typeof w === "boolean" ? 1 : 8;
+    if (!inListe) index += 2;
+  };
+  lauf(netz, false);
+  return { kb: Math.round(bytes / 1024), index, prozent: Math.round(100 * Math.max(bytes / 1048576, index / 40000)) };
+}
+export const groesseText = (netz) => { const g = netzGroesse(netz); return "Speicher " + g.prozent + " % voll (" + g.kb + " von 1024 KB, " + g.index + " von 40000 Indexeinträgen)" + (g.prozent >= 70 ? ". ACHTUNG: bald voll, alte Fakten auslagern (Aufgabe an ki-zentrale)." : "."); };
 function skillZeile(z) {
   const m = {};
   for (const x of z) if (x.w === "skill_holen") { const k = (x.ms === 0 && x.n === 0 ? "c" : "w"); (m[k] || (m[k] = {}))[x.q || "Liste"] = (m[k][x.q || "Liste"] || 0) + 1; }
@@ -895,7 +909,8 @@ authM.onAuthStateChanged(auth, zeige);
       const tage = Math.min(Math.max(Math.round(Number(arg.tage)) || 7, 1), 30), tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "protokoll"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
       if (r.status === 404) return "Noch kein Protokoll vorhanden.";
       if (!r.ok) throw new Error("Protokoll nicht lesbar (Firestore " + r.status + ").");
-      return protokollBericht((vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).e, tage, jetzt());
+      const bericht = protokollBericht((vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).e, tage, jetzt());
+      try { return bericht + "\nGedächtnis: " + groesseText((await netzLesen(a)).netz); } catch (e) { return bericht; }
     }
     if (name === "nutzung_melden") {
       if (!["claude", "codex", "gemini"].includes(arg.ki)) throw new Error("ki muss claude, codex oder gemini sein");
@@ -976,7 +991,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (!v.knoten.length && !v.kanten.length) return "Nichts zu merken (Knoten brauchen n, Kanten von, zu und rel).";
       const { netz, aus: z } = await netzAendern(a, (n) => merge(n, { ...v, wer: a.wer || "ki" }));
       const lose = netzLose(netz).lose.filter((id) => v.knoten.some((x) => findeIn(netz, x.n) === id)).map((id) => netz.knoten[id].n);
-      return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten."
+      return "Gemerkt: " + z.k + " Knoten, " + z.e + " Kanten. Das Netz hat jetzt " + Object.keys(netz.knoten).length + " Knoten und " + netz.kanten.length + " Kanten. " + groesseText(netz)
         + (z.ahnlich.length ? " Möglicherweise doppelt: " + z.ahnlich.join("; ") + " (mit gedaechtnis_pflegen umbenennen/zusammenführen, falls gleich)." : "")
         + (z.abgeloest ? " Abgelöst (liegt unter „früher“): " + z.abgeloest + " Fakt(en)." : "")
         + (z.nichtDa.length ? " Nicht gefunden zum Ablösen: " + z.nichtDa.join("; ") + "." : "")
