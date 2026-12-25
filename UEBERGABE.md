@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **Skills laden (geprüft 25.12.2026):** über die Connector-Erweiterung lud Claude in den ersten 30 Stunden keinen Skill (nur skill_holen, wo Anweisungen ihn nennen). Darum nennt jetzt die MCP-Anweisung die Skills (Test: unter 2048 Zeichen, neuer Skill muss dort stehen).
 - **Abholen zur Vorlesungszeit (25.12.2026):** abholen-wache startet Montag 9:30–12:45 und Dienstag 7:30–8:45 (Frankfurt) schon nach 25 statt 180 Minuten (OLAT-Folien Sprachwissenschaft und Arithmetik zum Mitschreiben).
 - **Erledigt merken (25.12.2026):** Fakt „Erledigt: …“ am Termin oder offenen Punkt blendet ihn aus (Tagesstart, Wächter, Konsole); nichts wird gelöscht. Funktion istErledigt.
 - **Wartende Claude-Aufträge (24.12.2026):** Startseite und Auftragsblatt zeigen „In Claude starten“ (claude.ai/new?q= mit festem Text und Kennung, nie Auftragstext); Fabian sendet nur noch. Automatischer Abholer bewusst nicht (laufende Nutzung).
@@ -65,7 +66,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 `.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
 
 ## Offen
-- Prüfen, ob Claude die eigenen Skills auch unaufgefordert lädt (lesbar sind sie seit 24.12., nachgewiesen aus Claude Code): im Protokoll steht dann skill_holen mit dem Skill-Namen.
+- Skills: in `wochenrueckblick` nachsehen, ob „vom Connector geladen“ oder skill_holen steigt.
 - Fabians Meinung zum neuen Aussehen der Konsole (technisch mit echter Anmeldung geprüft am 24.12., Selbsttest ohne Fehler).
 
 ## Testanleitung (16.12.2026)
