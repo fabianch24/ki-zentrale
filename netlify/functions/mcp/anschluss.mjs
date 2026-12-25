@@ -282,26 +282,35 @@ export function netzGroesse(netz) {
   return { kb: Math.round(bytes / 1024), index, prozent: Math.round(100 * Math.max(bytes / 1048576, index / 40000)) };
 }
 export const groesseText = (netz) => { const g = netzGroesse(netz); return "Speicher " + g.prozent + " % voll (" + g.kb + " von 1024 KB, " + g.index + " von 40000 Indexeinträgen)" + (g.prozent >= 70 ? ". ACHTUNG: bald voll, alte Fakten auslagern (Aufgabe an ki-zentrale)." : "."); };
-function skillZeile(z) {
-  const m = {};
-  for (const x of z) if (x.w === "skill_holen") { const k = (x.ms === 0 && x.n === 0 ? "c" : "w"); (m[k] || (m[k] = {}))[x.q || "Liste"] = (m[k][x.q || "Liste"] || 0) + 1; }
-  const t = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + n).join(", ") || "keine";
-  return m.c || m.w ? "\nSkills: vom Connector geladen: " + t(m.c) + "; per Werkzeug skill_holen: " + t(m.w) : "";
+// Tagessummen (ab 25.12.2026): Das Protokoll behält nur die neuesten rund 300 Zeilen (bei viel Betrieb weniger als ein Tag). Was der Server beim
+// Kürzen entfernt, zählt er vorher hier zusammen (Feld t des Dokuments protokoll, je Tag ein Eintrag dJJJJMMTT), sonst fehlen dem Rückblick ganze Tage.
+const TAGE_BEHALTEN = 35;
+const tagSchluessel = (ms) => "d" + tagDe(ms).replace(/-/g, "");
+const plus = (ziel, von) => { for (const [k, v] of Object.entries(von || {})) if (typeof v === "number") ziel[k] = (ziel[k] || 0) + v; else ziel[k] = plus({ ...(ziel[k] || {}) }, v); return ziel; };
+export function verdichte(summen, zeilen) {
+  const aus = plus({}, summen);
+  for (const x of zeilen) {
+    if (!x || typeof x.t !== "number") continue;
+    const sk = x.w === "skill_holen" ? { sk: { [x.ms === 0 && x.n === 0 ? "c" : "w"]: { [x.q || "Liste"]: 1 } } } : {};
+    const k = tagSchluessel(x.t);
+    aus[k] = plus(aus[k] || {}, { n: 1, f: x.ok === false ? 1 : 0, ...(x.m ? { frei: 1, z: x.n || 0 } : {}), wer: { [x.wer || "?"]: 1 }, p: { [x.p || "?"]: 1 }, w: { [x.w || "?"]: 1 }, ms: { [x.w || "?"]: x.ms || 0 }, ...sk });
+  }
+  return aus;
 }
-export function protokollBericht(eintraege, tage, jetztMs) {
+export function protokollBericht(eintraege, tage, jetztMs, summen) {
   const von = jetztMs - tage * 86400000, z = Object.values(eintraege || {}).filter((x) => x && typeof x.t === "number" && x.t >= von && x.t <= jetztMs + 60000);
-  if (!z.length) return "Keine Protokollzeilen in den letzten " + tage + " Tagen.";
-  const zaehle = (feld) => { const m = {}; for (const x of z) { const k = x[feld] || "?"; m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-  const liste = (paare, max) => paare.slice(0, max).map(([k, n]) => k + " " + n).join(", ");
-  const fehler = z.filter((x) => x.ok === false), zeit = {};
-  for (const x of z) if (typeof x.ms === "number") { const e = zeit[x.w] || (zeit[x.w] = { s: 0, n: 0 }); e.s += x.ms; e.n++; }
-  const langsam = Object.entries(zeit).filter(([, e]) => e.n >= 2).map(([w, e]) => [w, Math.round(e.s / e.n / 100) / 10, e.n]).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const proTag = {}; for (const x of z) { const d = new Date(x.t).toISOString().slice(0, 10); proTag[d] = (proTag[d] || 0) + 1; }
-  return "Rückblick " + tage + " Tage: " + z.length + " Aufrufe, " + fehler.length + " Fehler (" + Math.round(fehler.length / z.length * 100) + " %)\n" +
-    "Je KI: " + liste(zaehle("wer"), 6) + "\nJe Projekt: " + liste(zaehle("p"), 6) + "\nOft genutzt: " + liste(zaehle("w"), 8) +
+  const alt = Object.fromEntries(Object.entries(summen || {}).filter(([k]) => k > tagSchluessel(von)));
+  const proTag = verdichte(alt, z), g = Object.values(proTag).reduce((a, d) => plus(a, d), {});
+  if (!g.n) return "Keine Protokollzeilen in den letzten " + tage + " Tagen.";
+  const liste = (m, max) => Object.entries(m || {}).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, n]) => k + " " + n).join(", ");
+  const fehler = z.filter((x) => x.ok === false);
+  const langsam = Object.entries(g.w).filter(([, n]) => n >= 2).map(([w, n]) => [w, Math.round(g.ms[w] / n / 100) / 10, n]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const sk = g.sk || {};
+  return "Rückblick " + tage + " Tage: " + g.n + " Aufrufe, " + (g.f || 0) + " Fehler (" + Math.round((g.f || 0) / g.n * 100) + " %)\n" +
+    "Je KI: " + liste(g.wer, 6) + "\nJe Projekt: " + liste(g.p, 6) + "\nOft genutzt: " + liste(g.w, 8) +
     (langsam.length ? "\nLangsam (Ø Sekunden, Aufrufe): " + langsam.map(([w, s, n]) => w + " " + s + " s (" + n + ")").join(", ") : "") +
-    "\nJe Tag: " + Object.entries(proTag).sort().map(([d, n]) => d.slice(5) + " " + n).join(", ") +
-    skillZeile(z) +
+    "\nJe Tag: " + Object.entries(proTag).sort().map(([k, d]) => k.slice(5, 7) + "-" + k.slice(7) + " " + d.n).join(", ") +
+    (sk.c || sk.w ? "\nSkills: vom Connector geladen: " + (liste(sk.c, 9) || "keine") + "; per Werkzeug skill_holen: " + (liste(sk.w, 9) || "keine") : "") +
     (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "") + (x.f ? ": " + x.f : "")).join("; ") : "");
 }
 export const KURZINFO = {
@@ -909,7 +918,7 @@ authM.onAuthStateChanged(auth, zeige);
       const tage = Math.min(Math.max(Math.round(Number(arg.tage)) || 7, 1), 30), tok = await firebaseIdToken(a.rt), r = await holen(netzUrl(a.uid, "protokoll"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(8000) });
       if (r.status === 404) return "Noch kein Protokoll vorhanden.";
       if (!r.ok) throw new Error("Protokoll nicht lesbar (Firestore " + r.status + ").");
-      const bericht = protokollBericht((vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).e, tage, jetzt());
+      const pr = vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}, bericht = protokollBericht(pr.e, tage, jetzt(), pr.t);
       try { return bericht + "\nGedächtnis: " + groesseText((await netzLesen(a)).netz); } catch (e) { return bericht; }
     }
     if (name === "nutzung_melden") {
@@ -1752,8 +1761,13 @@ authM.onAuthStateChanged(auth, zeige);
         // Protokoll beschneiden (stündlich): Das Dokument protokoll wächst mit jedem Werkzeugaufruf und darf 1 MB nicht erreichen; die Konsole kürzt nur, wenn sie offen ist. Auf die neuesten 300 Einträge.
         if (new Date(jetzt()).getUTCMinutes() < 5) {
           const rp = await holen(netzUrl(uid, "protokoll"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(6000) });
-          if (rp.ok) { const e = (vonFirestore({ mapValue: { fields: (await rp.json()).fields || {} } }) || {}).e || {}, ids = Object.keys(e).filter((i) => /^[a-z0-9]+$/.test(i)).sort((x, y) => (e[y].t || 0) - (e[x].t || 0));
-            if (ids.length > 400) await holen(netzUrl(uid, "protokoll") + "?" + ids.slice(300, 600).map((i) => "updateMask.fieldPaths=e." + i).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ fields: {} }), signal: AbortSignal.timeout(6000) }); }
+          if (rp.ok) { const pr = vonFirestore({ mapValue: { fields: (await rp.json()).fields || {} } }) || {}, e = pr.e || {}, ids = Object.keys(e).filter((i) => /^[a-z0-9]+$/.test(i)).sort((x, y) => (e[y].t || 0) - (e[x].t || 0));
+            if (ids.length > 400) { // Zählen und Löschen in EINEM Schreiben, damit nichts doppelt oder gar nicht zählt
+              const alle = ids.slice(300, 600), summen = verdichte(pr.t, alle.map((i) => e[i])), grenze = tagSchluessel(jetzt() - TAGE_BEHALTEN * 864e5);
+              const tageNeu = [...new Set([...alle.map((i) => e[i] && typeof e[i].t === "number" ? tagSchluessel(e[i].t) : null).filter(Boolean), ...Object.keys(summen).filter((k) => k < grenze)])];
+              const masken = [...alle.map((i) => "e." + i), ...tageNeu.map((k) => "t." + k)];
+              await holen(netzUrl(uid, "protokoll") + "?" + masken.map((m) => "updateMask.fieldPaths=" + m).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+                body: JSON.stringify({ fields: { t: zuFirestore(Object.fromEntries(tageNeu.filter((k) => k >= grenze).map((k) => [k, summen[k]]))) } }), signal: AbortSignal.timeout(6000) }); } }
         }
         const { netz } = await netzLesen(A), heute0 = new Date(heuteTag).getTime(), fr = [];
         for (const k of Object.values(netz.knoten || {})) if (k.typ === "termin" && !istErledigt(k)) for (const f of [k.n, ...(k.f || [])]) { const d = /(\d{4})-(\d{2})-(\d{2})/.exec(f || ""); if (d) { const t = Date.UTC(+d[1], +d[2] - 1, +d[3]), tage = Math.round((t - heute0) / 864e5); if (tage >= 0 && tage <= 3) fr.push({ k, tage, d: d[0] }); } }

@@ -1,6 +1,6 @@
 Date.now = () => Date.UTC(2026, 11, 16, 10, 0, 0); // feste Zeit (Mittwoch 10 Uhr UTC), damit Morgenbriefing und Wächter nicht von der Tageszeit abhängen
 // Gemini-Arbeiter und Router (ab 11.12.2026): geplante Funktion beantwortet Aufträge „für Gemini“, „automatisch“ geht bei Code-Arbeit an Claude.
-import { erstelleAnschluss, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
+import { erstelleAnschluss, protokollBericht, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
 let n = 0, fehler = 0;
 const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const FIREBASE = { apiKey: "k", projectId: "p" };
@@ -14,8 +14,16 @@ let doc = { eintraege: {
   a8abc: { x: "Wochenplan für 5 Tage", an: "gemini", s: "offen", t: 5 },
   a5abc: { x: "Wochenrückblick", an: "gemini", s: "erledigt", t: 1, te: Date.now() - 2 * 864e5, rh: "taeglich" } } };
 let netzPatch = null;
+// Protokoll mit 500 Zeilen (je eine pro Minute, jede zehnte ein Fehler): der Arbeiter kürzt auf 300 und zählt den Rest in Tagessummen
+const prot = { e: Object.fromEntries(Array.from({ length: 500 }, (_, i) => ["z" + i, { t: Date.now() - i * 60000, wer: "claude", w: "repo_lesen", p: "kraftbuch", ms: 100, ok: i % 10 !== 0, n: 5 }])), t: { d20261001: { n: 7 } } };
 const holen = async (url, opt = {}) => {
   url = String(url);
+  if (url.includes("daten/protokoll")) {
+    if (opt.method !== "PATCH") return new Response(JSON.stringify({ fields: zuFirestore(prot).mapValue.fields }), { status: 200 });
+    const neu = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } });
+    for (const [, feld, id] of url.matchAll(/updateMask\.fieldPaths=(e|t)\.(\w+)/g)) { if (neu[feld] && neu[feld][id]) prot[feld][id] = neu[feld][id]; else delete prot[feld][id]; }
+    return new Response("{}", { status: 200 });
+  }
   if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
   if (url.includes("ki-gedaechtnis") && !opt.method) { const morgen = new Date(Date.now() + 864e5).toISOString().slice(0, 10); return new Response(JSON.stringify({ fields: zuFirestore({ knoten: { k1: { n: "Abgabe Sb2 A5 " + morgen, typ: "termin", p: "studium" }, k2: { n: "Test Eins", typ: "fakt" }, k3: { n: "test-eins", typ: "fakt" }, lang: { n: "Langer Knoten", typ: "fakt", f: Array.from({ length: 11 }, (_, i) => "Fakt " + i + " " + "x".repeat(140)).concat(["Achtung: wichtig"]) } }, kanten: [] }).mapValue.fields }), { status: 200 }); }
   if (opt.method === "PATCH" && JSON.parse(opt.body).fields.knoten) { netzPatch = { url, f: vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).knoten }; return new Response("{}", { status: 200 }); }
@@ -72,4 +80,8 @@ ok(doc.eintraege.zkurz.z === undefined, "Abschluss: kurzes Ergebnis braucht kein
 const rolleAlt = zentrale.intern.rolle; zentrale.intern.rolle = async () => { throw new Error("aus"); };
 await A.intern.werkzeug("auftrag_melden", { kennung: "zfall", stand: "erledigt", ergebnis: lang, beleg: "x" }, zg); zentrale.intern.rolle = rolleAlt;
 ok(/^Ich habe die Pausenuhr im Kraftbuch vergrößert und getestet\.$/.test(doc.eintraege.zfall.z || ""), "Abschluss: ohne Modell zählen die ersten Sätze: " + doc.eintraege.zfall.z);
+{ const summe = Object.values(prot.t).reduce((a, d) => a + d.n, 0), rest = Object.keys(prot.e).length;
+  ok(rest === 300 && summe === 200 && !prot.t.d20261001, "Protokoll: auf 300 Zeilen gekürzt, 200 in Tagessummen gezählt, alte Tage entfernt (" + rest + "/" + summe + ")");
+  const b = protokollBericht(prot.e, 7, Date.now(), prot.t);
+  ok(/: 500 Aufrufe, 50 Fehler/.test(b) && /Je Projekt: kraftbuch 500/.test(b), "Rückblick zählt gekürzte Zeilen mit: " + b.split("\n")[0]); }
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

@@ -22,7 +22,7 @@ const erste = (t) => String(t || "").split("\n")[0].slice(0, 140);
 
 export function starte(box, { fs, db, uid, email, idToken }) {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
-  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
+  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
   let netzAb = null, netzWeg = null, gedAb = null;
   const wf = el("div", "", "app"), bar = el("header", "", "app-kopf"), inhalt = el("div", "", "app-inhalt");
   wf.append(bar, inhalt); box.replaceChildren(wf);
@@ -60,10 +60,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     zeigeSeite(name, fr, [el("a", "Neuer Tab ↗", "", { href: url, target: "_blank", rel: "noopener" })]);
   };
+  // Tagessummen, die der Server beim Kürzen des Protokolls anlegt (Feld t, je Tag dJJJJMMTT)
+  const tagKennung = (ms) => "d" + new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(ms + 432e5).replace(/-/g, "");
   const statistik = () => {
     const f = el("div", "", "statistik seite-inhalt"), tage = [], t0 = new Date(); t0.setHours(0, 0, 0, 0);
     for (let i = 6; i >= 0; i--) { const a = t0.getTime() - i * 864e5; tage.push({ a, frei: 0, claude: 0, sonst: 0 }); }
     let frei = 0, gesamt = 0, zeichen = 0;
+    for (const d of tage) { const s = D.tage[tagKennung(d.a)]; if (!s) continue; const fr = s.frei || 0, cl = Math.max(0, ((s.wer || {}).claude || 0) - fr); d.frei += fr; d.claude += cl; d.sonst += Math.max(0, s.n - fr - cl); gesamt += s.n; frei += fr; zeichen += s.z || 0; }
     for (const e of D.log) { const d = tage.find((t) => e.t >= t.a && e.t < t.a + 864e5); if (!d) continue; gesamt++; if (e.m) { d.frei++; frei++; } else if (e.wer === "claude") d.claude++; else d.sonst++; if (e.m && typeof e.n === "number") zeichen += e.n; }
     const max = Math.max(1, ...tage.map((t) => t.frei + t.claude + t.sonst));
     const bal = el("div", "", "st-bal");
@@ -174,7 +177,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     for (const e of D.log) { const i = 11 - Math.floor((jetzt - e.t) / 72e5); if (i >= 0 && i < 12) eimer[i]++; }
     const max = Math.max(1, ...eimer), pkt = eimer.map((n, i) => (i * 100 / 11).toFixed(1) + "," + (36 - n / max * 32).toFixed(1)).join(" "), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), linie = document.createElementNS(NS, "polyline");
     svg.setAttribute("viewBox", "0 0 100 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true"); linie.setAttribute("points", pkt); svg.append(linie);
-    const zahlen = el("div", "", "akt-zahlen"), eins = el("p"), zwei = el("p", "", fehlerN ? "schlecht" : ""); eins.append(el("b", String(heute.length)), el("span", "Aufrufe")); zwei.append(el("b", String(fehlerN)), el("span", "Fehler")); zahlen.append(eins, zwei);
+    const zahlen = el("div", "", "akt-zahlen"), eins = el("p"), zwei = el("p", "", fehlerN || (D.tage[tagKennung(t0)] || {}).f ? "schlecht" : ""); const alt = D.tage[tagKennung(t0)] || {}; eins.append(el("b", String(heute.length + (alt.n || 0))), el("span", "Aufrufe")); zwei.append(el("b", String(fehlerN + (alt.f || 0))), el("span", "Fehler")); zahlen.append(eins, zwei);
     aktBox.replaceChildren(el("h2", "Aktivität heute"), zahlen, svg, knopf("Protokoll ansehen", () => wechsle("hintergrund"), "breit"));
   };
 
@@ -294,7 +297,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const fehler = (e) => { inhalt.prepend(el("p", "Nicht lesbar: " + e.code, "warn")); };
   const abos = [
     fs.onSnapshot(ref("protokoll"), (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
-      D.log = ids.map((i) => ({ id: i, ...m[i] })); if (ids.length > 300) fs.updateDoc(ref("protokoll"), ...ids.slice(300).flatMap((i) => [new fs.FieldPath("e", i), fs.deleteField()])).catch(() => {}); neu(); }, fehler),
+      D.log = ids.map((i) => ({ id: i, ...m[i] })); D.tage = (d.exists() && d.data().t) || {}; neu(); }, fehler),
     fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
