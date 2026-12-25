@@ -385,6 +385,7 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const b = A.intern.protokollBericht(e, 7, J);
   ok(/3 Aufrufe, 1 Fehler \(33 %\)/.test(b) && /claude 2, gemini 1/.test(b) && !/codex/.test(b) && /repo_lesen 2/.test(b) && /Letzte Fehler: 12-18 11:59 repo_lesen \(x\.js\)/.test(b) && /repo_lesen 1\.2 s \(2\)/.test(b), "Wochenrückblick: zählt je KI/Werkzeug, Fehlerquote, langsame und letzte Fehler, alte Zeilen fallen weg");
   ok(/Letzte Fehler: .*ki_frage: Zeitüberschreitung/.test(A.intern.protokollBericht({ a: { t: J - 1000, wer: "claude", w: "ki_frage", ok: false, ms: 5, f: "Zeitüberschreitung" } }, 7, J)), "Wochenrückblick: Grund eines Fehlers");
+  ok(/Skills: vom Connector geladen: produkt-chef 1; per Werkzeug skill_holen: pdf 1/.test(A.intern.protokollBericht({ a: { t: J - 9, w: "skill_holen", q: "produkt-chef", ms: 0, n: 0, ok: true }, b: { t: J - 8, w: "skill_holen", q: "pdf", ms: 40, n: 900, ok: true } }, 7, J)), "Wochenrückblick: Skills vom Connector getrennt gezählt");
   ok(/^Keine Protokollzeilen/.test(A.intern.protokollBericht({}, 7, J)) && /^Keine Protokollzeilen/.test(A.intern.protokollBericht(undefined, 7, J)), "Wochenrückblick: leeres Protokoll");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
