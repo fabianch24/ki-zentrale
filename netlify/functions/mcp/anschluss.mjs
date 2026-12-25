@@ -267,6 +267,13 @@ const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen",
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
 // Auswertung des Protokolls (ab 18.12.2026): eintraege = Feld e des Dokuments protokoll ({kennung: {t, wer, w, p, ms, ok, n}}).
+// Skills: über den Connector geladene (skills/get, Protokoll mit 0 ms und 0 Zeichen) getrennt von Aufrufen des Werkzeugs skill_holen
+function skillZeile(z) {
+  const m = {};
+  for (const x of z) if (x.w === "skill_holen") { const k = (x.ms === 0 && x.n === 0 ? "c" : "w"); (m[k] || (m[k] = {}))[x.q || "Liste"] = (m[k][x.q || "Liste"] || 0) + 1; }
+  const t = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + n).join(", ") || "keine";
+  return m.c || m.w ? "\nSkills: vom Connector geladen: " + t(m.c) + "; per Werkzeug skill_holen: " + t(m.w) : "";
+}
 export function protokollBericht(eintraege, tage, jetztMs) {
   const von = jetztMs - tage * 86400000, z = Object.values(eintraege || {}).filter((x) => x && typeof x.t === "number" && x.t >= von && x.t <= jetztMs + 60000);
   if (!z.length) return "Keine Protokollzeilen in den letzten " + tage + " Tagen.";
@@ -280,6 +287,7 @@ export function protokollBericht(eintraege, tage, jetztMs) {
     "Je KI: " + liste(zaehle("wer"), 6) + "\nJe Projekt: " + liste(zaehle("p"), 6) + "\nOft genutzt: " + liste(zaehle("w"), 8) +
     (langsam.length ? "\nLangsam (Ø Sekunden, Aufrufe): " + langsam.map(([w, s, n]) => w + " " + s + " s (" + n + ")").join(", ") : "") +
     "\nJe Tag: " + Object.entries(proTag).sort().map(([d, n]) => d.slice(5) + " " + n).join(", ") +
+    skillZeile(z) +
     (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "") + (x.f ? ": " + x.f : "")).join("; ") : "");
 }
 export const KURZINFO = {
