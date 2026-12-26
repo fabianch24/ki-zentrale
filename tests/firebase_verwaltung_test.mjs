@@ -16,7 +16,7 @@ const J = (j, status = 200) => new Response(JSON.stringify(j), { status, headers
 const regeln = (bed) => "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /nutzer/{uid} {\n      allow read, write: if " + bed + ";\n    }\n  }\n}\n";
 const ALT = regeln("request.auth.uid == uid"), NEU = regeln("request.auth != null && request.auth.uid == uid"), OFFEN = regeln("true"), P = "projects/fabians-kraftbuch";
 let REPO, G, aufrufe; const speicherDaten = new Map();
-const neuStart = () => { REPO = { "firestore.rules": NEU }; aufrufe = []; G = { ...(G || {}), saetze: { "alt-version-1": ALT }, live: "alt-version-1", naechste: 2, felder: {}, bote: true, recht: true, kaputt: "", luegt: false }; };
+const neuStart = () => { REPO = { "firestore.rules": NEU }; aufrufe = []; G = { ...(G || {}), saetze: { "alt-version-1": ALT }, live: "alt-version-1", naechste: 2, felder: {}, bote: true, recht: true, kaputt: "", luegt: false, wackelt: 0, traege: 0 }; };
 const holen = async (url, o = {}) => {
   url = String(url); const m = o.method || "GET", u = new URL(url), b = o.body && /json/.test((o.headers || {})["content-type"] || "") ? JSON.parse(o.body) : null; aufrufe.push(m + " " + decodeURIComponent(url));
   if (url === "https://oauth2.googleapis.com/token") {
@@ -28,9 +28,11 @@ const holen = async (url, o = {}) => {
   if (o.headers.authorization !== "Bearer at") return J({}, 401);
   if (!G.recht) return J({ error: { code: 403, message: "The caller does not have permission" } }, 403);
   if (G.kaputt && (m + " " + decodeURIComponent(u.pathname)).includes(G.kaputt)) { G.kaputt = ""; return J({ error: { code: 500, message: "Internal" } }, 500); }
+  if (G.wackelt) { G.wackelt--; return J({ error: { message: "unavailable" } }, 503); }
+  if (u.host === "cloudresourcemanager.googleapis.com") return J({ permissions: b.permissions.filter((x) => x !== G.ohneRecht).map((x) => x.replace("datastore.indexes.", "datastore.schemas.")) });
   if (u.host === "firebaserules.googleapis.com") {
     const p = u.pathname.slice(4);
-    if (/\/releases\/cloud\.firestore$/.test(p)) { if (m === "PATCH") { if (b.updateMask !== "rulesetName" || b.release.name !== p) return J({}, 400); G.live = b.release.rulesetName.split("/").pop(); } return J({ name: p, rulesetName: p.replace(/releases.*/, "rulesets/") + G.live, updateTime: "2026-12-24T11:19:00Z" }); }
+    if (/\/releases\/cloud\.firestore$/.test(p)) { if (m === "PATCH") { if (b.updateMask !== "rulesetName" || b.release.name !== p) return J({}, 400); { G.alt = G.live; G.traege = G.traegeNach || 0; G.live = b.release.rulesetName.split("/").pop(); } } return J({ name: p, rulesetName: p.replace(/releases.*/, "rulesets/") + (m === "GET" && G.traege-- > 0 ? G.alt : G.live), updateTime: "2026-12-24T11:19:00Z" }); }
     if (/:test$/.test(p)) {
       const t = b.source.files[0].content; if (/KAPUTT/.test(t)) return J({ issues: [{ severity: "ERROR", description: "Unexpected 'KAPUTT'", sourcePosition: { line: 5 } }] });
       return J({ testResults: b.testSuite.testCases.map((c) => ({ state: /if true/.test(t) && /\/nutzer\//.test(c.request.path) ? "FAILURE" : "SUCCESS" })) });
@@ -74,6 +76,7 @@ G.bote = false; s = (await api({ aktion: "stand" })).j; ok(s.bote === false && !
 ok(/kennt den Regeln-Boten/.test(await werk({})), "Werkzeug sagt, was fehlt");
 G.bote = true; G.recht = false; s = (await api({ aktion: "stand" })).j; ok(s.bote && Object.values(s.apps).every((x) => x === false) && Object.keys(s.apps).length === 4, "Rechte fehlen noch");
 G.recht = true; s = (await api({ aktion: "stand" })).j; ok(s.bote && Object.values(s.apps).every((x) => x === true), "Alles eingerichtet");
+G.ohneRecht = "datastore.indexes.update"; s = (await api({ aktion: "stand" })).j; ok(s.bote && Object.values(s.apps).every((x) => x === false), "Fehlendes Schreibrecht fällt bei der Einrichtung auf"); G.ohneRecht = "";
 // Der Befehl selbst mit nachgestelltem gcloud
 { const d = mkdtempSync(join(tmpdir(), "fb-")), lauf = (extra) => { writeFileSync(join(d, "gcloud"), "#!/bin/bash\necho \"$*\" >> " + d + "/log\n" + extra + "\ncase \"$*\" in *'keys list'*) echo alterschluessel;; *describe*) exit 1;; esac\nexit 0\n"); chmodSync(join(d, "gcloud"), 0o755); writeFileSync(join(d, "log"), ""); writeFileSync(join(d, "e.sh"), sh); const r = spawnSync("bash", [join(d, "e.sh")], { env: { PATH: d + ":" + process.env.PATH }, encoding: "utf8" }); return { aus: r.stdout + r.stderr, log: readFileSync(join(d, "log"), "utf8") }; };
   const a = lauf(""); ok(/FERTIG/.test(a.aus) && (a.log.match(/add-iam-policy-binding/g) || []).length === 4 && (a.log.match(/roles create/g) || []).length === 4 && a.log.includes("--permissions=" + ROLLE.join(",")) && a.log.indexOf("keys upload") < a.log.indexOf("keys delete alterschluessel") && !/roles\/(owner|editor|datastore|firebase)/.test(a.log), "Befehl: Bote, Schlüssel (alter danach weg), kleine Rolle in vier Projekten");
@@ -101,6 +104,8 @@ G.saetze["offen-version"] = OFFEN; ok(/neu erlaubt/.test(await werk({ aktion: "z
 // Scheitern beim Umschalten und Nachlesen
 neuStart(); v = standAus(await werk({})); G.kaputt = "PATCH /v1/" + P; let e = await werk({ aktion: "veroeffentlichen", stand: v }); ok(/gelten wieder die alten Regeln \(Version alt-version-1\)/.test(e) && G.live === "alt-version-1", "Umschalten scheitert: alte Regeln");
 neuStart(); v = standAus(await werk({})); G.luegt = true; e = await werk({ aktion: "veroeffentlichen", stand: v }); ok(/stimmt der Stand nicht/.test(e) && G.live === "alt-version-1", "Nachlesen stimmt nicht: zurückgestellt");
+neuStart(); v = standAus(await werk({})); G.wackelt = 2; ok(/live und nachgelesen/.test(await werk({ aktion: "veroeffentlichen", stand: v })) && G.live === "neu-version-2", "Kurzer Ausfall bei Google wird wiederholt");
+neuStart(); v = standAus(await werk({})); G.traegeNach = 2; ok(/live und nachgelesen/.test(await werk({ aktion: "veroeffentlichen", stand: v })) && G.live === "neu-version-2", "Google zeigt kurz den alten Stand: nachfragen statt zurückstellen"); G.traegeNach = 0;
 neuStart(); delete REPO["firestore.rules"]; v = await werk({ repo: "ki-zentrale" }); ok(/Im Repo fehlt firestore\.rules/.test(v) && v.includes(ALT), "Regeln fehlen im Repo: Live-Text zum Ablegen");
 
 // Suchindizes

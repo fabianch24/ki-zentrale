@@ -83,7 +83,8 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
   async function google(z, ende) {
     if (!z) throw fehler("Der Google-Zugang für Skripte ist noch nicht eingerichtet: Fabian öffnet einmal fabians-ki-zentrale.netlify.app/google-skripte (geht am iPhone).");
     const { access_token } = await token({ grant_type: "refresh_token", client_id: z.cid, client_secret: z.cs, refresh_token: z.rt }, ende);
-    return async (pfad, opt = {}) => {
+    // Google meldet zwischendurch kurz „503“ (gesehen am 26.12.2026): bis zu zweimal wiederholen, sonst würde das Veröffentlichen unnötig zurückgestellt
+    const einmal = async (pfad, opt) => {
       const r = await holen(API + pfad, { method: opt.method || "GET", headers: { authorization: "Bearer " + access_token, ...(opt.body ? { "content-type": "application/json" } : {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: AbortSignal.timeout(Math.max(1500, (opt.ende || ende) - jetzt())) });
       const j = await r.json().catch(() => null) || {};
       if (r.ok) return j;
@@ -91,6 +92,12 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       if (/has not enabled the Apps Script API/i.test(m)) throw fehler("In den Skript-Einstellungen ist die Google Apps Script API noch aus (script.google.com/home/usersettings).", { grund: "schalter" });
       if (/SERVICE_DISABLED/.test(JSON.stringify(e.details || "")) || /has not been used in project|is disabled/i.test(m)) throw fehler("Im Google-Projekt ist die Apps Script API noch nicht eingeschaltet.", { grund: "api" });
       throw fehler("Google Apps Script antwortet mit HTTP " + r.status + (m ? ": " + m.slice(0, 160) : "") + ".", { status: r.status });
+    };
+    return async (pfad, opt = {}) => {
+      for (let i = 0; ; i++) {
+        try { return await einmal(pfad, opt); }
+        catch (e) { if (i >= 2 || ![502, 503].includes(e.status) || (opt.ende || ende) - jetzt() < 3000) throw e; await new Promise((ok) => setTimeout(ok, 500 * (i + 1))); }
+      }
     };
   }
   const kennungAus = (s) => { const m = /(?:\/projects\/|\/d\/|^)([A-Za-z0-9_-]{40,80})(?:[/?#]|$)/.exec(String(s || "").trim()); return m && !m[1].startsWith("AKfy") ? m[1] : ""; };
@@ -107,8 +114,11 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
   /* --- Werkzeug skript_aktualisieren --- */
   const ausRepo = async (s, ende) => Promise.all(s.dateien.map(async (d) => alsGoogle(d, await repoDatei(s.repo, s.ordner + "/" + d, ende))));
   const inhalt = async (g, id, version) => ((await g(id + "/content" + (version ? "?versionNumber=" + version : ""))).files || []).map((f) => ({ name: f.name, type: f.type, source: f.source || "" }));
-  const live = async (g, id, s) => { const d = await g(id + "/deployments/" + s.bereitstellung); return { version: (d.deploymentConfig || {}).versionNumber || 0, adresse: ((d.entryPoints || []).find((e) => e.webApp) || { webApp: {} }).webApp.url || "" }; };
+  const live = async (g, id, s) => { const d = await g(id + "/deployments/" + s.bereitstellung); return { version: (d.deploymentConfig || {}).versionNumber || 0, text: (d.deploymentConfig || {}).description || "", adresse: ((d.entryPoints || []).find((e) => e.webApp) || { webApp: {} }).webApp.url || "" }; };
   const umstellen = (g, id, s, version, text) => g(id + "/deployments/" + s.bereitstellung, { method: "PUT", body: { deploymentConfig: { scriptId: id, versionNumber: version, manifestFileName: "appsscript", description: text } } });
+  // Lesen erlaubt Google auch bei ausgeschalteter Apps Script API (Skript-Einstellungen), erst Schreiben nicht (gesehen am 26.12.2026).
+  // Darum probeweise schreiben, was schon da ist: dieselbe Version mit demselben Text. Das ändert nichts, zeigt aber, ob der Schalter an ist.
+  const schreibprobe = async (g, id, s, l) => { if (l.version) await umstellen(g, id, s, l.version, l.text); };
   const neueVersion = async (g, id, text) => (await g(id + "/versions", { method: "POST", body: { description: text } })).versionNumber;
   const kurz = (liste) => liste.map((x) => x.datei + ": " + ({ gleich: "gleich", "nur-google": "NUR bei Google", "nur-repo": "nur im Repo (neu)" }[x.art] || x.z.filter((y) => y[0] === "+").length + " neue, " + x.z.filter((y) => y[0] === "-").length + " wegfallende Zeilen")).join("\n");
   const zeilen = (liste) => { const aus = []; for (const x of liste) if (x.z.length) { aus.push("", x.datei + " (- bei Google, + im Repo)"); for (const [v, t, nr] of x.z) aus.push(v + String(nr).padStart(5) + "│" + (siehtGeheimAus(t) ? "[Zeile mit möglichem Schlüssel ausgeblendet]" : t.slice(0, 220))); } return aus.length > 90 ? aus.slice(0, 90).join("\n") + "\n[… " + (aus.length - 90) + " weitere Zeilen]" : aus.join("\n"); };
@@ -149,6 +159,7 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       ziel = await inhalt(g, id, version); quelle = "Version " + version;
       const sperre = manifestSperre(kopf, ziel); if (sperre) throw fehler(sperre);
     }
+    await schreibprobe(g, id, s, l); // scheitert hier, bevor irgendetwas geändert ist
     // Sicherung: Der Entwurf wird nur dann als eigene Version festgehalten, wenn er von der laufenden Version abweicht (die bleibt bei Google ohnehin erhalten)
     const sicher = standVon(aktiv) === stand ? l.version : await neueVersion(g, id, "Sicherung vor Claude-Veröffentlichung " + new Date(jetzt()).toISOString().slice(0, 16));
     const zurueck = async (grund) => {
@@ -163,8 +174,9 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       await umstellen(g, id, s, version, "Claude: " + quelle);
     } catch (e) { throw await zurueck("Veröffentlichen gescheitert: " + e.message); }
     // Nachweis: Die Bereitstellung zeigt auf die neue Version, deren Inhalt stimmt, und die Web-App antwortet unter derselben Adresse
+    // Google liefert kurz nach dem Umstellen manchmal noch den alten Stand (gesehen am 26.12.2026): bei Abweichung bis zu dreimal nachfragen.
     let n, da;
-    try { [n, da] = await Promise.all([live(g, id, s), inhalt(g, id, version)]); } catch (e) { throw await zurueck("Der Nachweis nach dem Veröffentlichen ist gescheitert: " + e.message); }
+    try { for (let i = 0; i < 4; i++) { if (i) await new Promise((ok) => setTimeout(ok, 700)); [n, da] = await Promise.all([live(g, id, s), inhalt(g, id, version)]); if (n.version === version && standVon(da) === standVon(ziel)) break; } } catch (e) { throw await zurueck("Der Nachweis nach dem Veröffentlichen ist gescheitert: " + e.message); }
     if (n.version !== version || standVon(da) !== standVon(ziel) || (l.adresse && n.adresse !== l.adresse)) throw await zurueck("Nach dem Veröffentlichen stimmt der Stand nicht.");
     // Die Web-App muss auf eine Anfrage ohne Ausweis mit ihrer eigenen Ablehnung antworten: Dann ist der Code geladen und läuft.
     let probe;
@@ -186,7 +198,8 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       for (const name of Object.keys(SKRIPTE)) {
         const id = z.sids && z.sids[name]; aus.skripte[name] = false;
         // Ohne Link mit einer erfundenen Kennung fragen: Die Antwort verrät trotzdem, ob Schnittstelle und Schalter an sind.
-        try { aus.skripte[name] = await gehoert(g, name, id || "1" + "x".repeat(56)); aus.schalter = aus.api = true; }
+        // Der Schalter gilt erst als an, wenn Schreiben klappt (geht nur mit dem echten Skript); vorher bleibt er offen (null).
+        try { aus.skripte[name] = await gehoert(g, name, id || "1" + "x".repeat(56)); aus.api = true; if (aus.skripte[name]) { await schreibprobe(g, id, SKRIPTE[name], await live(g, id, SKRIPTE[name])); aus.schalter = true; } }
         catch (e) { if (e.grund) { aus[e.grund] = false; if (e.grund === "schalter") aus.api = true; } else { aus.api = true; if (id) aus.meldung = e.message; } }
       }
     } catch (e) { if (e.google === "invalid_grant") aus.verbunden = false; aus.meldung = e.message; }

@@ -20,7 +20,7 @@ export const HEIMAT = "ki-zentrale-e6dc0", KONTO = "regeln-bote", BOTE = KONTO +
 export const ROLLE = ["firebaserules.releases.get", "firebaserules.releases.update", "firebaserules.rulesets.create", "firebaserules.rulesets.get", "firebaserules.rulesets.list", "firebaserules.rulesets.test",
   "datastore.indexes.get", "datastore.indexes.list", "datastore.indexes.update"];
 const PLATZ = "firebase-zugang", JAHRE = 5, REGELN = "https://firebaserules.googleapis.com/v1/", FIRESTORE = "https://firestore.googleapis.com/v1/";
-const RECHTE = "https://www.googleapis.com/auth/firebase https://www.googleapis.com/auth/datastore";
+const RECHTE = "https://www.googleapis.com/auth/firebase https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/cloud-platform.read-only";
 
 const glatt = (s) => String(s ?? "").replace(/\r\n?/g, "\n").replace(/\s+$/, "") + "\n";
 export const kurzHash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 12);
@@ -129,13 +129,20 @@ export function erstelleFirebaseVerwaltung({ holen, speicher, verpacke, entpacke
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: kern + "." + createSign("RSA-SHA256").update(kern).sign(z.pk).toString("base64url") }).toString(), signal: grenze(ende) });
     const j = await r.json().catch(() => null) || {};
     if (!r.ok || !j.access_token) throw fehler(j.error === "invalid_grant" ? "Google kennt den Regeln-Boten (noch) nicht. Fabian führt den Befehl auf /firebase-zugang aus; danach dauert es bis zu einer Minute." : "Google lehnt die Anmeldung ab (" + String(j.error || r.status).slice(0, 60) + ").", { grund: "bote" });
-    return async (url, opt = {}) => {
+    const einmal = async (url, opt) => {
       const a = await holen(url, { method: opt.method || "GET", headers: { authorization: "Bearer " + j.access_token, ...(opt.body ? { "content-type": "application/json" } : {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: grenze(opt.ende || ende) });
       const k = await a.json().catch(() => null) || {};
       if (a.ok) return k;
       const m = String((k.error || {}).message || "");
       if (a.status === 403 && !/has not been used|is disabled/i.test(m)) throw fehler("Dem Regeln-Boten fehlt hier ein Recht. Nach dem Einrichten dauert es ein paar Minuten, sonst den Befehl auf /firebase-zugang noch einmal ausführen. (" + m.slice(0, 160) + ")", { status: 403 });
       throw fehler("Google antwortet mit HTTP " + a.status + (m ? ": " + m.slice(0, 220) : "") + ".", { status: a.status });
+    };
+    // Google meldet zwischendurch kurz 502 oder 503 (bei den Google-Skripten am 26.12.2026 gesehen): bis zu zweimal wiederholen
+    return async (url, opt = {}) => {
+      for (let i = 0; ; i++) {
+        try { return await einmal(url, opt); }
+        catch (e) { if (i >= 2 || ![502, 503].includes(e.status) || (opt.ende || ende) - jetzt() < 3000) throw e; await new Promise((ok) => setTimeout(ok, 500 * (i + 1))); }
+      }
     };
   }
 
@@ -259,8 +266,9 @@ export function erstelleFirebaseVerwaltung({ holen, speicher, verpacke, entpacke
     // Umschalten und nachlesen. Geht dabei etwas schief, zeigt die Datenbank danach wieder auf die alten Regeln.
     try {
       await umschalten(g, app, name);
-      const n = await live(g, app);
-      if (n.name !== name || glatt(n.text) !== glatt(ziel)) throw fehler("Nach dem Umschalten stimmt der Stand nicht.");
+      let n; const passt = () => n.name === name && glatt(n.text) === glatt(ziel);
+      for (let i = 0; i < 4; i++) { if (i) await new Promise((ok) => setTimeout(ok, 700)); n = await live(g, app); if (passt()) break; } // Google zeigt kurz nach dem Umschalten manchmal noch den alten Stand
+      if (!passt()) throw fehler("Nach dem Umschalten stimmt der Stand nicht.");
     } catch (e) {
       try { await umschalten(g, app, l.name, { ende: ende + 3000 }); } catch (x) { throw fehler("Veröffentlichen gescheitert: " + e.message + " ACHTUNG, Zurückstellen ging nicht (" + x.message + "). Alte Regeln: Version " + kennung(l.name) + "."); }
       throw fehler("Veröffentlichen gescheitert: " + e.message + " Es gelten wieder die alten Regeln (Version " + kennung(l.name) + ").");
@@ -277,7 +285,11 @@ export function erstelleFirebaseVerwaltung({ holen, speicher, verpacke, entpacke
     const aus = { bote: false, apps: {}, bis: z.bis };
     let g; try { g = await google(z, ende); aus.bote = true; } catch (e) { if (e.grund !== "bote") aus.meldung = e.message; return aus; }
     await Promise.all(Object.entries(APPS).map(async ([id, app]) => {
-      try { await Promise.all([g(REGELN + release(app)), ausnahmenLive(g, app)]); aus.apps[id] = true; } catch (e) { aus.apps[id] = false; if (e.status !== 403) aus.meldung = app.titel + ": " + e.message; }
+      // Lesen allein beweist die Schreibrechte nicht, darum Google auch nach jedem einzelnen Recht fragen
+      try {
+        const [r] = await Promise.all([g("https://cloudresourcemanager.googleapis.com/v1/projects/" + app.projekt + ":testIamPermissions", { method: "POST", body: { permissions: ROLLE } }), g(REGELN + release(app)), ausnahmenLive(g, app)]);
+        const da = (r.permissions || []).map((x) => x.replace("datastore.schemas.", "datastore.indexes.")); aus.apps[id] = ROLLE.every((x) => da.includes(x));
+      } catch (e) { aus.apps[id] = false; if (e.status !== 403) aus.meldung = app.titel + ": " + e.message; }
     }));
     return aus;
   }
