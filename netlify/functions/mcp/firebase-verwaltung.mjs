@@ -184,7 +184,8 @@ export function erstelleFirebaseVerwaltung({ holen, speicher, verpacke, entpacke
   async function ausnahmenLive(g, app) {
     const aus = []; let seite = "";
     for (let i = 0; i < 5; i++) {
-      const j = await g(gruppen(app) + "-/fields?pageSize=100&filter=" + encodeURIComponent("indexConfig.usesAncestorConfig:false") + (seite ? "&pageToken=" + encodeURIComponent(seite) : ""));
+      // ohne pageSize: Google lehnt hier jede Seitengröße ab („Only 0 is supported“, 26.12.2026)
+      const j = await g(gruppen(app) + "-/fields?filter=" + encodeURIComponent("indexConfig.usesAncestorConfig:false") + (seite ? "&pageToken=" + encodeURIComponent(seite) : ""));
       for (const f of j.fields || []) { const m = /collectionGroups\/([^/]+)\/fields\/(.+)$/.exec(f.name || ""), c = f.indexConfig || {}; if (m && m[1] !== "__default__" && !c.reverting) aus.push({ feld: m[1] + "/" + m[2], aus: !(c.indexes || []).length }); }
       if (!(seite = j.nextPageToken)) break;
     }

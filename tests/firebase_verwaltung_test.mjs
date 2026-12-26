@@ -42,6 +42,7 @@ const holen = async (url, o = {}) => {
   }
   if (u.host === "firestore.googleapis.com") {
     const [, gr, feld] = /collectionGroups\/([^/]+)\/fields(?:\/(.+))?$/.exec(decodeURIComponent(u.pathname));
+    if (u.searchParams.has("pageSize")) return J({ error: { message: "Invalid page size. Only 0 is supported.." } }, 400);
     if (m === "GET") return J({ fields: [{ name: P + "/databases/(default)/collectionGroups/__default__/fields/*", indexConfig: { indexes: [{}, {}] } }, ...Object.entries(G.felder).map(([k, x]) => ({ name: P + "/databases/(default)/collectionGroups/" + k.replace("/", "/fields/"), indexConfig: { indexes: x } }))] });
     if (u.searchParams.get("updateMask") !== "indexConfig") return J({}, 400);
     if (b.indexConfig) G.felder[gr + "/" + feld] = b.indexConfig.indexes; else delete G.felder[gr + "/" + feld];

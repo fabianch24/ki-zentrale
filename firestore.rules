@@ -1,0 +1,10 @@
+rules_version = '2';
+// KI-Zentrale, Firebase-Projekt „ki-zentrale-e6dc0“: Jede angemeldete Person liest und schreibt nur ihre eigenen Daten.
+// Veröffentlichen ohne PC: Werkzeug firebase_regeln (repo ki-zentrale), erst vergleich, dann veroeffentlichen.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /nutzer/{uid}/daten/{dokument} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
