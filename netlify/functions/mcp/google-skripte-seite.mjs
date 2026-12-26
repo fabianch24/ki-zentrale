@@ -33,7 +33,7 @@ function melde(t, gut) { const alt = box.querySelector(".meldung"), m = el("p", 
 const schritt = (nr, titel, art) => { const s = el("section", "", art); s.append(el("h2", (art === "fertig zu" ? "✓ " : nr + ". ") + titel)); return s; };
 const liste = (...punkte) => { const o = el("ol"); for (const p of punkte) { const li = el("li"); li.append(...[].concat(p)); o.append(li); } return o; };
 function zeige(z) {
-  const skript = SKRIPTE.find((s) => !(z.skripte || {})[s.id]), an = z.verbunden, api = an && z.api !== false, schalter = api && z.schalter !== false, alles = schalter && !skript;
+  const skript = SKRIPTE.find((s) => !(z.skripte || {})[s.id]), an = z.verbunden, api = an && z.api !== false, alles = api && z.schalter === true && !skript;
   box.replaceChildren(el("h1", alles ? "Alles eingerichtet" : "Google-Skripte ohne PC"));
   if (hinweis) { melde(...hinweis); hinweis = null; }
   box.append(el("p", alles ? "Claude kann deine Google-Skripte jetzt selbst veröffentlichen. Sag im Chat einfach Bescheid, dass du fertig bist." : "Einmal einrichten, danach kann Claude deine Skripte selbst aktualisieren. Es kostet nichts."));
@@ -51,10 +51,11 @@ function zeige(z) {
   }
   box.append(s1);
   if (an && !api) { const s = schritt(2, "Schnittstelle einschalten"); s.append(el("p", "Auf der Google-Seite auf „Aktivieren“ tippen, eine Minute warten, dann hier prüfen."), neuerTab("Seite öffnen", "https://console.cloud.google.com/apis/library/script.googleapis.com?project=" + encodeURIComponent(z.projekt || "")), nochmal()); box.append(s); return ende(z); }
-  const s2 = schritt(2, "Schalter in den Skript-Einstellungen", !an ? "zu" : schalter && z.schalter ? "fertig zu" : "");
-  if (an && !z.schalter) s2.append(el("p", "„Google Apps Script API“ antippen und einschalten."), neuerTab("Einstellungen öffnen", "https://script.google.com/home/usersettings"), nochmal());
+  const s2 = schritt(2, "Schalter in den Skript-Einstellungen", !an ? "zu" : z.schalter ? "fertig zu" : "");
+  if (an && !z.schalter) s2.append(el("p", "„Google Apps Script API“ antippen und einschalten."), neuerTab("Einstellungen öffnen", "https://script.google.com/home/usersettings"));
+  if (an && !z.schalter && !skript) s2.append(nochmal());
   box.append(s2);
-  const wartet = !an || z.schalter === false, s3 = schritt(3, "Skript auswählen", !skript ? "fertig zu" : wartet ? "zu" : "");
+  const wartet = !an, s3 = schritt(3, "Skript auswählen", !skript ? "fertig zu" : wartet ? "zu" : "");
   if (!wartet && skript) {
     const l = el("label", "Link zum Skript"), i = el("input", "", "", { type: "url", autocomplete: "off", placeholder: "https://script.google.com/home/projects/…" }); l.append(i);
     s3.append(liste([el("span", "Skript-Übersicht öffnen und „" + skript.titel + "“ antippen."), neuerTab("Übersicht öffnen", "https://script.google.com/home")], el("span", "Oben die Adresse der Seite kopieren und hier einsetzen:")), l,

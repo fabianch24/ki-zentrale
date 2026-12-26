@@ -34,10 +34,10 @@ const holen = async (url, o = {}) => {
   if (url.startsWith("https://script.googleapis.com/v1/projects/")) {
     if (o.headers.authorization !== "Bearer at") return J({}, 401);
     if (!G.api) return J({ error: { code: 403, message: "Apps Script API has not been used in project 123 before or it is disabled.", details: [{ reason: "SERVICE_DISABLED" }] } }, 403);
-    if (!G.schalter) return J({ error: { code: 403, message: "User has not enabled the Apps Script API. Enable it by visiting https://script.google.com/home/usersettings" } }, 403);
+    if (!G.schalter && m !== "GET") return J({ error: { code: 403, message: "User has not enabled the Apps Script API. Enable it by visiting https://script.google.com/home/usersettings" } }, 403);
     const u = new URL(url), [, id, rest] = /projects\/([^/]+)\/(.+)$/.exec(u.pathname); if (id !== ID && id !== "2" + ID.slice(1)) return J({ error: { code: 404, message: "Requested entity was not found." } }, 404);
     if (G.wackelt && G.wackelt-- > 0) return new Response("", { status: 503 });
-    if (G.kaputt && G.kaputt === m + " " + rest.split("/")[0]) { G.kaputt = ""; return J({ error: { code: 500, message: "Internal error" } }, 500); }
+    if (G.kaputt && G.kaputt === m + " " + rest.split("/")[0] && !(rest.startsWith("deployments/") && JSON.parse(o.body).deploymentConfig.versionNumber === G.live)) { /* Schreibprobe mit unveränderter Version klappt */ G.kaputt = ""; return J({ error: { code: 500, message: "Internal error" } }, 500); }
     if (rest === "deployments") return J({ deployments: [{ deploymentId: "kopf" }, ...(id === ID ? [{ deploymentId: BER }] : [])] });
     if (rest === "content" && m === "GET") { const v = u.searchParams.get("versionNumber"); return J({ files: v ? G.versionen[v] : G.kopf }); }
     if (rest === "content" && m === "PUT") { G.kopf = JSON.parse(o.body).files; return J({ files: G.kopf }); }
@@ -78,15 +78,17 @@ const gut = await zurueck("code=c0de&state=" + state, st.keks);
 ok(gut.status === 303 && gut.ziel === "/google-skripte?ok=1" && /Max-Age=0/.test(gut.keks), "Verbunden, Keks gelöscht");
 ok(!/rt-google|GOCSPX|apps\.googleusercontent/.test(speicherDaten.get("google-skripte")), "Zugang liegt nur verschlüsselt im Speicher");
 let s = (await api({ aktion: "stand" })).j; ok(s.verbunden && s.api === false && s.projekt === "123456789012", "Schnittstelle aus erkannt");
-G.api = true; G.schalter = false; s = (await api({ aktion: "stand" })).j; ok(s.api === true && s.schalter === false, "Schalter aus erkannt");
-G.schalter = true; s = (await api({ aktion: "stand" })).j; ok(s.api === true && s.schalter !== false && s.skripte["studium-abruf"] === false && !JSON.stringify(s).includes(GEHEIM), "Skript-Link fehlt noch, nichts Geheimes in der Antwort");
+G.api = true; G.schalter = false; s = (await api({ aktion: "stand" })).j; ok(s.api === true && s.schalter === null && s.skripte["studium-abruf"] === false && !JSON.stringify(s).includes(GEHEIM), "Skript-Link fehlt noch, nichts Geheimes in der Antwort");
 ok(/fehlt noch der Link/.test(await werk({})), "Werkzeug nennt den fehlenden Link");
 ok((await api({ aktion: "skript", skript: "studium-abruf", link: "https://script.google.com/macros/s/" + BER + "/exec" })).status === 400 && /anderes Skript/.test((await api({ aktion: "skript", skript: "studium-abruf", link: "https://script.google.com/home/projects/2" + ID.slice(1) })).j.meldung), "Falscher Link und fremdes Skript abgelehnt");
+s = (await api({ aktion: "skript", skript: "studium-abruf", link: "https://script.google.com/home/projects/" + ID })).j; ok(s.skripte["studium-abruf"] === true && s.schalter === false, "Schalter aus: Lesen klappt trotzdem, darum zählt erst die Schreibprobe");
+{ const t = await werk({}), st0 = /stand ([0-9a-f.]{25})/.exec(t)[1], e = await werk({ aktion: "veroeffentlichen", stand: st0 }); ok(/^FEHLER: In den Skript-Einstellungen/.test(e) && !/ACHTUNG/.test(e) && G.naechste === 20 && G.live === 19 && /return 1/.test(G.kopf[0].source), "Schalter aus: Abbruch, bevor etwas geändert ist"); }
+G.schalter = true;
 s = (await api({ aktion: "skript", skript: "studium-abruf", link: "https://script.google.com/u/0/home/projects/" + ID + "/edit?hl=de" })).j; ok(s.skripte["studium-abruf"] === true && s.api && s.schalter, "Skript gemerkt, alles eingerichtet");
 
 // Vergleichen und veröffentlichen
 const standAus = (t) => (/stand ([0-9a-f]{12}\.[0-9a-f]{12})/.exec(t) || [])[1];
-let v = await werk({}); ok(/Version 19/.test(v) && /Code\.gs: 3 neue|Code\.gs: 2 neue/.test(v) && /-\s+2│  return 1;/.test(v) && /\+\s+2│  return 2;/.test(v) && G.live === 19 && !aufrufe.some((x) => /^(PUT|POST) https:\/\/script\.googleapis/.test(x)), "Vergleich zeigt Unterschiede und ändert nichts");
+aufrufe = []; let v = await werk({}); ok(/Version 19/.test(v) && /Code\.gs: 3 neue|Code\.gs: 2 neue/.test(v) && /-\s+2│  return 1;/.test(v) && /\+\s+2│  return 2;/.test(v) && G.live === 19 && !aufrufe.some((x) => /^(PUT|POST) https:\/\/script\.googleapis/.test(x)), "Vergleich zeigt Unterschiede und ändert nichts");
 ok(/veraltet/.test(await werk({ aktion: "veroeffentlichen" })) && /veraltet/.test(await werk({ aktion: "veroeffentlichen", stand: "000000000000.000000000000" })) && G.live === 19, "Ohne aktuellen stand kein Veröffentlichen");
 const alt = standAus(v); REPO["Code.gs"] += "// neu\n"; ok(/veraltet/.test(await werk({ aktion: "veroeffentlichen", stand: alt })), "Repo seit dem Vergleich geändert: erst neu ansehen"); REPO["Code.gs"] = neuCode;
 v = await werk({ aktion: "veroeffentlichen", stand: alt }); ok(/Version 20 ist live/.test(v) && G.live === 20 && /stabilKey_/.test(G.versionen[20][0].source) && /Sicherung des Entwurfs: Version 19/.test(v) && /zurueck, version 19/.test(v), "Veröffentlicht als neue Version unter derselben Bereitstellung");
