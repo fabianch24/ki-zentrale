@@ -4,6 +4,7 @@
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Aussehen: konsole/stil.css. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
+import { zeigeKurs } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -47,15 +48,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
   let seite = null, doku = null, werkzeugBox = null;
-  let seiteAb = null, dokuRolle = [];
+  let seiteAb = null, dokuRolle = [], kursAus = null;
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
-  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); seite = null; werkzeugBox = null; seiteAb(); };
+  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; seiteAb(); };
   const alsEbene = (s) => { seite = s; seiteAb = ebene(schliesseSeite); };
   const zeigeSeite = (titel, inhaltEl, extra) => { schliesseSeite();
     const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", schliesseSeite, "seite-zurueck");
     kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
+  const oeffneKurs = () => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken }); };
   const einbetten = (name, url) => {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     zeigeSeite(name, fr, [el("a", "Neuer Tab ↗", "", { href: url, target: "_blank", rel: "noopener" })]);
@@ -84,7 +86,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Klausurtrainer", f: () => einbetten("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => einbetten("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [{ t: "Aufträge", f: () => wechsle("auf") }, { t: "Gedächtnis bearbeiten", f: () => wechsle("netz") }, { t: "Aktivität", f: () => wechsle("hintergrund") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }];
+  const hauptMenue = () => [{ t: "Aufträge", f: () => wechsle("auf") }, { t: "Gedächtnis bearbeiten", f: () => wechsle("netz") }, { t: "Aktivität", f: () => wechsle("hintergrund") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: oeffneKurs }];
   const marke = el("div", "", "marke"), stunde = el("span");
   const uhr = () => { stunde.textContent = "Kommandobrücke · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }; uhr(); const uhrId = setInterval(uhr, 20000);
   { const o = el("p", "", "augenbraue"), h = el("h1", "KI-Zentrale "); o.append(el("i"), stunde); h.append(el("em", "Netz")); marke.append(o, h); }
@@ -312,5 +314,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   window.addEventListener("pagehide", merkeOrt);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
 }

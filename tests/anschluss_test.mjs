@@ -91,6 +91,8 @@ const holen = async (url, opt = {}) => {
     if (d.was === "claude-ersetzen") return antwortJson({ ok: true, name: "x", geaendert: "2026-12-08T10:00:00Z", neu: d.neu });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
+  if (url.startsWith("https://www.tradegate.de/")) return antwortJson({ bid: "1.171,34", ask: 1171.4, high: "1.172,00", low: 1170, close: 1169, executions: 5 });
+  if (url.startsWith("https://query1.finance.yahoo.com/")) return antwortJson({ chart: { result: [{ timestamp: [1, 2], indicators: { quote: [{ open: [1, null], high: [3, 3], low: [1, 1], close: [2, 2] }] } }] } });
   return antwortJson({}, 404);
 };
 const zentrale = erstelle({ env, fetch: holen, material, projekt, plugins: [] });
@@ -210,6 +212,12 @@ const sic = await anfrage("/api/sicherung"); ok(sic.status === 401, "Sicherung o
 const st0 = await anfrage("/api/selbsttest"); ok(st0.status === 401, "Selbsttest ohne Anmeldung: 401");
 const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: "Bearer id-fabian" } })).json(); ok(Array.isArray(stL.werkzeuge) && stL.werkzeuge.includes("tagesstart") && stL.summe >= 40, "Selbsttest: Liste der prüfbaren Werkzeuge");
 const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
+ok((await anfrage("/api/kurs")).status === 401 && (await anfrage("/api/kurs", { headers: { authorization: "Bearer id-fremd" } })).status === 403, "Kurs: nur für Fabian");
+const ku = await (await anfrage("/api/kurs?r=constructor", { headers: { authorization: "Bearer id-fabian" } })).json();
+ok(ku.kurs.bid === 1171.34 && ku.kurs.ask === 1171.4 && ku.kerzen.length === 1 && ku.kerzen[0][0] === 1000, "Kurs: Geld/Brief gelesen, lückenhafte Kerzen weg");
+const { rechne } = await import("../konsole/kurs.js");
+const re = rechne({ kurs: 200, frei: 1000, kauf: 100, stueck: 40, vp: 0, abstand: 0 }); // 100 € Gewinn je Stück, 70 € zählen
+ok(re.n === 14 && re.bis > 200 && rechne({ kurs: 200, frei: 1000, kauf: 100, stueck: 5, vp: 0, abstand: 0 }).voll && rechne({ kurs: 200, frei: NaN, kauf: 100, stueck: 5, vp: 0, abstand: 0 }) === null, "Kurs: Stückzahl-Rechner");
 const fa0 = await anfrage("/api/faehigkeiten");
 ok(fa0.status === 401, "Fähigkeiten: ohne Anmeldung abgelehnt");
 const fa = await (await anfrage("/api/faehigkeiten", { headers: { authorization: "Bearer id-fabian" } })).json();

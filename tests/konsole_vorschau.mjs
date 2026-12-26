@@ -42,12 +42,13 @@ const drive = async (u, o) => { const q = new URL(u, location.href).searchParams
   if (d) { window.__drive = d; return ok({ stand: "s2" }); }
   if (q.get("datei")) return ok({ text: "# Leitfaden\\n- **Eins**\\n", stand: "s1" });
   return ok({ eintraege: q.get("pfad") ? [{ name: "Leitfaden.md", ordner: false }] : [{ name: "Koordinator", ordner: true }] }); };
-window.fetch = async (u, o) => String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
+const kursDaten = { kurs: { bid: 171.34, ask: 171.42, high: 171.9, low: 170.2, close: 170.36 }, alter: 0, kerzen: Array.from({ length: 36 }, (_, i) => { const a = 170 + Math.sin(i / 5), z = a + Math.cos(i) * 0.3; return [now - (36 - i) * 9e5, a, Math.max(a, z) + .2, Math.min(a, z) - .2, z]; }) };
+window.fetch = async (u, o) => String(u).includes("api/kurs") ? { ok: true, json: async () => kursDaten } : String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
 const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
 h = h.slice(0, i) + mock + h.slice(j + 9); h = h.replace(/<link rel="modulepreload" href="\/firebase[^>]*>/g, "");
-fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js", "konsole-ui.js", "konsole.css"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
+fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js", "konsole-kurs.js", "konsole-ui.js", "konsole.css"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
 fs.cpSync(new URL("../website/schrift", import.meta.url), T + "/schrift", { recursive: true });
 
 // Vorschau mit Scheindaten (ab 16.12.2026): zeichnet die Konsole ohne Anmeldung und macht Bilder (pc.png, handy.png in <Temp>/konsole-*), meldet JavaScript-Fehler.
@@ -58,7 +59,7 @@ const srv = http.createServer((q, s) => { const f = q.url === "/" || q.url.start
 const port = () => srv.address().port;
 const b = await chromium.launch(); let bad = 0;
 const pruefe = (n, ok, t) => { if (!ok) bad++; console.log((ok ? "ok     " : "FEHLER ") + n + " · " + t); };
-for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, true]]) {
+for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet", 820, 1180, true]]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: handy ? 2 : 1, hasTouch: handy, isMobile: handy });
   const p = await ctx.newPage(), err = []; p.on("pageerror", (e) => err.push(e.message)); p.on("console", (m) => m.type() === "error" && err.push(m.text()));
   await p.goto("http://localhost:" + port() + "/"); await p.waitForTimeout(1500);
@@ -184,6 +185,10 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   pruefe(n, (await p.evaluate(() => window.__drive)).stand === "s1", "Drive-Datei gespeichert mit Stand");
   await bild("doku"); await quer("Dokumente"); await p.locator(".seite-zurueck").click();
 
+  await haupt("ETF-Kurs"); await warte(600);
+  for (const [i, v] of ["1000", "100", "50", "0,4", "3,5"].entries()) await p.locator(".etf-form input").nth(i).fill(v);
+  await warte(1200); await bild("kurs"); await p.locator(".s-kurs").evaluate((e) => (e.scrollTop = 9999)); await bild("kurs-unten"); await quer("ETF-Kurs");
+  pruefe(n, await p.locator(".etf-bild rect").count() === 36 && await p.locator(".etf-erg .etf-preis").textContent() === "20 Stück" && (await p.evaluate(() => localStorage.getItem("konsole-etf"))).includes("1000"), "ETF-Kurs: Kerzen, Stückzahl, Eingaben bleiben auf dem Gerät"); await p.locator(".seite-zurueck:visible").click();
   // Suche
   await sicht("Aktivität"); await p.goBack(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück-Taste führt zum Start"); await bild("ende");
   await p.getByRole("button", { name: "Suchen (Strg+K)" }).click(); await p.keyboard.type("pausen"); await warte();

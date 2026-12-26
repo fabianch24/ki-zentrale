@@ -1312,6 +1312,25 @@ authM.onAuthStateChanged(auth, zeige);
     const auf = ra.ok ? (vonFirestore({ mapValue: { fields: (await ra.json()).fields || {} } }) || {}).eintraege || {} : {};
     return new Response(JSON.stringify({ erstellt: new Date(jetzt()).toISOString(), netz, auftraege: auf }), { status: 200, headers: kopf });
   }
+  // ETF-Kurs für die Konsole (ab 26.12.2026): nur öffentliche Kurse, feste Adressen, nur Fabian. Geld/Brief von Tradegate, Kerzen (Xetra) von Yahoo.
+  const KURS_RAUM = { "1d": "15m", "3mo": "1d", "1y": "1d" }, kursMerker = new Map();
+  async function kursApi(req, url) {
+    const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
+    let n; try { n = await tokenPruefen(String(t || "")); } catch (e) { return json(401, { meldung: "Anmeldung abgelaufen. Seite neu laden." }); }
+    if (I.zugang(n) !== "besitzer") return json(403, { meldung: "Nur für Fabian." });
+    const r = Object.hasOwn(KURS_RAUM, url.searchParams.get("r")) ? url.searchParams.get("r") : "1d";
+    const lade = async (adresse, gilt) => { const m = kursMerker.get(adresse); if (m && jetzt() - m.t < gilt) return m;
+      try { const a = await holen(adresse, { headers: { "user-agent": "Mozilla/5.0 (compatible; KI-Zentrale)", accept: "application/json" }, signal: AbortSignal.timeout(9000) }); if (!a.ok) return null;
+        const neu = { t: jetzt(), j: await a.json() }; kursMerker.set(adresse, neu); return neu; } catch (e) { return null; } };
+    const [tg, yh] = await Promise.all([lade("https://www.tradegate.de/refresh.php?isin=IE00BK5BQT80", 10000), lade("https://query1.finance.yahoo.com/v8/finance/chart/VWCE.DE?range=" + r + "&interval=" + KURS_RAUM[r] + "&includePrePost=false", 300000)]);
+    const zahl = (x) => { if (typeof x === "number") return x; let s = String(x ?? "").replace(/[^\d.,-]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); return parseFloat(s); };
+    let kurs = null, kerzen = null;
+    if (tg && tg.j) { const k = { bid: zahl(tg.j.bid), ask: zahl(tg.j.ask), high: zahl(tg.j.high), low: zahl(tg.j.low), close: zahl(tg.j.close) }; if (k.bid > 0 && k.ask >= k.bid && k.close > 0) kurs = k; }
+    const y = yh && yh.j && yh.j.chart && yh.j.chart.result && yh.j.chart.result[0];
+    if (y && y.timestamp) { const q = y.indicators.quote[0]; kerzen = y.timestamp.map((s, i) => [s * 1000, q.open[i], q.high[i], q.low[i], q.close[i]]).filter((k) => k.every((v) => typeof v === "number")); }
+    return json(200, { kurs, alter: kurs ? jetzt() - tg.t : 0, kerzen }, { "cache-control": "no-store" });
+  }
+
   // Dokumente in der Konsole (ab 21.12.2026, seit 22.12. alle .md-Dateien): nur Markdown der Repos, nur Fabian. Lesen holt den Text, Speichern ist ein Commit (Standard: main; .md-Änderungen starten keinen GitHub-Lauf).
   const dokuPfad = (p) => /\.md$/i.test(p) && repoPfadOk(p);
   async function repoDatei(req) {
@@ -2038,6 +2057,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if (pfad === "/api/repodatei" && (req.method === "GET" || req.method === "POST")) return await repoDatei(req);
+      if (pfad === "/api/kurs" && req.method === "GET") return await kursApi(req, url);
       if (pfad === "/api/hochladen" && req.method === "PUT") return await hochladen(req);
       if (pfad === "/api/drive" && (req.method === "GET" || req.method === "POST")) return await driveDoku(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
