@@ -13,7 +13,7 @@ section{background:var(--flaeche);border-radius:var(--r2);padding:16px;margin:0 
 .meldung{border-radius:var(--r1);padding:12px 16px;background:var(--acc-soft);margin:0 0 12px}.meldung.gut{color:var(--ok)}</style></head>
 <body><main id="inhalt"><p>Einen Moment …</p></main>
 <script type="module" nonce="${nonce}">
-const box = document.getElementById("inhalt"), BEFEHL = ${roh("bash <(curl -fsS " + origin + "/firebase-zugang.sh)")}, APPS = ${roh(Object.entries(APPS).map(([id, a]) => ({ id, titel: a.titel })))};
+const box = document.getElementById("inhalt"), BEFEHL = ${roh("curl " + origin + "/f | bash")}, APPS = ${roh(Object.entries(APPS).map(([id, a]) => ({ id, titel: a.titel })))};
 const el = (tag, txt, cls, mehr) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; Object.assign(e, mehr || {}); return e; };
 const appM = await import("/firebase/12.19.0/firebase-app.js"), authM = await import("/firebase/12.19.0/firebase-auth.js");
 const auth = authM.getAuth(appM.initializeApp(${roh(firebase)}));
@@ -36,7 +36,7 @@ function zeige(z, geprueft) {
     const kopie = el("button", "Befehl kopieren", "knopf haupt", { type: "button" });
     kopie.onclick = async () => { try { await navigator.clipboard.writeText(BEFEHL); kopie.textContent = "Kopiert"; } catch (e) { kopie.textContent = "Bitte von Hand markieren"; } };
     box.append(schritt("1. Befehl kopieren", el("code", BEFEHL, "befehl"), kopie),
-      schritt("2. In der Cloud Shell einfügen", el("p", "Am iPhone in der App „Google Cloud“: Cloud Shell öffnen, Befehl einfügen, Eingabetaste. Fragt Google, ob die Cloud Shell zugreifen darf, bestätigen. Nach ein bis drei Minuten steht dort FERTIG."),
+      schritt("2. In der Cloud Shell einfügen", el("p", "Am iPhone in der App „Google Cloud“: Cloud Shell öffnen, Befehl einfügen, Eingabetaste. Lässt sich nichts einfügen, den Befehl abtippen; der senkrechte Strich steht auf der Tastatur unter 123, dann #+=. Fragt Google, ob die Cloud Shell zugreifen darf, bestätigen. Nach ein bis drei Minuten steht dort FERTIG."),
         link("App „Google Cloud“ laden", "https://apps.apple.com/de/app/google-cloud/id1005120814", "neben"), link("Cloud Shell im Browser öffnen", "https://shell.cloud.google.com/?show=terminal", "neben")),
       schritt("3. Prüfen", tun(el("button", "Prüfen", "knopf haupt", { type: "button" }), async () => zeige(await ruf({ aktion: "stand" }), true))));
   }
