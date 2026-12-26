@@ -1985,7 +1985,8 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/google-skripte/zurueck" && req.method === "GET") return await skripte.zurueckVonGoogle(req, url, (n) => I.zugang(n || {}) === "besitzer");
       if (pfad === "/api/google-skripte" && req.method === "POST") return await skripteApi(req, origin);
       if (pfad === "/firebase-zugang" && req.method === "GET") return firebaseSeite(firebase, origin);
-      if (pfad === "/firebase-zugang.sh" && req.method === "GET") return new Response(await firebaseVerwaltung.skript(), { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      // /f ist dieselbe Datei als kurze Adresse: In der Cloud Shell am iPhone klappt Einfügen nicht, der Befehl muss zum Abtippen taugen.
+      if ((pfad === "/firebase-zugang.sh" || pfad === "/f") && req.method === "GET") return new Response(await firebaseVerwaltung.skript(), { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
       if (pfad === "/api/firebase-zugang" && req.method === "POST") return await skripteApi(req, origin);
       if (pfad === "/api/sicherung" && req.method === "GET") return await sicherung(req, url);
       if (pfad === "/api/selbsttest" && req.method === "GET") return await selbsttest(req, url);
