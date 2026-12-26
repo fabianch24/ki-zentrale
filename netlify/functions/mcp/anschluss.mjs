@@ -207,8 +207,8 @@ WERKZEUGE.push(
     description: "Liest eine Datei aus Dokumente\\Claude (Ordner je Projekt, z. B. „Koordinator/Leitfaden.md“). Text (lange mit von/bis) oder Word als nummerierte Absätze; liefert den stand für ablage_aendern.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 }, frage: { type: "string", description: "Optional, nur Textdateien: ein kostenloses Modell liest und liefert nur die Antwort (spart Tokens)." } }, required: ["pfad"] } },
   { name: "ablage_aendern", title: "Dokumente\\Claude: Datei ändern",
-    description: "Ändert eine Datei in Dokumente\\Claude (auch bei ausgeschaltetem PC, Drive hält die alte Fassung). Text: ersetzen (alt genau einmal) oder inhalt (neu: true = neue Datei). Word: absaetze mit {op: text|weg|verschieben|neu, nr, nach, text, wie}, Nummern wie bei ablage_lesen, nacheinander gezählt. stand aus ablage_lesen mitgeben, sonst wird bei Änderung nichts geschrieben.",
-    inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" },
+    description: "Ändert eine Datei in Dokumente\\Claude (auch bei ausgeschaltetem PC, Drive hält die alte Fassung). Text: ersetzen (alt genau einmal) oder inhalt (neu: true = neue Datei). Word: absaetze mit {op: text|weg|verschieben|neu, nr, nach, text, wie}, Nummern wie bei ablage_lesen, nacheinander gezählt. Ganze Datei (PDF, Bild, Word …) austauschen oder neu (neu: true): hochladen: true liefert einen Einmal-Link für curl. stand aus ablage_lesen mitgeben, sonst wird bei Änderung nichts geschrieben.",
+    inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" }, hochladen: { type: "boolean" },
       ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } },
       absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } },
   // Ab 18.12.2026 (Fabian: Drive vom Handy aufräumen, PC aus): verschieben und umbenennen über das Google-Skript, das als Fabian läuft,
@@ -1426,6 +1426,7 @@ authM.onAuthStateChanged(auth, zeige);
       return (j.probe ? "Probe (nichts geändert): " + n("wuerde") + " würden gehen" : "Erledigt: " + n("ok") + " geändert") + ", " + (n("fehlt") + n("ziel-da")) + " übersprungen, " + n("fehler") + " Fehler.\n" +
         e.map((x) => String(x.nr).padStart(2) + ". " + (WORT[x.status] || x.status) + " · " + (x.text || "")).join("\n");
     }
+    if (arg.hochladen === true) return hochladeLink(pfad, arg, a);
     const d = { was: "claude-schreiben", pfad };
     if (typeof arg.inhalt === "string") d.text = arg.inhalt; else if (Array.isArray(arg.ersetzen) && arg.ersetzen.length) d.ersetzen = arg.ersetzen; else if (Array.isArray(arg.absaetze) && arg.absaetze.length) d.absaetze = arg.absaetze;
     else throw new Error("inhalt, ersetzen oder absaetze fehlt");
@@ -1434,6 +1435,50 @@ authM.onAuthStateChanged(auth, zeige);
     if (arg.neu === true) d.neu = true;
     const j = await ablage(a, d);
     return (j.neu ? "Angelegt: " : "Gespeichert: ") + ort(pfad) + " · stand " + j.geaendert + ". Drive für Desktop bringt es auf den PC, sobald er online ist; die alte Fassung bleibt im Versionsverlauf von Drive.";
+  }
+
+  // Ganze Dateien ohne PC (ab 26.12.2026): Datei-Inhalt als Werkzeug-Argument wäre Base64 im Chat und viel zu teuer. Darum stellt
+  // ablage_aendern einen Einmal-Link aus: 10 Minuten, einmal, nur für diesen Pfad und den jetzigen Stand. Gespeichert wird nur der Fingerabdruck.
+  const HOCHLADEN_MAX = 4 * 1024 * 1024;
+  const KOPF_BYTES = { pdf: [[0, "25504446"]], png: [[0, "89504e47"]], jpg: [[0, "ffd8ff"]], jpeg: [[0, "ffd8ff"]], gif: [[0, "47494638"]], webp: [[0, "52494646"], [8, "57454250"]],
+    docx: [[0, "504b0304"]], xlsx: [[0, "504b0304"]], pptx: [[0, "504b0304"]], zip: [[0, "504b"]], mp4: [[4, "66747970"]], mp3: [], md: [], txt: [], csv: [], html: [], json: [] };
+  const endung = (p) => (/\.([a-z0-9]+)$/i.exec(p) || [])[1]?.toLowerCase() || "";
+  const einmalPlatz = async (s) => "einmal-" + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  async function hochladeLink(pfad, arg, a) {
+    if (!speicher) throw new Error("Hochladen geht hier nicht (kein Speicher).");
+    if (!Object.hasOwn(KOPF_BYTES, endung(pfad))) throw new Error("Diese Dateiart geht nicht. Erlaubt: " + Object.keys(KOPF_BYTES).join(", "));
+    const teile = pfad.replace(/\\/g, "/").split("/").map((x) => x.trim()).filter(Boolean), name = teile.pop();
+    const j = await ablage(a, { was: "claude-liste", pfad: teile.join("/") }), da = (j.eintraege || []).filter((x) => !x.ordner && x.name === name);
+    if (da.length > 1) throw new Error("Mehrdeutig: " + da.length + "× " + name);
+    if (arg.neu === true && da.length) throw new Error("Die Datei gibt es schon. Zum Ersetzen neu weglassen.");
+    if (arg.neu !== true && !da.length) throw new Error("Die Datei gibt es nicht. Zum Anlegen neu: true.");
+    if (arg.stand && da.length && da[0].geaendert !== arg.stand) throw new Error("Die Datei wurde inzwischen geändert (stand " + da[0].geaendert + ").");
+    await zugangMerken(a);
+    const schein = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await speicher.schreib(await einmalPlatz(schein), JSON.stringify({ pfad: [...teile, name].join("/"), stand: da.length ? da[0].geaendert : "", neu: arg.neu === true, bis: jetzt() + 600000 }));
+    return "Einmal-Link für " + [...teile, name].join("/") + (da.length ? " (ersetzt stand " + da[0].geaendert + ", alte Fassung bleibt in Drive)" : " (neu)") + ", 10 Minuten, höchstens 4 MB. Jetzt ausführen, DATEI durch den lokalen Pfad ersetzen:\n"
+      + "curl -sS -X PUT --data-binary @DATEI -H 'x-einmal: " + schein + "' " + (env("URL") || "https://fabians-ki-zentrale.netlify.app") + "/api/hochladen";
+  }
+  async function hochladen(req) {
+    const schein = String(req.headers.get("x-einmal") || "");
+    if (!speicher || !/^[0-9a-f]{64}$/.test(schein)) return json(401, { meldung: "Link ungültig." });
+    const platz = await einmalPlatz(schein);
+    let k = null; try { k = JSON.parse((await speicher.lies(platz, true)) || "null"); } catch (e) { /* ungültig */ }
+    if (!k || jetzt() > k.bis) return json(401, { meldung: "Link ungültig, schon benutzt oder abgelaufen." });
+    if (Number(req.headers.get("content-length")) > HOCHLADEN_MAX) return json(413, { meldung: "Höchstens 4 MB." });
+    const bytes = Buffer.from(await req.arrayBuffer()), e = endung(k.pfad);
+    if (!bytes.length || bytes.length > HOCHLADEN_MAX) return json(413, { meldung: "Leer oder größer als 4 MB." });
+    if (!KOPF_BYTES[e].every(([ab, hex]) => bytes.subarray(ab, ab + hex.length / 2).toString("hex") === hex)) return json(415, { meldung: "Der Inhalt ist keine ." + e + "-Datei." });
+    if (siehtGeheimAus(bytes.toString("latin1"))) return json(400, { meldung: "Das sieht nach einem geheimen Schlüssel aus und wird nicht gespeichert." });
+    const z = await speicher.lies("zugang");
+    if (!z) return json(503, { meldung: "Kein Drive-Zugang gemerkt." });
+    await speicher.schreib(platz, ""); // verbraucht, auch wenn das Schreiben scheitert
+    const a = JSON.parse(z), t0 = jetzt();
+    try {
+      const j = await ablage(a, { was: "claude-ersetzen", pfad: k.pfad, daten: bytes.toString("base64"), ...(k.neu ? { neu: true } : { stand: k.stand }) });
+      await protokoll(a, "ablage_aendern", { pfad: k.pfad }, jetzt() - t0, true, bytes.length);
+      return json(200, { ok: true, meldung: (j.neu ? "Angelegt: " : "Ersetzt: ") + k.pfad, stand: j.geaendert, bytes: bytes.length }, { "cache-control": "no-store" });
+    } catch (x) { return json(502, { meldung: String((x && x.message) || x).slice(0, 200) }); }
   }
 
   /* --- Lagebericht (ab 5.50): Abläufe, Fehler, neue Vorlesungen, Texterkennung, Meldungen in einem Aufruf --- */
@@ -1993,6 +2038,7 @@ authM.onAuthStateChanged(auth, async (u) => {
       if (pfad === "/api/sofort" && req.method === "POST") return await sofort(req);
       if (pfad === "/api/faehigkeiten" && req.method === "GET") return await faehigkeiten(req);
       if (pfad === "/api/repodatei" && (req.method === "GET" || req.method === "POST")) return await repoDatei(req);
+      if (pfad === "/api/hochladen" && req.method === "PUT") return await hochladen(req);
       if (pfad === "/api/drive" && (req.method === "GET" || req.method === "POST")) return await driveDoku(req);
       if ((pfad === "/api/video/start" || pfad === "/api/video/chunk") && req.method === "POST") return await videoUpload(req, pfad);
       if (pfad === "/mcp") return await mcp(req, origin);

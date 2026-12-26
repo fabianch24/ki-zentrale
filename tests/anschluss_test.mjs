@@ -88,6 +88,7 @@ const holen = async (url, opt = {}) => {
     if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
     if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
     if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.weg ? "Papierkorb " + x.weg : x.von + " -> " + x.nach })) });
+    if (d.was === "claude-ersetzen") return antwortJson({ ok: true, name: "x", geaendert: "2026-12-08T10:00:00Z", neu: d.neu });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
   return antwortJson({}, 404);
@@ -414,5 +415,27 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   await ruf("gedaechtnis_merken", { knoten: [{ n: "Abgabe Probe 2099-01-01", f: ["Erledigt: hochgeladen"] }, { n: "Punkt Probe", f: ["erledigt am 25.12."] }] });
   const nach = (await ruf("tagesstart", { voll: true })).content[0].text;
   ok(/Abgabe Probe/.test(vor) && /Punkt Probe/.test(vor) && !/Abgabe Probe/.test(nach) && !/Punkt Probe/.test(nach), "Erledigte Termine und Punkte erinnern nicht mehr"); }
+// Ganze Dateien hochladen: Einmal-Link von ablage_aendern, dann PUT (ab 26.12.2026)
+{ const lager = new Map(), spe = { async lies(k) { return lager.get(k) || null; }, async schreib(k, v) { lager.set(k, v); } };
+  let zeit = Date.parse("2026-12-26T12:00:00Z");
+  const H = erstelleAnschluss({ env, holen, zentrale, material, projekt, firebase: FIREBASE, pruefeToken, speicher: spe, jetzt: () => zeit });
+  const wz = (arg) => H.intern.werkzeug("ablage_aendern", arg, { rt: "rt-fabian", uid: "u-fabian" }).then((x) => ({ t: x }), (e) => ({ f: e.message }));
+  const link = async (arg) => (/x-einmal: ([0-9a-f]{64})/.exec((await wz(arg)).t || "") || [])[1];
+  const put = (schein, body) => H.bearbeite(new Request(O + "/api/hochladen", { method: "PUT", headers: schein ? { "x-einmal": schein } : {}, body }));
+  const pdf = Buffer.from("%PDF-1.7 Testdatei");
+  ok(/nicht\. Zum Anlegen/.test((await wz({ pfad: "Test/Probe.pdf", hochladen: true })).f) && /gibt es schon/.test((await wz({ pfad: "Leitfaden.md", hochladen: true, neu: true })).f) && /Dateiart/.test((await wz({ pfad: "Test/x.exe", hochladen: true, neu: true })).f), "hochladen: fehlende, vorhandene und fremde Dateiart");
+  const neu = await link({ pfad: "Test/Probe.pdf", hochladen: true, neu: true });
+  ok(!!neu && ![...lager.keys(), ...lager.values()].some((x) => x.includes(neu)), "hochladen: Link ausgestellt, nur der Fingerabdruck gespeichert");
+  ok((await put("0".repeat(64), pdf)).status === 401 && (await put("", pdf)).status === 401, "hochladen: ohne gültigen Link nichts");
+  ok((await put(neu, Buffer.from("MZ kein PDF"))).status === 415, "hochladen: falscher Inhalt abgelehnt");
+  ok((await put(neu, Buffer.concat([pdf, Buffer.alloc(4 * 1024 * 1024)]))).status === 413, "hochladen: höchstens 4 MB");
+  const r = await put(neu, pdf), rj = await r.json();
+  ok(r.status === 200 && /Angelegt/.test(rj.meldung) && ablageRuf.was === "claude-ersetzen" && ablageRuf.neu === true && ablageRuf.pfad === "Test/Probe.pdf" && Buffer.from(ablageRuf.daten, "base64").equals(pdf), "hochladen: neue Datei kommt unverändert beim Google-Skript an");
+  ok((await put(neu, pdf)).status === 401, "hochladen: Link gilt nur einmal");
+  const md = await link({ pfad: "Leitfaden.md", hochladen: true });
+  ok((await put(md, "neu")).status === 200 && ablageRuf.stand === "2026-12-08T08:00:00Z" && !ablageRuf.neu, "hochladen: Ersetzen gibt den Stand mit");
+  const alt = await link({ pfad: "Leitfaden.md", hochladen: true }); zeit += 601000;
+  ok((await put(alt, "neu")).status === 401, "hochladen: nach 10 Minuten abgelaufen");
+}
 console.log(fehler ? `Claude-Anschluss: ${fehler} von ${n} Prüfungen fehlgeschlagen.` : `Claude-Anschluss: alle ${n} Prüfungen bestanden.`);
 process.exit(fehler ? 1 : 0);
