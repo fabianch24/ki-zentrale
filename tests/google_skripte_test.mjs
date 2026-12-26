@@ -42,7 +42,7 @@ const holen = async (url, o = {}) => {
     if (rest === "content" && m === "GET") { const v = u.searchParams.get("versionNumber"); return J({ files: v ? G.versionen[v] : G.kopf }); }
     if (rest === "content" && m === "PUT") { G.kopf = JSON.parse(o.body).files; return J({ files: G.kopf }); }
     if (rest === "versions") { const v = G.naechste++; G.versionen[v] = G.kopf; return J({ versionNumber: v }); }
-    if (rest === "deployments/" + BER) { if (m === "PUT") G.live = JSON.parse(o.body).deploymentConfig.versionNumber; return J({ deploymentId: BER, deploymentConfig: { versionNumber: G.live }, entryPoints: [{ entryPointType: "WEB_APP", webApp: { url: "https://script.google.com/macros/s/" + BER + "/exec" } }] }); }
+    if (rest === "deployments/" + BER) { if (m === "PUT") G.live = JSON.parse(o.body).deploymentConfig.versionNumber; const zeigt = m === "GET" && G.live !== 19 && G.traege-- > 0 ? 19 : G.live; return J({ deploymentId: BER, deploymentConfig: { versionNumber: zeigt }, entryPoints: [{ entryPointType: "WEB_APP", webApp: { url: "https://script.google.com/macros/s/" + BER + "/exec" } }] }); }
   }
   throw new Error("Unerwartet: " + url);
 };
@@ -105,6 +105,7 @@ for (const [was, stelle] of [["Web-App startet nicht", () => { G.webapp = false;
 }
 neuStart(); v = await werk({}); G.wackelt = 2; ok(/Version 20 ist live/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })), "Kurzer Ausfall bei Google (503) wird wiederholt");
 neuStart(); G.wackelt = 99; ok(/HTTP 503/.test(await werk({})), "Längerer Ausfall wird gemeldet");
+neuStart(); G.traege = 2; v = await werk({}); ok(/Version 20 ist live/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })) && G.live === 20, "Google zeigt kurz noch die alte Version: nachfragen statt zurückstellen");
 // Sperren
 neuStart(); G.kopf.push(alsGoogle("Extra.gs", "var x;\n")); v = await werk({}); ok(/Extra\.gs: NUR bei Google/.test(v) && /Extra\.gs/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })) && G.live === 19, "Datei nur bei Google: nichts überschreiben");
 neuStart(); REPO["Code.gs"] = "function doPost( {"; v = await werk({}); ok(/Schreibfehler/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })) && G.live === 19, "Schreibfehler im Repo wird vorher erkannt");

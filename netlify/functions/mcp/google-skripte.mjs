@@ -174,8 +174,9 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       await umstellen(g, id, s, version, "Claude: " + quelle);
     } catch (e) { throw await zurueck("Veröffentlichen gescheitert: " + e.message); }
     // Nachweis: Die Bereitstellung zeigt auf die neue Version, deren Inhalt stimmt, und die Web-App antwortet unter derselben Adresse
+    // Google liefert kurz nach dem Umstellen manchmal noch den alten Stand (gesehen am 26.12.2026): bei Abweichung bis zu dreimal nachfragen.
     let n, da;
-    try { [n, da] = await Promise.all([live(g, id, s), inhalt(g, id, version)]); } catch (e) { throw await zurueck("Der Nachweis nach dem Veröffentlichen ist gescheitert: " + e.message); }
+    try { for (let i = 0; i < 4; i++) { if (i) await new Promise((ok) => setTimeout(ok, 700)); [n, da] = await Promise.all([live(g, id, s), inhalt(g, id, version)]); if (n.version === version && standVon(da) === standVon(ziel)) break; } } catch (e) { throw await zurueck("Der Nachweis nach dem Veröffentlichen ist gescheitert: " + e.message); }
     if (n.version !== version || standVon(da) !== standVon(ziel) || (l.adresse && n.adresse !== l.adresse)) throw await zurueck("Nach dem Veröffentlichen stimmt der Stand nicht.");
     // Die Web-App muss auf eine Anfrage ohne Ausweis mit ihrer eigenen Ablehnung antworten: Dann ist der Code geladen und läuft.
     let probe;
