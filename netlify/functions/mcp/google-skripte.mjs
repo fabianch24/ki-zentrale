@@ -83,7 +83,8 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
   async function google(z, ende) {
     if (!z) throw fehler("Der Google-Zugang für Skripte ist noch nicht eingerichtet: Fabian öffnet einmal fabians-ki-zentrale.netlify.app/google-skripte (geht am iPhone).");
     const { access_token } = await token({ grant_type: "refresh_token", client_id: z.cid, client_secret: z.cs, refresh_token: z.rt }, ende);
-    return async (pfad, opt = {}) => {
+    // Google meldet zwischendurch kurz „503“ (gesehen am 26.12.2026): bis zu zweimal wiederholen, sonst würde das Veröffentlichen unnötig zurückgestellt
+    const einmal = async (pfad, opt) => {
       const r = await holen(API + pfad, { method: opt.method || "GET", headers: { authorization: "Bearer " + access_token, ...(opt.body ? { "content-type": "application/json" } : {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: AbortSignal.timeout(Math.max(1500, (opt.ende || ende) - jetzt())) });
       const j = await r.json().catch(() => null) || {};
       if (r.ok) return j;
@@ -91,6 +92,12 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       if (/has not enabled the Apps Script API/i.test(m)) throw fehler("In den Skript-Einstellungen ist die Google Apps Script API noch aus (script.google.com/home/usersettings).", { grund: "schalter" });
       if (/SERVICE_DISABLED/.test(JSON.stringify(e.details || "")) || /has not been used in project|is disabled/i.test(m)) throw fehler("Im Google-Projekt ist die Apps Script API noch nicht eingeschaltet.", { grund: "api" });
       throw fehler("Google Apps Script antwortet mit HTTP " + r.status + (m ? ": " + m.slice(0, 160) : "") + ".", { status: r.status });
+    };
+    return async (pfad, opt = {}) => {
+      for (let i = 0; ; i++) {
+        try { return await einmal(pfad, opt); }
+        catch (e) { if (i >= 2 || ![502, 503].includes(e.status) || (opt.ende || ende) - jetzt() < 3000) throw e; await new Promise((ok) => setTimeout(ok, 500 * (i + 1))); }
+      }
     };
   }
   const kennungAus = (s) => { const m = /(?:\/projects\/|\/d\/|^)([A-Za-z0-9_-]{40,80})(?:[/?#]|$)/.exec(String(s || "").trim()); return m && !m[1].startsWith("AKfy") ? m[1] : ""; };

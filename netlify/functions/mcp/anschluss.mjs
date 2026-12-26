@@ -801,7 +801,7 @@ authM.onAuthStateChanged(auth, zeige);
     : /verweigert den Zugriff/.test(m) ? " Was tun: Den GitHub-Schlüssel in Netlify (GITHUB_TOKEN) mit dem genannten Recht neu anlegen."
     : /GitHub antwortet mit HTTP 404/.test(m) ? " Was tun: Zweig, Pfad und repo prüfen (repo_stand zeigt den Stand, repo_lesen ohne pfad die Dateiliste)."
     : /HTTP 422/.test(m) ? " Was tun: Wahrscheinlich hat gerade jemand anderes geschrieben. Stand neu lesen und noch einmal versuchen."
-    : /keinen GitHub-Schlüssel|fehlt in Netlify|nicht eingerichtet/.test(m) ? " Was tun: Fabian muss die Variable in Netlify eintragen (Konsole › Was die KIs können zeigt, welche)." : "";
+    : /keinen GitHub-Schlüssel|fehlt in Netlify|nicht eingerichtet/.test(m) && !/google-skripte/.test(m) ? " Was tun: Fabian muss die Variable in Netlify eintragen (Konsole › Was die KIs können zeigt, welche)." : "";
   const meldung = (e) => { const m = e instanceof Fehler ? FEHLERTEXT[e.code] || "Fehler: " + e.code : String((e && e.message) || e).slice(0, 300); return m + (e instanceof Fehler ? "" : hinweisZu(m)); };
   const herkunft = (r) => "\n\n— " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id) + " (" + r.modell + "), " + (r.ms / 1000).toFixed(1) + " s" + (r.gekuerzt ? ", gekürzt" : "");
   // Auslagern (ab 13.12.2026): Ein kostenloses Modell liest den langen Text und beantwortet nur die Frage; Claude bekommt die kurze Antwort statt der ganzen Datei.

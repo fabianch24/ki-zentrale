@@ -36,6 +36,7 @@ const holen = async (url, o = {}) => {
     if (!G.api) return J({ error: { code: 403, message: "Apps Script API has not been used in project 123 before or it is disabled.", details: [{ reason: "SERVICE_DISABLED" }] } }, 403);
     if (!G.schalter) return J({ error: { code: 403, message: "User has not enabled the Apps Script API. Enable it by visiting https://script.google.com/home/usersettings" } }, 403);
     const u = new URL(url), [, id, rest] = /projects\/([^/]+)\/(.+)$/.exec(u.pathname); if (id !== ID && id !== "2" + ID.slice(1)) return J({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+    if (G.wackelt && G.wackelt-- > 0) return new Response("", { status: 503 });
     if (G.kaputt && G.kaputt === m + " " + rest.split("/")[0]) { G.kaputt = ""; return J({ error: { code: 500, message: "Internal error" } }, 500); }
     if (rest === "deployments") return J({ deployments: [{ deploymentId: "kopf" }, ...(id === ID ? [{ deploymentId: BER }] : [])] });
     if (rest === "content" && m === "GET") { const v = u.searchParams.get("versionNumber"); return J({ files: v ? G.versionen[v] : G.kopf }); }
@@ -100,6 +101,8 @@ for (const [was, stelle] of [["Web-App startet nicht", () => { G.webapp = false;
   neuStart(); v = await werk({}); if (was !== "Umstellen scheitert") stelle(); else { const st2 = standAus(v); stelle(); v = "stand " + st2; }
   const e = await werk({ aktion: "veroeffentlichen", stand: standAus(v) }); ok(/^FEHLER/.test(e) && /wieder auf dem alten Stand \(Version 19\)/.test(e) && G.live === 19 && G.kopf[0].source === satz(altCode)[0].source, was + ": alles zurückgestellt (" + e.slice(0, 90) + ")");
 }
+neuStart(); v = await werk({}); G.wackelt = 2; ok(/Version 20 ist live/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })), "Kurzer Ausfall bei Google (503) wird wiederholt");
+neuStart(); G.wackelt = 99; ok(/HTTP 503/.test(await werk({})), "Längerer Ausfall wird gemeldet");
 // Sperren
 neuStart(); G.kopf.push(alsGoogle("Extra.gs", "var x;\n")); v = await werk({}); ok(/Extra\.gs: NUR bei Google/.test(v) && /Extra\.gs/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })) && G.live === 19, "Datei nur bei Google: nichts überschreiben");
 neuStart(); REPO["Code.gs"] = "function doPost( {"; v = await werk({}); ok(/Schreibfehler/.test(await werk({ aktion: "veroeffentlichen", stand: standAus(v) })) && G.live === 19, "Schreibfehler im Repo wird vorher erkannt");
