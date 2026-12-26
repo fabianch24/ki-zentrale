@@ -114,8 +114,11 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
   /* --- Werkzeug skript_aktualisieren --- */
   const ausRepo = async (s, ende) => Promise.all(s.dateien.map(async (d) => alsGoogle(d, await repoDatei(s.repo, s.ordner + "/" + d, ende))));
   const inhalt = async (g, id, version) => ((await g(id + "/content" + (version ? "?versionNumber=" + version : ""))).files || []).map((f) => ({ name: f.name, type: f.type, source: f.source || "" }));
-  const live = async (g, id, s) => { const d = await g(id + "/deployments/" + s.bereitstellung); return { version: (d.deploymentConfig || {}).versionNumber || 0, adresse: ((d.entryPoints || []).find((e) => e.webApp) || { webApp: {} }).webApp.url || "" }; };
+  const live = async (g, id, s) => { const d = await g(id + "/deployments/" + s.bereitstellung); return { version: (d.deploymentConfig || {}).versionNumber || 0, text: (d.deploymentConfig || {}).description || "", adresse: ((d.entryPoints || []).find((e) => e.webApp) || { webApp: {} }).webApp.url || "" }; };
   const umstellen = (g, id, s, version, text) => g(id + "/deployments/" + s.bereitstellung, { method: "PUT", body: { deploymentConfig: { scriptId: id, versionNumber: version, manifestFileName: "appsscript", description: text } } });
+  // Lesen erlaubt Google auch bei ausgeschalteter Apps Script API (Skript-Einstellungen), erst Schreiben nicht (gesehen am 26.12.2026).
+  // Darum probeweise schreiben, was schon da ist: dieselbe Version mit demselben Text. Das ändert nichts, zeigt aber, ob der Schalter an ist.
+  const schreibprobe = async (g, id, s, l) => { if (l.version) await umstellen(g, id, s, l.version, l.text); };
   const neueVersion = async (g, id, text) => (await g(id + "/versions", { method: "POST", body: { description: text } })).versionNumber;
   const kurz = (liste) => liste.map((x) => x.datei + ": " + ({ gleich: "gleich", "nur-google": "NUR bei Google", "nur-repo": "nur im Repo (neu)" }[x.art] || x.z.filter((y) => y[0] === "+").length + " neue, " + x.z.filter((y) => y[0] === "-").length + " wegfallende Zeilen")).join("\n");
   const zeilen = (liste) => { const aus = []; for (const x of liste) if (x.z.length) { aus.push("", x.datei + " (- bei Google, + im Repo)"); for (const [v, t, nr] of x.z) aus.push(v + String(nr).padStart(5) + "│" + (siehtGeheimAus(t) ? "[Zeile mit möglichem Schlüssel ausgeblendet]" : t.slice(0, 220))); } return aus.length > 90 ? aus.slice(0, 90).join("\n") + "\n[… " + (aus.length - 90) + " weitere Zeilen]" : aus.join("\n"); };
@@ -156,6 +159,7 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       ziel = await inhalt(g, id, version); quelle = "Version " + version;
       const sperre = manifestSperre(kopf, ziel); if (sperre) throw fehler(sperre);
     }
+    await schreibprobe(g, id, s, l); // scheitert hier, bevor irgendetwas geändert ist
     // Sicherung: Der Entwurf wird nur dann als eigene Version festgehalten, wenn er von der laufenden Version abweicht (die bleibt bei Google ohnehin erhalten)
     const sicher = standVon(aktiv) === stand ? l.version : await neueVersion(g, id, "Sicherung vor Claude-Veröffentlichung " + new Date(jetzt()).toISOString().slice(0, 16));
     const zurueck = async (grund) => {
@@ -193,7 +197,8 @@ export function erstelleGoogleSkripte({ holen, speicher, verpacke, entpacke, rep
       for (const name of Object.keys(SKRIPTE)) {
         const id = z.sids && z.sids[name]; aus.skripte[name] = false;
         // Ohne Link mit einer erfundenen Kennung fragen: Die Antwort verrät trotzdem, ob Schnittstelle und Schalter an sind.
-        try { aus.skripte[name] = await gehoert(g, name, id || "1" + "x".repeat(56)); aus.schalter = aus.api = true; }
+        // Der Schalter gilt erst als an, wenn Schreiben klappt (geht nur mit dem echten Skript); vorher bleibt er offen (null).
+        try { aus.skripte[name] = await gehoert(g, name, id || "1" + "x".repeat(56)); aus.api = true; if (aus.skripte[name]) { await schreibprobe(g, id, SKRIPTE[name], await live(g, id, SKRIPTE[name])); aus.schalter = true; } }
         catch (e) { if (e.grund) { aus[e.grund] = false; if (e.grund === "schalter") aus.api = true; } else { aus.api = true; if (id) aus.meldung = e.message; } }
       }
     } catch (e) { if (e.google === "invalid_grant") aus.verbunden = false; aus.meldung = e.message; }
