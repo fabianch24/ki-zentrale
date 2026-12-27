@@ -58,12 +58,25 @@ button:active{filter:brightness(.92)}:focus-visible{outline:2px solid var(--acc)
 .leitsatz{font:700 var(--s4)/1.15 var(--schrift);letter-spacing:-.02em;margin:4px 0 8px;max-width:16ch}
 .abt{background:var(--abt);border-radius:var(--r2);padding:16px}.abt .koepfe{margin-top:8px;gap:4px 12px}.abt .kopf{width:132px;padding:10px 4px}.abt .kopf-rolle,.abt .kopf-lage{color:#3b3f48}.abt .kopf-lage{font-weight:600}.abt .blase{border-color:var(--abt)}
 .abt .l-frage .kopf-lage,.abt .l-du .kopf-lage{color:#8a2a04}
-.s-person{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;max-width:1080px;margin:0 auto}.s-person>.ak{justify-self:start;border-radius:99px;min-height:44px;padding:8px 22px}
+.s-person{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;max-width:1080px;margin:0 auto}
 .p-kopf{display:flex;gap:16px;align-items:center;background:var(--abt);border-radius:var(--r2);padding:16px}.p-kopf h2{font:800 var(--s4) var(--schrift)}.p-lage{font-weight:600}
 .brett{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}.spalte{background:var(--flaeche2);border-radius:var(--r2);padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}.spalte h3{display:flex;justify-content:space-between;margin:0;font-size:var(--s2)}.spalte h3 span{color:var(--mute);font-weight:400}.sp-du:not(.leer-sp) h3{color:var(--dran)}
 .zettel{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;background:var(--flaeche);padding:10px 12px}.zettel .eintrag-titel{-webkit-line-clamp:3}
 .p-an h3{margin:0 0 4px;font-size:var(--s2)}.p-an h3:not(:first-child){margin-top:16px}.p-regeln{list-style:none;margin:0;padding:0}.p-regeln li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}.p-regeln li:first-child{border-top:0}.p-regeln li span{flex:1;overflow-wrap:anywhere;padding:8px 0}.p-regeln .ui-mehr{font-size:var(--s2)}.p-an .ghost{text-decoration:underline;text-underline-offset:3px}
 .verlauf summary{cursor:pointer;padding:6px 0;font-weight:600}
+/* ---- Reden, Bewerbungsgespräch, Aussehen ---- */
+.p-taten .ak,.p-taten button{border-radius:99px;min-height:44px;padding:8px 22px}.neu-stelle{margin:0;background:var(--flaeche);border:0;font-size:var(--s2);font-weight:600}
+.chat{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto}
+.chat-liste{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:10px}.chat-liste>:first-child{margin-top:auto}.chat-liste .chips{justify-content:center;margin-bottom:auto}
+.chat-z{display:flex;gap:8px;align-items:flex-end;max-width:88%}.chat-z.von-mir{align-self:flex-end}
+.chat-b{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px;border-radius:var(--r2);background:var(--flaeche)}.von-mir .chat-b{background:var(--acc);color:var(--acc-ink)}
+.tippt .chat-b{animation:puls 1s ease-in-out infinite alternate}@keyframes puls{from{opacity:.4}}
+.chat-tat{align-self:flex-start;margin-left:36px;max-width:80%;background:var(--abt);border-radius:var(--r2);padding:12px 14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}.chat-tat p{margin:0}.chat-tat button{border-radius:99px}
+.chat-wahl{margin:4px 0 0 36px}.chat-wahl button{border-radius:99px;min-height:44px}
+.chat-unten{padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.tastatur .chat-unten{padding-bottom:8px}.chat-ein{display:flex;gap:8px;align-items:flex-end}.chat-ein textarea{flex:1;background:var(--flaeche);border-radius:var(--r2);resize:none;min-height:44px;line-height:1.4}.chat-ein .rund{min-height:44px;width:44px;background:none}
+.chat-ab{width:44px;min-height:44px;padding:0;border-radius:99px;font-size:20px;flex:none}.chat-ab:disabled{opacity:.35}
+.aussehen{display:grid;gap:6px;margin:12px 0}.farben{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.farbe{width:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid var(--flaeche)}.farben [aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.aussehen-bild{display:flex;justify-content:center;padding:4px 0 12px}.aussehen-bild+input{width:100%}
 /* ---- Neuer Auftrag ---- */
 .b-neu{display:flex;flex-direction:column;gap:10px}.eingabe textarea{background:var(--bg);border:1px solid var(--line);min-height:72px;margin-bottom:8px}
 .eingabe-leiste{display:flex;gap:8px;align-items:center}.eingabe-leiste .ak{margin-left:auto;border-radius:99px;padding:8px 22px;background:var(--los)}.eingabe-leiste .pille{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -211,4 +224,8 @@ body:has(.s-start:not([hidden])) .ed-undo{bottom:calc(var(--leiste) + 128px + va
 .etf-bild{height:240px}.etf-bild svg{display:block;width:100%;height:240px}.etf-bild text{font:12px var(--mono);fill:var(--mute)}
 .etf-bild .gitter{stroke:var(--line)}.etf-bild .auf{stroke:var(--ok);fill:var(--ok)}.etf-bild .ab{stroke:var(--bad);fill:var(--bad)}
 .etf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;align-items:end}.etf-form label{display:flex;flex-direction:column;gap:4px;font-size:var(--s1);color:var(--mute)}.etf-form input{width:100%}
+.etf-form input.fehlt{border-color:var(--bad)}.etf-breit{grid-column:1/-1}
+.etf-schritte{list-style:none;margin:0 0 12px;padding:0}.etf-schritte li{border-top:1px solid var(--line)}.etf-schritte label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:12px 0;cursor:pointer}.etf-schritte input{width:22px;height:22px;margin:0}.etf-schritte b{display:block}.etf-schritte input:checked+span{opacity:.55}
+.etf-not{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 24px;margin:0}.etf-not div{border-top:1px solid var(--line);padding:10px 0}.etf-not dt{font-weight:600}.etf-not dd{margin:0}
 .etf-regeln{list-style:none;margin:0;padding:0}.etf-regeln li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.etf-regeln li::before{content:"○";color:var(--mute)}.etf-regeln li.ok::before{content:"✓";color:var(--ok)}.etf-regeln li.no::before{content:"✕";color:var(--bad)}
+body:has(.chat):not(:has(.ui-decke)) .ed-undo{top:calc(60px + env(safe-area-inset-top));bottom:auto}

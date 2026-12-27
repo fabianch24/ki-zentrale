@@ -109,21 +109,22 @@ async function mitFrischemNetz(fs, ref, holeNetz, aendere) {
 }
 const VERLAUF = []; let leiste = null, weg = 0;
 export function merke(text, zurueck) { VERLAUF.push({ text, zurueck }); if (VERLAUF.length > 20) VERLAUF.shift(); zeigeLeiste(); }
+export const sage = (text) => zeigeLeiste(text, true); // kurze Meldung ohne Rückgängig
 export async function rueckgaengig() {
   const e = VERLAUF.pop(); if (!e) return;
   let m;
   try { m = (await e.zurueck()) || "Zurückgenommen: " + e.text; } catch (x) { VERLAUF.push(e); m = "Nicht zurückgenommen: " + (x.code || x.message); }
   zeigeLeiste(m);
 }
-function zeigeLeiste(meldung) {
+function zeigeLeiste(meldung, ohne) {
   if (typeof document === "undefined" || !document.body) return;
   if (!leiste) { leiste = el("div", "", "ed-undo"); leiste.setAttribute("role", "status"); document.body.append(leiste);
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && VERLAUF.length && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); rueckgaengig(); } }); }
   const oben = VERLAUF[VERLAUF.length - 1];
-  leiste.replaceChildren(el("span", meldung || (oben ? oben.text : "")), ...(oben ? [knopf("Rückgängig", rueckgaengig, "ak")] : []), knopf("✕", () => { leiste.hidden = true; }));
+  leiste.replaceChildren(el("span", meldung || (oben ? oben.text : "")), ...(oben && !ohne ? [knopf("Rückgängig", rueckgaengig, "ak")] : []), knopf("✕", () => { leiste.hidden = true; }));
   leiste.lastChild.setAttribute("aria-label", "Hinweis schließen");
   leiste.hidden = false;
-  clearTimeout(weg); weg = setTimeout(() => { leiste.hidden = true; }, 10000); // verdeckt sonst Knöpfe; Strg+Z geht weiter
+  clearTimeout(weg); weg = setTimeout(() => { leiste.hidden = true; }, ohne ? 4000 : 10000); // verdeckt sonst Knöpfe; Strg+Z geht weiter
 }
 // Netz speichern und den Schritt merken. holeNetz liefert den neuesten Stand (live), damit Rückgängig nichts Fremdes überschreibt.
 export async function schreibeNetz(fs, ref, holeNetz, neu, text) {

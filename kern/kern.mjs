@@ -79,6 +79,10 @@ const ROLLEN = {
   urteil: ["claude", "openai", "gemini-flash", "groq-gpt", "cf-gpt", "cerebras-gpt", "gemini-lite", "groq-qwen", "cerebras-llama", "mistral", "eigen"],
   stimmen: ["gemini-lite", "groq-gpt", "groq-qwen", "cf-llama", "cerebras-gpt", "cerebras-llama", "mistral", "eigen", "claude-haiku", "openai-mini", "gemma"],
   allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "cf-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  // Team der Konsole (28.12.2026, an echten Aufträgen verglichen): Gemini Flash liefert klar die brauchbarsten Ergebnisse, braucht aber rund 11 s und fällt öfter aus; dann GPT-OSS 120B.
+  // Im Gespräch zählt das Tempo: Flash-Lite und GPT-OSS antworten in etwa einer Sekunde, Flash-Lite klingt natürlicher.
+  team: ["gemini-flash", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  chat: ["gemini-lite", "groq-gpt", "cf-gpt", "groq-qwen", "cerebras-gpt", "mistral", "gemini-flash", "eigen"],
   websuche: ["groq-gpt", "gemini-lite", "groq-fix", "gemini-flash"], // eingebaute Suche: Groq „browser_search“, Gemini „google_search“
   werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "eigen"], // Function Calling (OpenAI-Format)
 };

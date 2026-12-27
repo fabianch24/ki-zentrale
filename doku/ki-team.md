@@ -12,8 +12,16 @@ Ziel: Fabian sieht auf einen Blick, wer woran arbeitet, entscheidet mit einem Kl
 
 7. **Übergaben:** Ein Auftrag mit zwei Schritten („Schau dir … an und mach daraus …“) wandert weiter, etwa von Jonas zu Emil. Es bleibt ein Auftrag, `st` merkt sich, wer dran war. Von selbst nur zwischen den fünf kostenlosen, höchstens zweimal, nie zurück. Fabian kann jedes Ergebnis selbst „Weitergeben“, auch an Claude.
 
+8. **Modelle (28.12.2026, an echten Aufträgen verglichen):** Bis dahin antwortete immer das schwächste Modell (Flash-Lite) zuerst. Für Aufträge jetzt Gemini Flash (rund 11 s, klar bessere Ideen und Texte), dann GPT-OSS 120B. Im Gespräch zählt Tempo: Flash-Lite, etwa 1 s. Listen `team` und `chat` in kern/kern.mjs.
+9. **Anweisungen:** alle Texte an die Modelle in kern/gespraech.mjs, die Rolle je Person in kern/team.mjs. Muster: Zweck vor Form, konkretes Beispiel statt Verbot, ein klares Bild vom guten Ergebnis.
+10. **Tempo:** Nach dem Senden arbeitet der Server bis zu 50 s am Stück (Netlify erlaubt 60), im Takt 25 s (erlaubt 30), bis zu vier Schritte. Übergaben laufen im selben Durchgang, eigene Aufträge kommen vor der Automatik.
+11. **Reden:** Gespräch auf der Seite der Person (`/api/gespraech`, Verlauf in daten/gespraeche, höchstens 40 Nachrichten). Endet eine Antwort mit `AUFTRAG:` oder `MERKEN:`, wird daraus ein Knopf. Von selbst wird nichts angelegt.
+12. **Einstellen:** Bewerbungsgespräch im Team, danach schreibt ein Modell die Stelle (Rolle, Anweisung, Stichworte), Fabian kann sie vor dem Einstellen ändern. Höchstens zehn Eigene. In daten/team je Kennung: `s` Stelle, `n` Name, `g` Aussehen, `weg` entlassen. `uebernehme()` baut TEAM daraus auf Server und in der Konsole gleich auf.
+13. **Wer war es wirklich:** `erledigtVon(x)` zeigt „erledigt von …“, wenn nicht der Empfänger fertig gemeldet hat.
+14. **Claude als kostenloser Mitarbeiter geht nicht:** Das Abo ist für Claude Code und eigene Anthropic-Apps gedacht, für eigene Dienste verlangt Anthropic einen API-Schlüssel, der kostet (code.claude.com/docs/en/legal-and-compliance, gelesen 27.12.2026).
+
 ## Was jede Person vor dem Schreiben nachsieht
-Klara: tagesstart. Paul: unimail (nur lesen). Mila: unterlagen_suchen, bei „Karteikarten“ das Werkzeug lernkarten. Jonas: Links mit web_lesen, TikTok und YouTube mit video_ansehen (dauert ein Video zu lange, holt der nächste Lauf die Antwort). Emil: Gedächtnis und Projekt-Doku.
+Klara: tagesstart. Paul: unimail (nur lesen). Mila: unterlagen_suchen, bei „Karteikarten“ das Werkzeug lernkarten. Jonas (und Eingestellte mit `web`): ohne Link die eingebaute Internetsuche der Modelle, hinaus geht nur die Frage; Links mit web_lesen, TikTok und YouTube mit video_ansehen (dauert ein Video zu lange, holt der nächste Lauf die Antwort). Emil: Gedächtnis und Projekt-Doku.
 
 ## Recherche
 | Quelle | Übernommen |
@@ -34,6 +42,9 @@ Instagram: nur Profilseiten gefunden, keine Reels auswertbar.
 - `an` steuert, welche KI arbeitet, `ma` nur die Rolle. Beide zusammen ändern (frei = gemini).
 - Der Auftragstext wächst mit Rückfragen; vorn anzeigen nur `ohneVerlauf(x.x)`.
 - Tests: tests/team_test.mjs, tests/konsole_vorschau.mjs (Bilder in drei Größen).
+
+- YouTube: HTTP 403 von Gemini heißt, Google lässt dieses eine Video nicht öffnen, auch wenn es öffentlich ist. Dann gibt es Titel, Beschreibung und Titelbild. HTTP 404 bei youtube.com/oembed: Das Video gibt es nicht.
+- Gespräch live prüfen: ki_frage mit aufgabe `werkzeug mitarbeiter_fragen {"art":"chat","ma":"mila","verlauf":[{"r":"f","x":"…"}]}`; auch art bewerbung und stelle (mit name). Speichert nichts.
 
 ## Ideen
 Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.
