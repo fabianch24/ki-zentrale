@@ -1,0 +1,43 @@
+// KI-Team (ab 27.12.2026): Zuteilung, Spalten, Anweisung mit Gelerntem, Rückfrage mit Knöpfen, Nachsehen je Person, langes Video, Karteikarten. Ohne Netz und ohne echte Modelle.
+Date.now = () => Date.UTC(2026, 11, 16, 1, 0, 0); // 2 Uhr nachts in Frankfurt: noch kein Morgenbriefing
+import { erstelleAnschluss, vonFirestore, zuFirestore } from "../netlify/functions/mcp/anschluss.mjs";
+import { TEAM, ABTEILUNGEN, zuteilen, zustaendig, spalte, regelDazu, anweisungFuer, rueckfrage } from "../kern/team.mjs";
+let n = 0, fehler = 0; const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
+const faelle = { klara: ["Wochenplan für die nächsten 7 Tage", "Morgenbriefing 2026-12-27 (automatisch)", "Frist in 2 Tagen (2027-01-13): Abgabe 5. Checkliste, welche Unterlagen helfen?", "Was ist heute am wichtigsten?", "irgendwas"], paul: ["Fasse meine neuen Uni-Mails zusammen", "Schreib eine Antwort auf diese Nachricht"], mila: ["Karteikarten zum Thema Morphem", "Erkläre mir einfach: Epik", "Fasse die Vorlesung 3 zusammen"], jonas: ["Lohnt sich das? https://vm.tiktok.com/abc", "Recherchiere Preise"], emil: ["Fünf Verbesserungen für das Kraftbuch", "Store-Text für Sideout"] };
+for (const [id, l] of Object.entries(faelle)) for (const x of l) ok(zuteilen(x) === id, "Zuteilung: „" + x + "“ an " + id + ", war " + zuteilen(x));
+ok(TEAM.every((m) => ABTEILUNGEN.some(([a]) => a === m.abt) && (m.wer !== "frei" || m.anweisung)) && new Set(TEAM.map((m) => m.id)).size === TEAM.length, "Team vollständig");
+ok(zustaendig({ an: "codex", x: "Mail" }) === "codex" && zustaendig({ an: "gemini", ma: "emil", x: "Mail" }) === "emil" && zustaendig({ an: "gemini", ma: "constructor", x: "Mail" }) === "paul", "zuständig: Feld ma, dann KI, dann Text");
+const J = Date.now(); ok(spalte({ s: "erledigt", pr: true, te: J - 1000 }, J) === "du" && spalte({ s: "erledigt", pr: true, te: J - 8 * 864e5 }, J) === "fertig" && spalte({ s: "erledigt" }, J) === "fertig" && spalte({ s: "frage" }, J) === "du" && spalte({}, J) === "offen", "Spalten, nach 7 Tagen gilt ein Ergebnis als angesehen");
+let r = []; for (let i = 0; i < 15; i++) r = regelDazu(r, "Regel " + i, i); r = regelDazu(r, "Regel 14", 99); ok(r.length === 12 && r[0].x === "Regel 3" && regelDazu(r, "  ", 1) === r, "höchstens 12 Regeln, nichts doppelt oder leer");
+ok(/^Du hilfst[\s\S]*- Kürzer$/.test(anweisungFuer("mila", { mila: { r: [{ x: "Kürzer" }] } })) && anweisungFuer("mila", { mila: { a: "Eigene" } }) === "Eigene" && anweisungFuer("claude", {}) === "", "Anweisung samt Gelerntem");
+const f = rueckfrage("**FRAGE: Für welches Fach?**\n- Deutsch\n- **Mathe**\n- c\n- d"); ok(f.frage === "Für welches Fach?" && f.op.join() === "Deutsch,Mathe,c" && rueckfrage("Die FRAGE: ist offen") === null, "Rückfrage gelesen");
+
+let doc = { eintraege: {
+  t1abc: { x: "Erkläre mir einfach: Morphem", an: "auto", s: "offen", t: 1 }, t2abc: { x: "Schreib eine Absage an Dozent Meier", an: "gemini", ma: "paul", s: "offen", t: 2 } } }, team = { m: { mila: { r: [{ x: "Immer mit Reim", t: 1 }] }, claude: { r: [{ x: "Nie ohne Test", t: 1 }] } } };
+const holen = async (url, opt = {}) => { url = String(url);
+  if (url.includes("securetoken")) return new Response(JSON.stringify({ id_token: "idt" }), { status: 200 });
+  if (url.includes("tiktok")) return new Response("weg", { status: 404 });
+  if (url.includes("daten/team")) return new Response(JSON.stringify({ fields: zuFirestore(team).mapValue.fields }), { status: 200 });
+  if (!url.includes("daten/auftraege")) return new Response(JSON.stringify({ fields: {} }), { status: 200 });
+  if (opt.method === "PATCH") { const g = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege || {}; for (const [id, w] of Object.entries(g)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
+  return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 }); };
+const gesehen = []; let antwort = () => "Kurze Antwort";
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, index: null, rolle: async (x, an) => { gesehen.push(an); return { text: antwort(an), id: "gem" }; } } };
+const blobs = {}; const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
+const A = erstelleAnschluss({ env: (k) => (k === "WAECHTER" ? "aus" : ""), holen, zentrale, material: {}, projekt: {}, firebase: { apiKey: "k", projectId: "p" }, speicher });
+blobs.zugang = JSON.stringify({ rt: "rt", uid: "u1" }); const lauf = async () => { blobs.arbeiterlauf = "0"; gesehen.length = 0; return A.arbeiter(); }, e = doc.eintraege;
+antwort = (an) => (/Du bist Paul/.test(an.system) ? "FRAGE: Welcher Termin?\n- Dienstag\n- Mittwoch" : "Ein Morphem ist die kleinste Einheit.");
+await lauf();
+ok(e.t1abc.ma === "mila" && e.t1abc.s === "erledigt" && e.t1abc.pr === true && gesehen.some((g) => /Du bist Mila \(Lernhilfe\)/.test(g.system) && /- Immer mit Reim/.test(g.system)), "Auto geht an Mila, mit gelernter Regel, Ergebnis zum Ansehen");
+ok(e.t2abc.s === "frage" && e.t2abc.e === "Welcher Termin?" && e.t2abc.op.join() === "Dienstag,Mittwoch" && e.t2abc.wer === "Paul", "Paul fragt mit zwei Antworten");
+Object.assign(e.t2abc, { s: "offen", op: [], x: e.t2abc.x + "\n\nRückfrage: Welcher Termin?\nAntwort von Fabian: Dienstag" }); antwort = () => "Entwurf"; await lauf();
+ok(e.t2abc.s === "erledigt" && e.t2abc.e === "Entwurf" && gesehen.some((g) => /schon geantwortet/.test(g.system) && !/mit „FRAGE:“/.test(g.system)), "nach der Antwort wird geliefert, nicht noch einmal gefragt");
+e.t3abc = { x: "Ideen zum Kraftbuch\n\nBisheriges Ergebnis: alt\nRückmeldung von Fabian: kürzer", an: "gemini", ma: "emil", s: "offen", t: 3 }; await lauf(); ok(e.t3abc.s === "erledigt" && gesehen.some((g) => /Du bist Emil/.test(g.system) && /letzte Rückmeldung ein/.test(g.system)), "Rückmeldung wird eingearbeitet");
+e.t4abc = { x: "Täglicher Blick", an: "gemini", s: "offen", t: 4, rh: "taeglich" }; await lauf(); ok(e.t4abc.s === "erledigt" && e.t4abc.pr === false, "Wiederholtes muss Fabian nicht jedes Mal abnicken");
+const zg = { rt: "rt", uid: "u1" }, w = A.intern.werkzeug;
+await w("auftrag_neu", { text: "Test an Emil", mitarbeiter: "emil" }, zg); ok(Object.values(e).some((x) => x.x === "Test an Emil" && x.ma === "emil" && x.an === "gemini"), "auftrag_neu mit Mitarbeiter");
+e.t5abc = { x: "Baue etwas", an: "claude", s: "offen", t: 5 }; ok(/- Nie ohne Test/.test(await w("auftraege_lesen", { fuer: "claude" }, zg)), "Claude bekommt Gelerntes mit den Aufträgen");
+await w("auftrag_melden", { kennung: "t5abc", stand: "frage", ergebnis: "Rot oder blau?", optionen: ["Rot", "Blau", "", 5] }, zg); ok(e.t5abc.op.join() === "Rot,Blau", "auftrag_melden: Frage mit Antwortknöpfen");
+await w("auftrag_melden", { kennung: "t5abc", stand: "erledigt", ergebnis: "fertig", beleg: "Test" }, zg); ok(e.t5abc.pr === true, "auftrag_melden: erledigt heißt zum Ansehen");
+ok(A.intern.route("Fünf Ideen für die App") === "gemini" && A.intern.route("Setze die Ideen in der App um, ändere den Code") === "claude" && A.intern.route("Teste die App") === "claude", "Ideen gehen an Emil, Bauen an Claude");
+console.log(fehler ? fehler + " von " + n + " Prüfungen fehlgeschlagen" : "Team: alle " + n + " Prüfungen bestanden."); process.exit(fehler ? 1 : 0);

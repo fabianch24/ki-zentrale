@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **KI-Team (27.12.2026, Fabian, TikTok-Vorbild):** Konsole hell, mit Team aus fünf kostenlosen Mitarbeitern (Klara, Paul, Mila, Jonas, Emil) sowie Claude und Codex. Auftragsfelder neu: `ma` (Mitarbeiter), `op` (Antwortknöpfe), `pr` (Ergebnis ansehen, verfällt nach 7 Tagen), `vd`/`vf` (Video bei Gemini, Versuche). Gelerntes liegt in daten/team. Alles dazu: doku/ki-team.md. Damit überholt: dunkler Start mit Netz als Bühne (das Netz ist jetzt im Reiter Gedächtnis) und die Regel „nichts mit Studium“ vom 14.12. (Fabian hat die Entscheidung am 27.12. Claude überlassen).
 - **Konsole ruhiger (27.12.2026, mit frontend-design und eigenes-design):** keine Großbuchstaben-Überschriften, keine Zeile über dem Titel, keine „·“-Ketten; auf dem Start stechen nur Rückfrage und neuer Auftrag hervor; am Handy sitzt das Auftragsfeld fest unten über der Leiste. Farben und Netz unverändert.
 - **Skills in der Konsole (27.12.2026, Fabian):** Menü ⋯ › Skills, gebaut aus .claude/skills; jeder neue Skill bekommt im Kopf der SKILL.md eine Zeile `kurz: …` (ein deutscher Satz, kein „: “ darin), sonst steht dort die Beschreibung.
 - **Handy und Home-Bildschirm (27.12.2026, Fabian):** Unter 700 px hat die Konsole eine Leiste unten (Start, Aufträge, Gedächtnis, Aktivität), „Gedächtnis“ zeigt Netz oder Liste (Netz mit Zwei-Finger-Zoom), Start ohne Netz und Aktivität, Apps öffnen als eigene Seite. PC und Tablet unverändert. App-Zeichen: konsole/icons/*.png (aus dem SVG, iPhone liest kein SVG). Nicht am echten iPhone geprüft (Anmeldung in der Home-Bildschirm-App offen).
@@ -77,7 +78,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 
 ## Offen
 - Skills: in `wochenrueckblick` nachsehen, ob „vom Connector geladen“ oder skill_holen steigt.
-- Fabians Meinung zum neuen Aussehen der Konsole (technisch mit echter Anmeldung geprüft am 24.12., Selbsttest ohne Fehler).
+- Fabians Meinung zum KI-Team und zum hellen Aussehen (27.12.); am echten iPhone nicht geprüft.
 
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
