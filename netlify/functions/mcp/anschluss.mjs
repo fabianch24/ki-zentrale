@@ -1811,10 +1811,11 @@ authM.onAuthStateChanged(auth, zeige);
     rtGesichert = jetzt(); try { await speicher.schreib("zugang", JSON.stringify({ rt: a.rt, uid: a.uid, t: jetzt() })); } catch (e) { /* Zugabe */ }
   }
   // Wortanfang mit (?<![a-zäöüß]) statt \b: \b greift vor Umlauten nicht („ändere“, „öffne“ rutschten sonst durch)
-  const BRAUCHT_CLAUDE = /(?<![a-zäöüß])(?:(?:repo|commit|push|pull request|deploy|netlify|github|datei|code|bug|test|firestore|app|claude|codex|pc)(?![a-zäöüß])|veröffentlich|programmier|implementier|installier|reparier|behebe|öffne|starte|änder[en]{0,2} (?:die|den|das)(?![a-zäöüß]))/i;
+  const BRAUCHT_CLAUDE = /(?<![a-zäöüß])(?:(?:repo|commit|push|pull request|deploy|netlify|github|datei|code|bug|tests|teste (?!mich|mir)[a-zäöüß]+|firestore|app|claude|codex|pc)(?![a-zäöüß])|veröffentlich|programmier|implementier|installier|reparier|behebe|öffne|starte|änder[en]{0,2} (?:die|den|das)(?![a-zäöüß])|(?:änder[en]{0,2}|baue?n?|füge|entferne?) .{0,60}(?:kraftbuch|sideout|volleyball|klausurtrainer|konsole))/i;
   // Ideen und Texte über Apps sind Schreibarbeit (Emil), auch wenn „App“ darin vorkommt; sobald etwas gebaut werden soll, bleibt es bei Claude
   const NUR_TEXT = /ideen?(?![a-zäöüß])|vorschl[aä]g|verbesserungen (?:für|an|in)|store-text|beschreibung für/i, BAUEN = /repo|commit|push|deploy|code|veröffentlich|programmier|implementier|installier|reparier|behebe|änder|umsetz|(?<![a-zäöüß])baue?(?![a-zäöüß])/i;
-  const route = (x) => { const t = String(x || ""); return BRAUCHT_CLAUDE.test(t) && !(NUR_TEXT.test(t) && !BAUEN.test(t)) ? "claude" : "gemini"; };
+  // Webadressen zählen nicht mit („…/app/…“ ist keine App-Arbeit); „Test“ allein ist meist eine Prüfung im Studium, nur „teste die …“ ist Arbeit für Claude
+  const route = (x) => { const t = String(x || "").replace(/https?:\/\/\S+/g, " "); return BRAUCHT_CLAUDE.test(t) && !(NUR_TEXT.test(t) && !BAUEN.test(t)) ? "claude" : "gemini"; };
   // Abschluss-Zusammenfassung (Idee aus Tide Commander „Supervisor“, 18.12.2026): lange Ergebnisse bekommen 1-2 Sätze Kurzfassung (Feld z), die die Konsole zuerst zeigt. Kostenloses Modell, bei Fehler oder Zeitnot die ersten Sätze; kurze Ergebnisse brauchen keine.
   async function kurzfassung(e, ende) {
     const t = text(e, 4000); if (t.length <= 300) return "";

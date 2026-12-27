@@ -40,4 +40,8 @@ e.t5abc = { x: "Baue etwas", an: "claude", s: "offen", t: 5 }; ok(/- Nie ohne Te
 await w("auftrag_melden", { kennung: "t5abc", stand: "frage", ergebnis: "Rot oder blau?", optionen: ["Rot", "Blau", "", 5] }, zg); ok(e.t5abc.op.join() === "Rot,Blau", "auftrag_melden: Frage mit Antwortknöpfen");
 await w("auftrag_melden", { kennung: "t5abc", stand: "erledigt", ergebnis: "fertig", beleg: "Test" }, zg); ok(e.t5abc.pr === true, "auftrag_melden: erledigt heißt zum Ansehen");
 ok(A.intern.route("Fünf Ideen für die App") === "gemini" && A.intern.route("Setze die Ideen in der App um, ändere den Code") === "claude" && A.intern.route("Teste die App") === "claude", "Ideen gehen an Emil, Bauen an Claude");
+// Gefunden mit echten Aufträgen am 27.12.2026: „Test: …“ und Adressen mit „app“ landeten bei Claude
+const wohin = (x) => (A.intern.route(x) === "claude" ? "claude" : zuteilen(x));
+for (const [x, soll] of [["Hilf mir für den Test in Arithmetik", "mila"], ["Teste mich zu Phonemen", "mila"], ["Test: Erstelle 5 Karteikarten zum Thema Phonem", "mila"], ["Was steht auf https://example.com/app/update", "jonas"], ["Such mir drei Quellen zu Literaturdidaktik", "jonas"],
+  ["Schreib eine Einladung", "emil"], ["Schreib eine Mail an meinen Tutor", "paul"], ["Schreib mir einen Lernzettel zu Epik", "mila"], ["Ändere im Kraftbuch die Farbe", "claude"], ["Bau eine neue Seite in Sideout", "claude"], ["Teste die Volleyball-App", "claude"], ["Plane meine Woche", "klara"]]) ok(wohin(x) === soll, "Zuteilung: " + x + " → " + wohin(x));
 console.log(fehler ? fehler + " von " + n + " Prüfungen fehlgeschlagen" : "Team: alle " + n + " Prüfungen bestanden."); process.exit(fehler ? 1 : 0);
