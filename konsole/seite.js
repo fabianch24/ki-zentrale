@@ -50,15 +50,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (pop) { try { pop.opener = null; } catch (e) { /* egal */ } } else window.open(url, "_blank");
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
-  let seite = null, doku = null, werkzeugBox = null;
+  let seite = null, doku = null, werkzeugBox = null, skillBox = null;
   let seiteAb = null, dokuRolle = [], kursAus = null;
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
-  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; seiteAb(); };
+  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; seiteAb(); };
   const alsEbene = (s) => { seite = s; seiteAb = ebene(schliesseSeite); };
   const zeigeSeite = (titel, inhaltEl, extra) => { schliesseSeite();
     const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", schliesseSeite, "seite-zurueck");
     kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
+  const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); skillBox = k; bau("skills"); if (!FA) faLaden(); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
   const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken, werte }); };
   const einbetten = (name, url) => {
@@ -91,7 +92,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Klausurtrainer", f: () => app("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => app("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [...(handy.matches ? [] : [{ t: "Aufträge", f: () => wechsle("auf") }]), { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, ...(handy.matches ? [] : [{ t: "Aktivität", f: () => wechsle("hintergrund") }]), { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
+  const hauptMenue = () => [...(handy.matches ? [] : [{ t: "Aufträge", f: () => wechsle("auf") }]), { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, ...(handy.matches ? [] : [{ t: "Aktivität", f: () => wechsle("hintergrund") }]), { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
   const marke = el("div", "", "marke"), stunde = el("span");
   const uhr = () => { stunde.textContent = "Kommandobrücke · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }; uhr(); const uhrId = setInterval(uhr, 20000);
   { const o = el("p", "", "augenbraue"), h = el("h1", "KI-Zentrale "); o.append(el("i"), stunde); h.append(el("em", "Netz")); marke.append(o, h); }
@@ -102,7 +103,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const ZEICHEN = { start: "M4 11 12 4l8 7M6 10v10h12V10", auf: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", netz: "M12 5 5 18h14L12 5Zm0 0v8m0 0-7 5m7-5 7 5", hintergrund: "M3 12h4l3-7 4 14 3-7h4" };
   for (const [id, name] of ANSICHTEN) { const b = knopf("", () => (aktiv === id ? window.scrollTo({ top: 0, behavior: "smooth" }) : wechsle(id)), "tab"), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), pf = document.createElementNS(NS, "path");
     b.dataset.ziel = id; svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); pf.setAttribute("d", ZEICHEN[id]); svg.append(pf); b.append(svg, el("span", name)); tabs.append(b); }
-  const bau = (id) => { const c = id === "faehig" ? werkzeugBox : sekt[id]; if (!c || !ansichten[id]) return; ansichten[id](c); };
+  const bau = (id) => { const c = id === "faehig" ? werkzeugBox : id === "skills" ? skillBox : sekt[id]; if (!c || !ansichten[id]) return; ansichten[id](c); };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
   // Während jemand in einem Bereich tippt, wird er nicht neu gezeichnet (jeder Werkzeugaufruf der KIs löst sonst ein Neuzeichnen aus und das Feld ist weg)
   const tippt = (b) => { const a = document.activeElement; return !!(a && b && b.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox"); };
@@ -259,7 +260,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert, Status bereit / braucht Schlüssel ---- */
   let FA = null, FAfehler = "";
-  const faLaden = async () => { try { const r = await fetch("/api/faehigkeiten", { headers: { authorization: "Bearer " + await idToken() } }); const j = await r.json(); if (!r.ok) throw new Error(j.meldung || r.status); FA = j; FAfehler = ""; } catch (e) { FAfehler = e.message || String(e); } bau("faehig"); };
+  const faLaden = async () => { try { const r = await fetch("/api/faehigkeiten", { headers: { authorization: "Bearer " + await idToken() } }); const j = await r.json(); if (!r.ok) throw new Error(j.meldung || r.status); FA = j; FAfehler = ""; } catch (e) { FAfehler = e.message || String(e); } bau("faehig"); bau("skills"); };
+  /* ---- Skills: Anleitungen, die Claude selbst lädt ---- */
+  ansichten.skills = (c) => { const p = el("div", "", "fa");
+    if (!FA) p.append(el("p", FAfehler ? "Nicht ladbar: " + FAfehler : "Lädt …", "leise"));
+    else { const ul = el("ul", "", "liste skill-liste"); for (const s of FA.skills || []) { const li = el("li"); li.append(el("b", s.name), el("p", s.satz)); ul.append(li); }
+      p.append(el("p", (FA.skills || []).length + " Skills. Claude lädt den passenden von selbst.", "leise"), ul); }
+    c.replaceChildren(p); };
   ansichten.faehig = (inhalt) => { inhalt.replaceChildren();
     const p = el("div", "", "panel fa");
     p.append(el("h4", (FA ? FA.summe + " Werkzeuge" : "Werkzeuge")));

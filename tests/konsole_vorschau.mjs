@@ -43,7 +43,7 @@ const drive = async (u, o) => { const q = new URL(u, location.href).searchParams
   if (q.get("datei")) return ok({ text: "# Leitfaden\\n- **Eins**\\n", stand: "s1" });
   return ok({ eintraege: q.get("pfad") ? [{ name: "Leitfaden.md", ordner: false }] : [{ name: "Koordinator", ordner: true }] }); };
 const kursDaten = { kurs: { bid: 171.34, ask: 171.42, high: 171.9, low: 170.2, close: 170.36 }, alter: 0, kerzen: Array.from({ length: 36 }, (_, i) => { const a = 170 + Math.sin(i / 5), z = a + Math.cos(i) * 0.3; return [now - (36 - i) * 9e5, a, Math.max(a, z) + .2, Math.min(a, z) - .2, z]; }) };
-window.fetch = async (u, o) => String(u).includes("api/kurs") ? { ok: true, json: async () => kursDaten } : String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
+window.fetch = async (u, o) => String(u).includes("api/kurs") ? { ok: true, json: async () => kursDaten } : String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, skills: [{ name: "grill-me", satz: "Fragt dich aus, bis der Plan steht." }, { name: "3d-im-web", satz: "Baut 3D-Szenen." }], gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
 const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
@@ -173,6 +173,7 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   // Menü oben: Werkzeuge, Statistik, Dokumente
   const haupt = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await punkt(t).click(); await warte(); };
   await haupt("Werkzeuge"); await warte(300); pruefe(n, await p.locator(".seite .fa-gr").count() === 2, "Werkzeuge im Menü"); await bild("werkzeuge"); await p.locator(".seite-zurueck").click();
+  await haupt("Skills"); await warte(300); pruefe(n, await p.locator(".skill-liste li").count() === 2, "Skills im Menü"); await bild("skills"); await quer("Skills"); await p.locator(".seite-zurueck").click();
   await haupt("Statistik"); pruefe(n, await p.locator(".statistik .st-spalte").count() === 7, "Statistik zeigt 7 Tage"); await p.locator(".seite-zurueck").click();
   await haupt("Dokumente"); const dk = p.locator(".s-doku"), dat = dk.locator(".dk-inhalt").first();
   pruefe(n, await dk.locator(".dk-datei").count() === 1, "Dokumentliste zeigt nur vorhandene Dateien");

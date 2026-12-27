@@ -1,6 +1,7 @@
 ---
 name: 3d-im-web
 description: Nutzen für jede 3D-Szene, 3D-Animation oder 3D-Spiel im Browser (three.js), damit es gut aussieht, auf dem Handy flüssig läuft und geprüft ist.
+kurz: Baut 3D-Szenen und Spiele im Browser. Startet, wenn etwas in 3D gebraucht wird.
 ---
 # 3D im Web (three.js)
 

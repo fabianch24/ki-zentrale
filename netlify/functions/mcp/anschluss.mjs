@@ -9,6 +9,7 @@
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, injektionHinweis, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { istNeu, neueAnfrage } from "./skills-mcp.mjs";
+import SKILLS from "../../../kern/skills.mjs";
 import { erstelleGoogleSkripte, SKRIPTE as GOOGLE_SKRIPTE } from "./google-skripte.mjs";
 import { skripteSeite } from "./google-skripte-seite.mjs";
 import { erstelleFirebaseVerwaltung, APPS as FIREBASE_APPS } from "./firebase-verwaltung.mjs";
@@ -1267,7 +1268,9 @@ authM.onAuthStateChanged(auth, zeige);
     };
     const liste = WERKZEUGE.map((w) => { const f = FAEHIG[w.name], k = noetig(w.name), erster = String(w.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
       return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name), info: KURZINFO[w.name] || (NUR_LESEN.has(w.name) ? "Nur lesen, nichts wird verändert." : "") }; });
-    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
+    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE,
+      // Für die Skills-Ansicht der Konsole: aus .claude/skills gebaut, neue erscheinen von selbst („kurz“ im Kopf der SKILL.md, sonst die Beschreibung)
+      skills: SKILLS.map((s) => ({ name: s.frontmatter.name, satz: s.frontmatter.kurz || s.frontmatter.description })) }, { "cache-control": "no-store" });
   }
   // Sofort abholen (ab 16.12.2026): Die Konsole ruft das nach dem Absenden eines Auftrags auf, damit kostenlose Aufträge nicht auf den 5-Minuten-Takt warten.
   let letzterSofort = 0;

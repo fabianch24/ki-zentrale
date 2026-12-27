@@ -1,6 +1,7 @@
 ---
 name: besser-werden
 description: Nutzen, wenn Claude selbst besser werden soll, ein Video oder Tipp zu Claude ausgewertet werden soll, oder derselbe Fehler zweimal passiert ist.
+kurz: Claude lernt dazu. Startet bei Tipps oder Videos zu Claude und wenn ein Fehler zweimal passiert.
 ---
 # Besser werden
 

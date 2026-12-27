@@ -115,7 +115,7 @@ def website():
     g = lambda *a: subprocess.run(["git", *a], cwd=HIER, capture_output=True, text=True).stdout.strip()
     with open(os.path.join(ZIEL, "stand.json"), "w", encoding="utf-8") as fh:
         json.dump({"commit": g("rev-parse", "HEAD"), "zweig": g("rev-parse", "--abbrev-ref", "HEAD")}, fh)
-    open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/konsole-*.js\n  Cache-Control: no-cache\n/konsole.css\n  Cache-Control: no-cache\n/schrift/*\n  Cache-Control: public, max-age=31536000, immutable\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+    open(os.path.join(ZIEL, "_headers"), "w", encoding="utf-8").write("/*\n  X-Robots-Tag: noindex\n/konsole.webmanifest\n  Content-Type: application/manifest+json\n/konsole-*.js\n  Cache-Control: no-cache\n/konsole.css\n  Cache-Control: no-cache\n/schrift/*\n  Cache-Control: public, max-age=31536000, immutable\n/firebase/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     print("Website gebaut: index.html, _headers, firebase/" + FIREBASE_VERSION)
 
 

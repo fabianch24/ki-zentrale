@@ -1,6 +1,7 @@
 ---
 name: produkt-chef
 description: Nutzen, wenn eine App ohne genauen Auftrag besser werden soll, „alles erledigt“ ist, oder vor einer Store-Veröffentlichung. Die App wie ein neuer Nutzer prüfen, Wichtigstes selbst bauen.
+kurz: Prüft eine App wie ein neuer Nutzer und verbessert sie. Startet ohne genauen Auftrag oder vor dem Store.
 ---
 # Produkt-Chef: die nächste Verbesserung selbst finden
 

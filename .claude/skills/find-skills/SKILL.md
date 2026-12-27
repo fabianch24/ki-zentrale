@@ -1,6 +1,7 @@
 ---
 name: find-skills
 description: Nutzen, wenn für eine Aufgabe ein fertiger Skill gesucht wird oder Fabian fragt, ob es dafür einen gibt.
+kurz: Sucht einen fertigen Skill. Startet, wenn keiner der eigenen zur Aufgabe passt.
 ---
 # Skills finden
 Nach vercel-labs/skills „find-skills“ (MIT), für Fabian strenger: suchen ja, ungeprüft installieren nie.
