@@ -842,7 +842,7 @@ authM.onAuthStateChanged(auth, zeige);
       // aufgabe = 'werkzeug <name> {json}' ruft das Werkzeug <name> mit diesen Argumenten auf.
       const umweg = /^\s*werkzeug\s+([a-z_]+)\s*(\{[\s\S]*\})?\s*$/.exec(String(arg.aufgabe || ""));
       if (umweg && umweg[1] !== "ki_frage") {
-        if (!WERKZEUGE.some((w) => w.name === umweg[1])) throw new Error("Werkzeug unbekannt: " + umweg[1]);
+        if (umweg[1] !== "mitarbeiter_fragen" && !WERKZEUGE.some((w) => w.name === umweg[1])) throw new Error("Werkzeug unbekannt: " + umweg[1]);
         let a2 = {}; try { a2 = umweg[2] ? JSON.parse(umweg[2]) : {}; } catch (e) { throw new Error("Argumente sind kein gültiges JSON"); }
         return werkzeug(umweg[1], a2, a);
       }
