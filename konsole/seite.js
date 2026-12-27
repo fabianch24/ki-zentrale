@@ -5,7 +5,7 @@
 import { zeigeGedaechtnis, merke, sage, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
 import { zeigeKurs, ausLink } from "/konsole-kurs.js";
-import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
+import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart, ziehen } from "/konsole-ui.js";
 import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
@@ -52,18 +52,18 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
   let seite = null, doku = null, werkzeugBox = null, skillBox = null, personBox = null, personId = "";
-  let seiteAb = null, dokuRolle = [], kursAus = null;
+  let seitenArt = null, seiteAb = null, dokuRolle = [], kursAus = null;
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
-  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; personBox = null; seiteAb(); };
+  const schliesseSeite = () => { if (!seite) return; seitenArt = null; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; personBox = null; seiteAb(); };
   const zuMach = (s, rueck) => () => { schliesseSeite(); if (rueck) setTimeout(rueck, 0); }; // rueck: wohin „Zurück“ führt, wenn die Seite von einer anderen aus kam
   const alsEbene = (s, rueck) => { seite = s; seiteAb = ebene(zuMach(s, rueck)); };
   const zeigeSeite = (titel, inhaltEl, extra, rueck) => { schliesseSeite();
     const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", () => zuMach(s, rueck)(), "seite-zurueck");
     kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s, rueck); x.focus({ preventScroll: true }); return s; };
-  const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
-  const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); skillBox = k; bau("skills"); if (!FA) faLaden(); };
-  const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
-  const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken, werte }); };
+  const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); seitenArt = { art: "doku" }; rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); seitenArt = { art: "doku" }; };
+  const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); seitenArt = { art: "skills" }; skillBox = k; bau("skills"); if (!FA) faLaden(); };
+  const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); seitenArt = { art: "werkzeuge" }; werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
+  const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); seitenArt = { art: "kurs" }; kursAus = zeigeKurs(k, { idToken, werte }); };
   const einbetten = (name, url) => {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     zeigeSeite(name, fr, [el("a", "Neuer Tab ↗", "", { href: url, target: "_blank", rel: "noopener" })]);
@@ -94,7 +94,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Klausurtrainer", f: () => app("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => app("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [...(schmal.matches ? [{ t: "Aktivität", f: () => wechsle("hintergrund") }] : []), { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
+  const hauptMenue = () => [...(schmal.matches ? [{ t: "Aktivität", f: () => wechsle("hintergrund") }] : []), { t: "Aktualisieren", f: () => aktualisieren() }, { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
   const marke = el("div", "", "marke"), gruss = el("h1", "Hallo"), lage = el("p", "", "lage"); marke.append(gruss, lage);
   const kopfZeile = () => { const links = aktiv === "start" ? [marke] : [el("h1", ANSICHTEN.find((a) => a[0] === aktiv)[1], "unter")];
     bar.replaceChildren(...links, knopf("⌕", () => oeffneSchnell(), "ui-mehr such", { "aria-label": "Suchen (Strg+K)" }), mehrKnopf("Menü", hauptMenue));
@@ -244,7 +244,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     c.replaceChildren(el("p", "Du entscheidest. Dein Team erledigt.", "leitsatz"), knopf("+ Jemanden einstellen", () => einstellen(), "breit neu-stelle"), ...ABTEILUNGEN.map(([id, name]) => { const a = el("section", "", "abt g-" + id), r = el("div", "", "koepfe"); r.append(...TEAM.filter((p) => p.abt === id).map((p) => kopfKnopf(p, true))); a.append(el("h2", name), r); return a; }),
       el("p", "Die gezeichneten Menschen sind Rollen, die kostenlose KIs auf dem Server übernehmen, auch wenn dein PC aus ist. Sie lesen, schreiben und antworten im Chat, verschicken nichts und irren sich manchmal. Claude und Codex startest du selbst.", "leise"));
   };
-  const oeffnePerson = (id) => { const k = el("div", "", "seite-inhalt s-person"), p = person(id); if (!p) return; zeigeSeite(p.name, k, p.wer === "frei" ? [mehrKnopf(p.name, () => personMenue(person(id)))] : undefined); personBox = k; personId = id; bau("person"); };
+  const oeffnePerson = (id) => { const k = el("div", "", "seite-inhalt s-person"), p = person(id); if (!p) return; zeigeSeite(p.name, k, p.wer === "frei" ? [mehrKnopf(p.name, () => personMenue(person(id)))] : undefined); personBox = k; personId = id; seitenArt = { art: "person", id }; bau("person"); };
   const personMenue = (p) => [{ t: "Name und Aussehen", f: () => aussehenBlatt(p) }, { t: "Anweisung ändern", f: () => anweisungBlatt(p) }, ...((D.chat[p.id] || []).length ? [{ t: "Gespräch leeren", f: async () => { const alt = D.chat[p.id]; await chatSetze(p.id, []); merke("Gespräch geleert", () => chatSetze(p.id, alt)); } }] : []),
     ...(p.eigen ? [{ t: "Entlassen", warn: true, sicher: "Wirklich entlassen?", f: async () => { schliesseSeite(); await teamSetze(p.id, "weg", true); merke(p.name + " entlassen", () => teamSetze(p.id, "weg", false)); } }] : [])];
   // Name und Aussehen (Fabian, 27.12.2026): gezeichnet aus Haut, Haar, Frisur, Oberteil und Brille, Vorschau ändert sich sofort
@@ -279,14 +279,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     // iPhone: Die Tastatur legt sich über feste Seiten. Die Seite wird darum auf den sichtbaren Teil verkleinert.
     const vv = window.visualViewport, passe = () => { const s = seiteEl.parentElement; if (!s) { vv.removeEventListener("resize", passe); vv.removeEventListener("scroll", passe); return; } const zu = window.innerHeight - vv.height > 80; s.style.height = zu ? vv.height + "px" : ""; s.style.top = zu ? vv.offsetTop + "px" : ""; s.style.bottom = zu ? "auto" : ""; s.classList.toggle("tastatur", zu); liste.scrollTop = liste.scrollHeight; };
     if (vv) setTimeout(() => { vv.addEventListener("resize", passe); vv.addEventListener("scroll", passe); }, 0);
-    return { el: seiteEl, zeige, sende, l }; };
+    return { el: seiteEl, zeige, sende, l, t }; };
   const reden = (id) => { const p = person(id), l = (D.chat[id] || []).slice(), letzte = D.auf.filter((x) => zustaendig(x) === id && !/^(mb|fw|wp|gw|gv)\d/.test(x.id)).slice(0, 4).map((x) => "- " + erste(ohneVerlauf(x.x)) + " (" + (STAND[x.s || "offen"]) + ")" + (x.e ? ": " + klartext(x.z || x.e).replace(/\s+/g, " ").slice(0, 200) : "")).join("\n");
     const c = chatFeld({ p, l, mitVideo: p.web, leer: p.name + " ist da. Schreib einfach los.", vorschlaege: ["Was kannst du mir gerade abnehmen?"],
       frage: async (v, datei) => { const j = await frageServer({ art: "chat", ma: id, datei, stand: letzte, verlauf: v.map((n) => ({ r: n.r, x: n.x })) }); setTimeout(() => chatSetze(id, l).catch(() => {}), 0); return j; },
       danach: (n) => { if (n.r !== "k" || n.ok || !(n.a || n.m)) return null; const k = el("div", "", "chat-tat"), fertig = (wort) => { n.ok = wort; chatSetze(id, l).catch(() => {}); c.zeige(); };
         if (n.a) k.append(el("p", n.a), knopf("Als Auftrag geben", async (e) => { e.target.disabled = true; await neuerAuftrag(n.a, id); fertig("auftrag"); sage("Auftrag an " + p.name + " gegeben"); }, "ak"));
         else k.append(el("p", "Künftig immer: " + n.m), knopf("Merken", async (e) => { e.target.disabled = true; await lerne(id, n.m); fertig("regel"); sage(p.name + " merkt sich das"); }, "ak")); return k; } });
-    zeigeSeite(p.name, c.el, undefined, () => oeffnePerson(id)); };
+    zeigeSeite(p.name, c.el, undefined, () => oeffnePerson(id)); seitenArt = { art: "reden", id, feld: c.t }; return c; };
   const neuerAuftrag = async (x, ma) => { const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: "gemini", ma, s: "offen", t: Date.now() } } }, { merge: true }); sofort(); return id; };
   // Bewerbungsgespräch: Fabian sagt, wen er sucht; jemand stellt sich vor; aus dem Gespräch schreibt der Server Rolle und Arbeitsanweisung
   const NAMEN = ["Lena", "Tom", "Nora", "Ben", "Aylin", "Finn", "Sofia", "Karim", "Ida", "Luis", "Mara", "Theo", "Jana", "Emre", "Ella", "Noah"], wuerfel = (l) => l[Math.floor(Math.random() * l.length)];
@@ -296,7 +296,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       c = chatFeld({ p, l, leer: name + " sitzt dir gegenüber. Wen suchst du, und was soll die Person für dich tun?", vorschlaege: erste ? null : ["Jemand für schnelle Rezepte mit viel Protein", "Jemand, der mir beim Unterricht planen hilft", "Jemand für Geschenkideen"],
         frage: (v) => frageServer({ art: "bewerbung", name, verlauf: v.map((n) => ({ r: n.r, x: n.x })) }),
         danach: (n) => { if (n.r !== "k") return null; const k = el("div", "", "wahlen chat-wahl"); k.append(knopf("Einstellen", (e) => stelle(p, l, e.target), "ak"), knopf("Nächste Person", () => neuer(l[0].x))); return k; } });
-      zeigeSeite("Bewerbungsgespräch", c.el); if (erste) c.sende(erste); };
+      zeigeSeite("Bewerbungsgespräch", c.el); seitenArt = { art: "bewerbung" }; if (erste) c.sende(erste); };
     neuer(""); };
   const stelle = async (p, l, kn) => { kn.disabled = true; kn.textContent = "Schreibt Vertrag …"; let s; try { s = (await frageServer({ art: "stelle", name: p.name, verlauf: [...l.map((n) => ({ r: n.r, x: n.x })), { r: "f", x: "Du bist eingestellt." }] })).stelle; } catch (e) { kn.disabled = false; kn.textContent = "Einstellen"; sage(String(e.message || e)); return; }
     kn.disabled = false; kn.textContent = "Einstellen";
@@ -463,14 +463,37 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   document.addEventListener("keydown", taste);
   /* ---- Daten live ---- */
   const fehler = (e) => { inhalt.prepend(el("p", "Nicht lesbar: " + e.code, "warn")); };
-  const abos = [
-    fs.onSnapshot(ref("protokoll"), (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
-      D.log = ids.map((i) => ({ id: i, ...m[i] })); D.tage = (d.exists() && d.data().t) || {}; neu(); }, fehler),
-    fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
-    fs.onSnapshot(ref("team"), (d) => { D.team = (d.exists() && d.data().m) || {}; uebernehme(D.team); neu(); }, () => {}),
-    fs.onSnapshot(ref("gespraeche"), (d) => { D.chat = (d.exists() && d.data().m) || {}; }, () => {}),
-    fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
-    fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
+  const quellen = [
+    ["protokoll", (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
+      D.log = ids.map((i) => ({ id: i, ...m[i] })); D.tage = (d.exists() && d.data().t) || {}; neu(); }, fehler],
+    ["auftraege", (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler],
+    ["team", (d) => { D.team = (d.exists() && d.data().m) || {}; uebernehme(D.team); neu(); }, () => {}],
+    ["gespraeche", (d) => { D.chat = (d.exists() && d.data().m) || {}; }, () => {}],
+    ["nutzung", (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}],
+    ["ki-gedaechtnis", (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {}]], abos = quellen.map(([n, f, e]) => fs.onSnapshot(ref(n), f, e));
+  /* ---- Aktualisieren (28.12.2026): Daten frisch vom Server, beim ETF-Kurs den Kurs; ist eine neue Fassung veröffentlicht, lädt die Seite neu und macht an derselben Stelle weiter ---- */
+  const holeStand = () => fetch("/stand.json", { cache: "no-store" }).then((r) => r.json()).then((j) => j.commit || "").catch(() => "");
+  let fassung = ""; holeStand().then((c) => { fassung = c; });
+  // Felder, die nach dem Neuladen nicht von selbst wiederkommen: lieber nicht neu laden, als Text zu verlieren
+  const ungesichert = () => (seitenArt && seitenArt.art === "bewerbung") || !!document.querySelector(".ui-decke") || [...wf.querySelectorAll("textarea,input:not([type=search]):not([type=file]):not([type=checkbox])")].some((f) => f !== ein && f !== (seitenArt || {}).feld && !f.closest(".antwort-box,.s-kurs") && f.offsetParent && f.value && f.value !== f.defaultValue);
+  const aktualisieren = async () => {
+    const c = await holeStand();
+    if (c && fassung && c !== fassung) {
+      if (ungesichert()) { sage("Neue Fassung da. Erst hier fertig machen, dann noch einmal ziehen."); return; }
+      const { feld, ...wo } = seitenArt || {}; merkeOrt();
+      try { sessionStorage.setItem("konsole-weiter", JSON.stringify({ t: Date.now(), ein: ein.value, wahl, entwurf, wo, text: feld ? feld.value : "" })); } catch (e) { if (ein.value || (feld && feld.value)) { sage("Neue Fassung da. Schick erst deinen Text ab."); return; } }
+      location.reload(); return new Promise(() => {}); }
+    const art = (seitenArt || {}).art; if (art === "kurs") document.dispatchEvent(new Event("visibilitychange")); // kurs.js holt dann Kurs und Kerzen neu
+    if (art === "skills" || art === "werkzeuge") faLaden();
+    if (art === "doku" && !doku.querySelector("textarea")) { const d = doku; schliesseSeite(); d.remove(); doku = null; oeffneDoku(); }
+    const hole = fs.getDocFromServer || fs.getDoc;
+    try { await Promise.race([Promise.all(quellen.map(async ([n, f]) => f(await hole(ref(n))))), new Promise((_, ab) => setTimeout(() => ab(new Error("zeit")), 8000))]); sage("Aktuell, Stand " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr"); }
+    catch (e) { sage("Keine Verbindung. Angezeigt wird der letzte Stand."); } };
+  const ziehenAb = ziehen(aktualisieren);
+  let weiter = null; try { weiter = JSON.parse(sessionStorage.getItem("konsole-weiter")); sessionStorage.removeItem("konsole-weiter"); } catch (e) { /* egal */ }
+  if (weiter && Date.now() - weiter.t < 60000) { ein.value = weiter.ein || ""; Object.assign(wahl, weiter.wahl); Object.assign(entwurf, weiter.entwurf); sage("Neue Fassung geladen");
+    // Eigene Mitarbeiter kommen erst mit den Daten
+    const { art, id } = weiter.wo || {}; let n = 0; const auf = () => { if ((art === "person" || art === "reden") && !person(id)) { if (++n < 20) setTimeout(auf, 250); return; } if (seite) return; if (art === "person") oeffnePerson(id); else if (art === "reden") { const c = reden(id); c.t.value = weiter.text || ""; } else if (art === "kurs") oeffneKurs(); else if (art === "doku") oeffneDoku(); else if (art === "skills") oeffneSkills(); else if (art === "werkzeuge") oeffneWerkzeuge(); }; setTimeout(auf, 600); setTimeout(() => { try { zeigeWahl(); } catch (e) { wahl.ma = ""; zeigeWahl(); } }, 700); }
   // Ab 22.12.2026: /konsole?auftrag=Text füllt das Feld vor (iPhone-Kurzbefehl, Teilen-Menü). Gesendet wird erst mit dem Knopf, nie von selbst.
   const von = new URLSearchParams(location.search), geteilt = [von.get("titel"), von.get("auftrag"), von.get("link")].filter(Boolean).join("\n");
   const endeVerlauf = verlaufStart({ tiefe: () => (aktiv === "start" ? 0 : 1), start: () => wechsle("start") });
@@ -483,5 +506,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   if (etfWerte) oeffneKurs(etfWerte);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); handy.removeEventListener("change", netzOrt); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); ziehenAb(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
 }

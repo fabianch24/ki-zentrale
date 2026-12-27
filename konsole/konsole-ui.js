@@ -100,3 +100,21 @@ export function halten(ziel, titel, aktionen) {
   ziel.addEventListener("click", (e) => { if (Date.now() - gefeuert < 700) { e.preventDefault(); e.stopPropagation(); } }, true);
   return ziel;
 }
+
+/* ---- Nach unten ziehen zum Aktualisieren (28.12.2026, Fabian: ohne die App zu schließen). los() darf ein Promise liefern; solange dreht sich das Zeichen.
+   Nur mit dem Finger und nur ganz oben: Ist etwas unter dem Finger schon gerollt, rollt es wie gewohnt. ---- */
+export function ziehen(los) {
+  const z = neu("div", "ui-ziehen"); z.setAttribute("aria-hidden", "true"); z.append(neu("span", "", "↻")); document.body.append(z);
+  const GENUG = 60; let start = null, an = false, weit = 0, laeuft = false;
+  const ganzOben = (t) => { for (let e = t; e && e !== document.body; e = e.parentElement) if (e.scrollTop > 0) return false; return !!document.querySelector(".seite:not([hidden])") || window.scrollY <= 0; };
+  const zeige = (w) => { weit = w; z.style.transform = "translate(-50%," + w + "px) rotate(" + w * 4 + "deg)"; z.style.opacity = String(Math.min(1, w / GENUG)); z.classList.toggle("bereit", w >= GENUG); };
+  const zu = () => { z.classList.remove("dreht", "zieht"); zeige(0); };
+  const bewegt = (e) => { if (!start) return; const dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+    if (!an) { if (Math.abs(dx) > 6 && Math.abs(dx) > dy || dy < -4 || e.touches.length > 1) { fertig(); return; } if (dy < 5) return; an = true; z.classList.add("zieht"); }
+    if (e.cancelable) e.preventDefault(); zeige(Math.max(0, Math.min(96, dy * 0.45))); };
+  const fertig = async () => { const ja = an && weit >= GENUG; start = null; an = false; document.removeEventListener("touchmove", bewegt); if (!z.classList.contains("zieht")) return; if (!ja) { zu(); return; }
+    laeuft = true; z.classList.remove("zieht"); zeige(GENUG); z.classList.add("dreht"); try { await los(); } catch (e) { /* los meldet selbst */ } laeuft = false; zu(); };
+  const beginn = (e) => { if (laeuft || e.touches.length !== 1 || e.target.closest(".ui-decke,.schnell,canvas,.netz-karte,.netz-zoom,iframe") || !ganzOben(e.target)) return; start = { x: e.touches[0].clientX, y: e.touches[0].clientY }; document.addEventListener("touchmove", bewegt, { passive: false }); };
+  document.addEventListener("touchstart", beginn, { passive: true }); document.addEventListener("touchend", fertig); document.addEventListener("touchcancel", fertig);
+  return () => { z.remove(); document.removeEventListener("touchstart", beginn); document.removeEventListener("touchend", fertig); document.removeEventListener("touchcancel", fertig); document.removeEventListener("touchmove", bewegt); };
+}
