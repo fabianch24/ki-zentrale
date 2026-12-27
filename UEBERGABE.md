@@ -70,7 +70,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Offen nach Konzept: Codex am PC (`codex mcp add ki-zentrale --url https://fabians-ki-zentrale.netlify.app/mcp`, dann `codex mcp login ki-zentrale`), Claude-Abholer als geplante Sitzung, Fristen-Wächter (Auftrag 3 Tage vorher), sanftes Vergessen, Diskussionsrunde, Bilder (Veo-Video: Werkzeug uebungsvideo, kostet, vorher fragen). Firestore-Regeln: `nutzer/{uid}/daten/{dokument}` gilt für Fabians Konto, deckt protokoll und auftraege ab (geprüft in src/firestore.rules des Klausurtrainers).
 
 ## Eigene Skills (24.12.2026)
-`.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
+`.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden; seit 27.12. (TikTok, Quellen geprüft) frontend-design, grill-me, hyperframes, agent-browser, find-skills. Fremde Skills liegen als geprüfte, feste Fassung mit Herkunft im Kopf der Datei, nicht als Live-Quelle. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
 
 ## Offen
 - Skills: in `wochenrueckblick` nachsehen, ob „vom Connector geladen“ oder skill_holen steigt.
