@@ -65,8 +65,11 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   await p.goto("http://localhost:" + port() + "/"); await p.waitForTimeout(1500);
   const st = () => p.evaluate(() => structuredClone(window.__store)), warte = (ms = 200) => p.waitForTimeout(ms);
   const bild = (name) => p.screenshot({ path: T + "/" + name + "-" + n + ".png" });
-  const sicht = async (name) => { if (await p.locator(".zurueck").count()) { await p.locator(".zurueck").click(); await warte(300); } await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: name }).click(); await warte(); };
-  const sicht2 = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: t }).click(); await warte(400); };
+  const schmal = w < 700; // am Handy führt die Leiste unten durch die Ansichten
+  const sicht = async (name) => {
+    if (schmal) { await p.evaluate(() => document.activeElement && document.activeElement.blur()); await warte(); await p.locator(".tab", { hasText: name.split(" ")[0] }).click(); await warte(); if (/Gedächtnis/.test(name)) { await p.locator(".ged-wahl button", { hasText: "Liste" }).click(); await warte(); } return; }
+    if (await p.locator(".zurueck").count()) { await p.locator(".zurueck").click(); await warte(300); } await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: name }).click(); await warte(); };
+  const sicht2 = async (t) => { if (schmal && /Aktivität|Aufträge/.test(t)) { await p.locator(".tab", { hasText: t }).click(); await warte(400); return; } await p.getByRole("button", { name: "Mehr: Menü" }).click(); await p.locator(".ui-menue .ui-punkt", { hasText: t }).click(); await warte(400); };
   const punkt = (t) => p.locator(".ui-menue .ui-punkt", { hasText: t }), leiste = p.locator(".ed-undo");
   const quer = async (wo) => pruefe(n, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), wo + ": nichts ragt seitlich heraus");
   const lang = async (ziel) => { // langes Drücken mit dem Finger
@@ -126,7 +129,8 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   await leiste.getByRole("button", { name: "Rückgängig" }).click(); await warte(); await bild("liste"); await quer("Liste");
 
   // Gedächtnisnetz: Knoten wählen, bearbeiten, Verbindung anlegen und entfernen
-  await p.locator(".zurueck").click(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück führt zum Start");
+  if (schmal) { await p.locator(".ged-wahl button", { hasText: "Netz" }).click(); await warte(400); await bild("netz"); await quer("Netz"); pruefe(n, await p.locator(".s-netz .b-netz canvas").isVisible() && await ged.isHidden(), "Netz ohne Liste darunter"); }
+  else { await p.locator(".zurueck").click(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück führt zum Start"); }
   const netz = p.locator(".netz-buehne"); await netz.locator("input[type=search]").fill("Lose Notiz"); await warte(); await netz.getByRole("button", { name: "Lose Notiz" }).first().click(); await warte(); await bild("netzpunkt");
   await netz.getByRole("button", { name: "Bearbeiten", exact: true }).click(); await warte();
   const nf = netz.locator("form").first(); await nf.locator("textarea").fill("halb getippt");
@@ -150,7 +154,7 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   pruefe(n, await p.locator(".s-hintergrund .feed li").count() === 1 && await su.inputValue() === "fehler", "Protokollsuche filtert und bleibt stehen"); await su.fill("");
 
   // Wie eine App: Stelle bleibt, Zurück schließt das Oberste zuerst
-  await sicht("Aktivität"); await p.locator(".zurueck").click(); await warte(500);
+  await sicht("Aktivität"); if (schmal) await p.goBack(); else await p.locator(".zurueck").click(); await warte(500);
   await p.evaluate(() => { document.body.style.minHeight = "3000px"; window.scrollTo(0, 400); });
   const y = () => p.evaluate(() => Math.round(window.scrollY)), vorher = await y();
   await sicht2("Aktivität"); await p.goBack(); await warte(500);
@@ -164,7 +168,7 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
   const gleich = await p.evaluate(() => { window.__c = document.querySelector(".b-netz canvas"); window.dispatchEvent(new Event("resize")); return true; }); await warte(500);
   pruefe(n, gleich && await p.evaluate(() => window.__c === document.querySelector(".b-netz canvas")), "Netz wird ohne Größenänderung nicht neu aufgebaut");
   await sicht2("Aufträge"); await p.reload(); await warte(1500); pruefe(n, await p.locator(".s-auf").isVisible(), "nach Neuladen dieselbe Ansicht");
-  await p.locator(".zurueck").click(); await warte(500); pruefe(n, await p.locator(".s-start").isVisible(), "danach zurück zum Start");
+  if (schmal) await p.locator(".tab", { hasText: "Start" }).click(); else await p.locator(".zurueck").click(); await warte(500); pruefe(n, await p.locator(".s-start").isVisible(), "danach zurück zum Start");
 
   // Menü oben: Werkzeuge, Statistik, Dokumente
   const haupt = async (t) => { await p.getByRole("button", { name: "Mehr: Menü" }).click(); await punkt(t).click(); await warte(); };

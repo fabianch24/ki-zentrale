@@ -143,6 +143,28 @@ canvas{display:block;margin:8px auto;max-width:100%;border-radius:var(--r2)}
 @media(min-width:900px){.ui-blatt-decke{align-items:center}.ui-blatt{border-radius:var(--r2);max-height:85vh;border:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
+/* ---- Handy (27.12.2026): Leiste unten, pro Ansicht wenig ---- */
+.tabs,.ged-wahl{display:none}
+@media(max-width:699px){
+:root{--leiste:56px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--flaeche);border-top:1px solid var(--line);padding:0 4px var(--fuss)}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:var(--leiste);padding:0;background:none;color:var(--mute);font-size:var(--s1)}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tab[aria-current]{color:var(--acc)}
+body:has(.app textarea:focus,.app input:focus) .tabs{display:none}
+.app{padding-bottom:calc(var(--leiste) + 8px + var(--fuss))}
+.zurueck{display:none}.app-kopf h1.unter{font-size:var(--s4);padding:4px 0}
+.schwebe{bottom:calc(var(--leiste) + 16px + var(--fuss))}.ed-undo{bottom:calc(var(--leiste) + 12px + var(--fuss))}
+.ged-wahl{display:flex}
+.s-netz[data-zeig=netz] .ged-box,.s-netz[data-zeig=netz] .ged-box~div,.s-netz[data-zeig=liste] .b-netz{display:none}
+.s-netz .b-netz{height:calc(100dvh - var(--leiste) - var(--fuss) - env(safe-area-inset-top) - 128px);min-height:320px;margin:0 -12px}
+.netz-fach{min-height:36px}
+.s-start .b-akt{display:none}
+.b-kis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ki{grid-template-columns:auto minmax(0,1fr);gap:2px 8px;border-radius:var(--r1);padding:8px 10px}.ki b{overflow:hidden;text-overflow:ellipsis}
+.ki-balken,.ki-zahl{display:none}.ki-stand{grid-column:2;text-align:left}
+}
+
 /* ---- ETF-Kurs (26.12.2026) ---- */
 .s-kurs{display:grid;gap:12px;align-content:start;max-width:960px;margin:0 auto}
 @media(min-width:801px){.s-kurs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
