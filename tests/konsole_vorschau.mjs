@@ -234,9 +234,11 @@ await Promise.all([["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet
   pruefe(n, (await p.evaluate(() => window.__drive)).stand === "s1", "Drive-Datei gespeichert mit Stand");
   await bild("doku"); await quer("Dokumente"); await p.locator(".seite-zurueck").click();
 
-  await haupt("ETF-Kurs"); await warte(600);
+  await haupt("ETF-Kurs"); await warte(600); const handFeld = await p.locator(".etf-hand input").count() === 1;
   for (const [i, v] of ["1000", "100", "50", "0,4", "3,5"].entries()) await p.locator(".etf-form input").nth(i).fill(v);
-  await p.locator(".etf-form input").nth(4).fill(""); pruefe(n, (await p.locator(".etf-erg .warn").textContent()).includes("Sicherheitsabstand ist leer") && await p.locator(".etf-form input.fehlt").count() === 1, "ETF-Kurs: leerer Sicherheitsabstand wird gemeldet"); await p.locator(".etf-form input").nth(4).fill("3,5"); pruefe(n, await p.locator(".etf-erg .warn").isHidden() && (await p.locator(".etf-schritte b").nth(3).textContent()) === "19 Stück verkaufen", "ETF-Kurs: Ablauf mit Stückzahl");
+  await p.locator(".etf-form input").nth(4).fill(""); pruefe(n, (await p.locator(".etf-erg .warn").textContent()).includes("Sicherheitsabstand ist leer") && await p.locator(".etf-form input.fehlt").count() === 1 && handFeld, "ETF-Kurs: leerer Sicherheitsabstand wird gemeldet"); await p.locator(".etf-form input").nth(4).fill("3,5"); pruefe(n, await p.locator(".etf-erg .warn").isHidden() && (await p.locator(".etf-schritte b").nth(3).textContent()) === "19 Stück verkaufen", "ETF-Kurs: Ablauf mit Stückzahl");
+  { const satz = () => p.locator(".etf-erg").textContent(), m = +new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", hourCycle: "h23" }).replace(/\D/g, ""), zu = m >= 22 || m < 7; if (zu) pruefe(n, (await satz()).includes("letzter Tradegate-Kurs") && !(await satz()).includes("live"), "ETF-Kurs: bei geschlossener Börse nicht „live“");
+    await p.locator(".etf-hand input").fill("110"); pruefe(n, (await satz()).includes("110,00 € (dein Kurs, eingetragen"), "ETF-Kurs: eigener Kurs geht vor"); await p.locator(".etf-hand input").fill(""); }
   await warte(1200); await bild("kurs"); await p.locator(".s-kurs").evaluate((e) => (e.scrollTop = 9999)); await bild("kurs-unten"); await quer("ETF-Kurs");
   pruefe(n, await p.locator(".etf-bild rect").count() === 36 && await p.locator(".etf-erg .etf-preis").textContent() === "20 Stück" && (await p.evaluate(() => localStorage.getItem("konsole-etf"))).includes("1000"), "ETF-Kurs: Kerzen, Stückzahl, Eingaben bleiben auf dem Gerät"); await p.locator(".seite-zurueck:visible").click();
   // Suche
