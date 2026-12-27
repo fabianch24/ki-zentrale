@@ -1,0 +1,35 @@
+# KI-Team in der Konsole (27.12.2026)
+
+Ziel: Fabian sieht auf einen Blick, wer woran arbeitet, entscheidet mit einem Klick und bringt den Mitarbeitern etwas bei. Vorbild: TikTok ZGdVk7AmV. Fabian hat die Entscheidungen Claude überlassen („entscheide du wie man es am optimalsten macht“).
+
+## Entscheidungen
+1. **Wer arbeitet:** Klara (Tagesplanung), Paul (Uni-Post), Mila (Lernhilfe), Jonas (Recherche), Emil (Ideen und Texte) sind Rollen für die kostenlosen Modelle im Arbeiter (alle 5 Minuten, auch bei ausgeschaltetem PC). Claude und Codex sind als Roboter gezeichnet, laufen über Fabians Abos und starten nur durch ihn. Kein automatischer Claude-Abholer (Kontingent).
+2. **Wenige statt viele:** nur Rollen mit Arbeit, die wirklich anfällt.
+3. **Nichts geht nach außen:** nur Entwürfe zum Kopieren.
+4. **Lernen:** „Nachbessern“, dann „Nur diesmal“ oder „Ab jetzt immer so“. Regeln stehen wörtlich auf der Seite der Person, höchstens 12, jederzeit entfernbar. Claude und Codex bekommen ihre Regeln mit auftraege_lesen.
+5. **Ansehen statt abnicken:** Nur selbst gegebene Aufträge kommen zum Ansehen, Automatik und Wiederholtes nicht. Nach 7 Tagen gilt ein Ergebnis als angesehen.
+6. **Ehrlich:** Stand und Sprechblasen kommen nur aus den Aufträgen, keine erfundene Beschäftigung.
+
+## Was jede Person vor dem Schreiben nachsieht
+Klara: tagesstart. Paul: unimail (nur lesen). Mila: unterlagen_suchen, bei „Karteikarten“ das Werkzeug lernkarten. Jonas: Links mit web_lesen, TikTok und YouTube mit video_ansehen (dauert ein Video zu lange, holt der nächste Lauf die Antwort). Emil: Gedächtnis und Projekt-Doku.
+
+## Recherche
+| Quelle | Übernommen |
+|---|---|
+| [mannarch/ki-zentrale](https://github.com/mannarch/ki-zentrale) (MIT, fast gleiches Vorhaben mit Claude Code auf eigenem Rechner) | Aufbau Heute, Teams, Brett, Rückfragen. Kein Code übernommen: Jeder Auftrag kostet dort Claude-Nutzung. |
+| [Paperclip](https://github.com/paperclipai/paperclip) | Anweisung und Gelerntes je Mitarbeiter sichtbar |
+| [Agentbox](https://github.com/savannahfeder/agentbox), [Agent Inbox](https://github.com/langchain-ai/agent-inbox) | Entscheidungen als kurze Karten, Antwort als Knopf, höchstens drei auf dem Start |
+| [YouTube: Team of AI Agents](https://www.youtube.com/watch?v=cu2WxUNfbmE) | Klein anfangen, kleine Aufgaben, nicht ständig laufen lassen |
+| [TikTok: Pixel Agents](https://www.tiktok.com/@pauberenguer.ai/video/7613433827939192086) | Sprechblase, wenn jemand auf dich wartet |
+| [Every](https://every.to/source-code/how-we-run-a-25-person-company-on-four-ai-agents.md), [SaaStr](https://www.saastr.com/what-we-actually-learned-deploying-20-ai-agents-across-our-entire-go-to-market-8-months-in) | Vier gute Agenten reichen, viele kosten täglich Pflege |
+| [Studie SAP](https://arxiv.org/html/2606.18716) | Der Mensch behält die Entscheidung, Stand und Quelle sichtbar |
+
+Instagram: nur Profilseiten gefunden, keine Reels auswertbar.
+
+## Fallen
+- `an` steuert, welche KI arbeitet, `ma` nur die Rolle. Beide zusammen ändern (frei = gemini).
+- Der Auftragstext wächst mit Rückfragen; vorn anzeigen nur `ohneVerlauf(x.x)`.
+- Tests: tests/team_test.mjs, tests/konsole_vorschau.mjs (Bilder in drei Größen).
+
+## Ideen
+Übergaben zwischen Mitarbeitern (Jonas findet, Emil schreibt), Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.

@@ -204,15 +204,15 @@ export function auftragSchreiber(fs, ref, holeAlle) {
   return async (id, neuer, text) => { const vor = holeAlle()[id]; await eintrag(id, neuer); merke(text, async () => { await eintrag(id, vor || { ...neuer, weg: true }); }); };
 }
 // Formular für einen Auftrag (id = null: neu). fertig() nach dem Speichern, abbruch() ohne.
-export function auftragFormular(id, a, { holeAlle, schreibe, fertig, abbruch }) {
+export function auftragFormular(id, a, { holeAlle, schreibe, fertig, abbruch, team, wer }) {
   const STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" }, AN = { egal: "egal", auto: "automatisch", claude: "Claude", codex: "Codex", gemini: "Gemini" };
-  const f = el("form", "", "ed-form"), x = el("textarea", "", "", { rows: "5", placeholder: "Was soll gemacht werden?" }), an = auswahl(Object.entries(AN), a.an || "egal"), pr = auswahl(Object.entries(PROJEKTE), a.p || ""), s = auswahl(Object.entries(STAND), a.s || "offen"), e = el("textarea", "", "", { rows: "3", placeholder: "Ergebnis (optional)" }), m = el("p", "", "leise"), sp = el("button", "Speichern", "ak");
+  const f = el("form", "", "ed-form"), x = el("textarea", "", "", { rows: "5", placeholder: "Was soll gemacht werden?" }), an = team ? auswahl(team.map((m) => [m.id, m.name + ", " + m.rolle]), wer) : auswahl(Object.entries(AN), a.an || "egal"), pr = auswahl(Object.entries(PROJEKTE), a.p || ""), s = auswahl(Object.entries(STAND), a.s || "offen"), e = el("textarea", "", "", { rows: "3", placeholder: "Ergebnis (optional)" }), m = el("p", "", "leise"), sp = el("button", "Speichern", "ak");
   x.value = a.x || ""; e.value = a.e || ""; sp.type = "submit"; f.append(feld("Auftrag", x), feld("Für", an), feld("Projekt", pr), feld("Stand", s), feld("Ergebnis", e), m, el("div", "", "ed-knoepfe")); f.lastChild.append(sp, knopf("Abbrechen", abbruch));
   f.onsubmit = async (ev) => { ev.preventDefault(); const t = x.value.trim().slice(0, 8000); if (!t) { m.textContent = "Der Auftragstext fehlt."; return; }
     const nid = id || "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     // Nur übernehmen, was im Formular wirklich geändert wurde: Eine KI kann den Auftrag inzwischen bearbeitet haben
     const o = { ...((id && holeAlle()[id]) || a) }, setze = (k, wert, war) => { if (id && wert === war) return; if (wert) o[k] = wert; else delete o[k]; };
-    setze("x", t, String(a.x || "").trim()); setze("an", an.value, a.an || "egal"); setze("s", s.value, a.s || "offen"); setze("p", pr.value, a.p || ""); setze("e", e.value.trim().slice(0, 4000), String(a.e || "").trim());
+    setze("x", t, String(a.x || "").trim()); if (!team) setze("an", an.value, a.an || "egal"); else if (!id || an.value !== wer) { const m = team.find((y) => y.id === an.value); o.ma = m.id; o.an = m.wer === "frei" ? "gemini" : m.wer; } setze("s", s.value, a.s || "offen"); setze("p", pr.value, a.p || ""); setze("e", e.value.trim().slice(0, 4000), String(a.e || "").trim());
     o.t = o.t || Date.now(); o.te = Date.now(); delete o.weg;
     sp.disabled = true; try { await schreibe(nid, o, (id ? "Auftrag geändert: " : "Auftrag angelegt: ") + t.slice(0, 40)); fertig(); } catch (er) { m.textContent = "Nicht gespeichert: " + (er.code || er.message); sp.disabled = false; } };
   return f;
