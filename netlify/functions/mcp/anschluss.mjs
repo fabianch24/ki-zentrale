@@ -1076,7 +1076,7 @@ authM.onAuthStateChanged(auth, zeige);
     } catch (e) { gruende.push("Einbett-Seite nicht erreichbar"); }
     for (const host of ["kkclip.com", "www.kkinstagram.com"]) {
       try {
-        const r = await holen("https://" + host + "/reel/" + code + "/", { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)" }, signal: AbortSignal.timeout(4000) });
+        const r = await holen("https://" + host + "/reel/" + code + "/", { redirect: "manual", headers: { "user-agent": "KI-Zentrale-Linkvorschau/1.0 (bot)" }, signal: AbortSignal.timeout(4000) });
         let ziel = r.headers.get("location") || "";
         if (!ziel && r.ok) ziel = (/property="og:video(?::secure_url)?"\s+content="([^"]+)"/.exec(await r.text()) || [])[1] || "";
         ziel = roh(ziel);
