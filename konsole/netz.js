@@ -111,7 +111,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
     if (sel) {
       const k = N.knoten[sel], bez = N.kanten.filter((e) => (e.von === sel || e.zu === sel) && e.k !== "INFERRED"); // geschlossene (abgeleitete) Verbindungen in der Detailansicht ausgeblendet
       { const x = el("button", "Fertig", "ui-zu"); x.type = "button"; x.onclick = () => { Z.bearb = Z.form = null; waehle(null); }; detail.append(x); }
-      detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? " · " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
+      detail.append(el("b", k.n), el("span", " " + (TYP[k.typ] || k.typ) + (k.p ? ", " + (PROJ[k.p] ? PROJ[k.p][0] : k.p) : "") + (k.w ? " · von " + k.w : ""), "leise"));
       if ((k.a || []).length) detail.append(el("p", "Auch: " + k.a.join(", "), "leise"));
       if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); detail.append(u); }
       if ((k.frueher || []).length) { const d = el("details"), u = el("ul", "", "leise"); d.append(el("summary", "Früher (" + k.frueher.length + ")", "leise"), u); for (const f of k.frueher) u.append(el("li", f)); detail.append(d); }

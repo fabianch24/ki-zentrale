@@ -31,7 +31,7 @@ export function zeigeKurs(box, { idToken, werte: neu }) {
   // Übernahme aus dem Link: erst zeigen, dann auf Tippen speichern. Die App vom Home-Bildschirm hat einen eigenen Speicher, dort hilft die Zwischenablage.
   const felder = new Map(), angebot = el("section", "", "karte etf-angebot"); box.append(angebot);
   const biete = (w) => { const ja = el("button", "Übernehmen", "ak", { type: "button" }); ja.onclick = () => { Object.assign(S, w, { hand: "" }); merke(); for (const [id, i] of felder) i.value = S[id] || ""; angebot.hidden = true; rechner(); };
-    angebot.replaceChildren(el("h2", "Werte aus deinem Link"), el("p", FELDER.filter(([id]) => w[id]).map(([id, name]) => name + ": " + w[id]).join(" · ")), ja); angebot.hidden = false; };
+    angebot.replaceChildren(el("h2", "Werte aus deinem Link"), el("p", FELDER.filter(([id]) => w[id]).map(([id, name]) => name + ": " + w[id]).join(", ")), ja); angebot.hidden = false; };
   if (neu) biete(neu);
   else if (!FELDER.some(([id]) => S[id]) && navigator.clipboard && navigator.clipboard.readText) { const b = el("button", "Werte aus kopiertem Link holen", "", { type: "button" }), hinweis = el("p", "", "leise");
     b.onclick = async () => { let w = null; try { w = ausLink(await navigator.clipboard.readText()); } catch (e) { /* abgelehnt */ } if (w) biete(w); else hinweis.textContent = "In der Zwischenablage ist kein Werte-Link."; }; angebot.append(b, hinweis); }
