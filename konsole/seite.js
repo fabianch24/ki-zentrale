@@ -2,11 +2,11 @@
    Start: was auf Fabian wartet, neuer Auftrag, Team. Team: Mitarbeiter nach Abteilung, jeder mit eigenem Brett und eigener Anweisung. Dazu Aufträge, Gedächtnis, Aktivität; Seltenes im Menü ⋯.
    Daten (alle unter nutzer/<uid>/daten/, nur Fabians Konto): protokoll (jeder Werkzeug-Aufruf, schreibt der Server), auftraege, nutzung, team (Gelerntes), ki-gedaechtnis.
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Aussehen: konsole/stil.css. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
-import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
+import { zeigeGedaechtnis, merke, sage, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
 import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
-import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit } from "/konsole-team.js";
+import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -25,7 +25,7 @@ const erste = (t) => String(t || "").split("\n")[0].slice(0, 140);
 export function starte(box, { fs, db, uid, email, idToken }) {
   const etfWerte = ausLink(location.hash); // vor dem Aufräumen der Adresse lesen
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
-  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, team: {}, netz: { knoten: {} } }, ansichten = {};
+  const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, team: {}, chat: {}, netz: { knoten: {} } }, ansichten = {};
   let netzAb = null, netzWeg = null, gedAb = null;
   const wf = el("div", "", "app"), bar = el("header", "", "app-kopf"), inhalt = el("div", "", "app-inhalt");
   // Leiste: am Handy und Tablet unten, am PC links. Netz und Liste liegen im Reiter „Gedächtnis“
@@ -55,10 +55,11 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   let seiteAb = null, dokuRolle = [], kursAus = null;
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
   const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; personBox = null; seiteAb(); };
-  const alsEbene = (s) => { seite = s; seiteAb = ebene(schliesseSeite); };
-  const zeigeSeite = (titel, inhaltEl, extra) => { schliesseSeite();
-    const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", schliesseSeite, "seite-zurueck");
-    kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
+  const zuMach = (s, rueck) => () => { schliesseSeite(); if (rueck) setTimeout(rueck, 0); }; // rueck: wohin „Zurück“ führt, wenn die Seite von einer anderen aus kam
+  const alsEbene = (s, rueck) => { seite = s; seiteAb = ebene(zuMach(s, rueck)); };
+  const zeigeSeite = (titel, inhaltEl, extra, rueck) => { schliesseSeite();
+    const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", () => zuMach(s, rueck)(), "seite-zurueck");
+    kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s, rueck); x.focus({ preventScroll: true }); return s; };
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
   const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); skillBox = k; bau("skills"); if (!FA) faLaden(); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
@@ -119,11 +120,11 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Aufträge: Aktionen und Zeilen ---- */
   const schreibe = auftragSchreiber(fs, ref("auftraege"), () => Object.fromEntries(D.auf.map((x) => [x.id, x])));
   const ohneId = (x) => { const { id, ...rest } = x; return rest; };
-  const sofort = () => idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).catch(() => null);
+  const sofort = (n = 0) => idToken().then((k) => fetch("/api/sofort", { method: "POST", headers: { authorization: "Bearer " + k } })).then((r) => r.json()).then((j) => { if (j && /läuft/.test(j.meldung || "") && n < 3) setTimeout(() => sofort(n + 1), 12000); return j; }).catch(() => null);
   const ausblenden = async (x) => { const pfad = () => new fs.FieldPath("eintraege", x.id, "weg"); await fs.updateDoc(ref("auftraege"), pfad(), true); merke("Auftrag gelöscht", () => fs.updateDoc(ref("auftraege"), pfad(), false)); };
   const bearbeite = (x) => { const b = blatt({ titel: "Auftrag bearbeiten" }); b.koerper.append(auftragFormular(x.id, ohneId(x), { holeAlle: () => Object.fromEntries(D.auf.map((a) => [a.id, ohneId(a)])), schreibe, team: TEAM, wer: zustaendig(x), fertig: b.schliesse, abbruch: b.schliesse })); };
   const aktionen = (x) => () => [{ t: "Öffnen", f: () => oeffneAuftrag(x.id) }, { t: "Bearbeiten", f: () => bearbeite(x) },
-    x.s === "erledigt" ? { t: "Wieder öffnen", f: () => schreibe(x.id, { ...ohneId(x), s: "offen", te: Date.now() }, "Wieder geöffnet") } : { t: "Als erledigt markieren", f: () => schreibe(x.id, { ...ohneId(x), s: "erledigt", te: Date.now() }, "Als erledigt markiert") },
+    x.s === "erledigt" ? { t: "Wieder öffnen", f: () => schreibe(x.id, { ...ohneId(x), s: "offen", te: Date.now() }, "Wieder geöffnet") } : { t: "Als erledigt markieren", f: () => schreibe(x.id, { ...ohneId(x), s: "erledigt", wer: "Fabian", te: Date.now() }, "Als erledigt markiert") },
     ...(x.s === "erledigt" && x.e ? [{ t: "Weitergeben", f: () => weitergeben(x) }] : []),
     { t: "Als neuen Auftrag kopieren", f: () => { wechsle("start"); setzeEingabe(ohneVerlauf(x.x), person(x.ma) ? x.ma : "", x.p || ""); } },
     { t: "Text kopieren", f: () => navigator.clipboard && navigator.clipboard.writeText((x.x || "") + (x.e ? "\n\n" + x.e : "")).catch(() => {}) },
@@ -132,7 +133,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const verlauf = (t) => String(t || "").split(VERLAUF).slice(1).join("\n\n");
   const kopfText = (t, n) => { const v = verlauf(t), k = ohneVerlauf(t); return (k + (v ? "\n\n" + v.slice(-n) : "")).slice(0, 7800); }; // langer Verlauf: das Neueste zählt
   const aendere = (id, o) => fs.updateDoc(ref("auftraege"), ...Object.entries(o).flatMap(([k, v]) => [new fs.FieldPath("eintraege", id, k), v == null ? fs.deleteField() : v]));
-  const antworte = (x, v) => { delete entwurf[x.id]; return aendere(x.id, { x: kopfText(x.x, 4000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), s: "offen", te: Date.now(), e: "", op: null }).then(sofort); };
+  const antworte = (x, v) => { delete entwurf[x.id]; return aendere(x.id, { x: kopfText(x.x, 4000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), s: "offen", te: Date.now(), e: "", op: null }).then(() => sofort()); };
   const antwortFeld = (x, danach) => { const w = el("div", "", "antwort-box"), z = el("div", "", "antwort"), ant = el("input", "", "", { placeholder: (x.op || []).length ? "Oder selbst schreiben …" : "Antwort …", "aria-label": "Antwort" }), alle = [];
     const sende = (v) => { if (!v) { ant.focus(); return; } for (const b of alle) b.disabled = true; ant.blur(); antworte(x, v).then(() => { if (danach) danach(); }).catch(() => { for (const b of alle) b.disabled = false; }); };
     const senden = knopf("Antworten", () => sende(ant.value.trim()), (x.op || []).length ? "" : "ak"); alle.push(senden); ant.value = entwurf[x.id] || ""; ant.oninput = () => { entwurf[x.id] = ant.value; };
@@ -167,7 +168,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
     const b = blatt({ titel: "Auftrag", mehr: () => aktionen(x)().filter((a) => a.t !== "Öffnen").map((a) => ({ ...a, f: () => { b.schliesse(); a.f(); } })) }), k = b.koerper;
-    k.append(el("p", [STAND[x.s || "offen"], person(zustaendig(x)).name + (zuarbeit(x) ? " " + zuarbeit(x) : ""), x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", ohneVerlauf(x.x), "voll"));
+    k.append(el("p", [STAND[x.s || "offen"], (erledigtVon(x) ? "für " : "") + person(zustaendig(x)).name + (zuarbeit(x) ? " " + zuarbeit(x) : ""), x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", ohneVerlauf(x.x), "voll"));
+    if (erledigtVon(x)) k.append(el("p", geschlossen(x), "kurz"));
     if (verlauf(x.x)) { const d = el("details", "", "verlauf"); d.append(el("summary", "Bisheriger Verlauf"), el("p", verlauf(x.x), "voll")); k.append(d); }
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.s === "frage" ? "Frage" : "Ergebnis"), el("p", x.e, "voll"));
@@ -177,8 +179,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (wartetClaude(x)) k.append(claudeStart(x.id), el("p", "Claude öffnet sich mit fertigem Text. Dort nur noch senden.", "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
+  const geschlossen = (x) => { const w = erledigtVon(x); return !w ? "" : w === "Fabian" ? "Von dir abgehakt" : "Erledigt von " + w + ", nicht von " + person(zustaendig(x)).name; };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
-    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [person(zustaendig(x)).name, x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : zuPruefen(x) ? "Ergebnis ansehen" : "",  x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
+    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [person(zustaendig(x)).name, x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : zuPruefen(x) ? "Ergebnis ansehen" : "", erledigtVon(x) === "Fabian" ? "von dir abgehakt" : erledigtVon(x) ? "erledigt von " + erledigtVon(x) : "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
     li.append(gesicht(person(zustaendig(x)), 32), t, mehrKnopf("Auftrag", aktionen(x))); return halten(li, "Auftrag", aktionen(x)); };
 
   /* ---- Start: Rückfragen, neuer Auftrag, KIs, was gerade läuft ---- */
@@ -199,7 +202,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const meldung = el("p", "", "leise meldung", { role: "status" });
   const los = knopf("Senden", () => senden(), "ak");
   const senden = async () => { const x = ein.value.trim(); if (!x) { ein.focus(); return; } los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: !wahl.ma ? "auto" : person(wahl.ma).wer === "frei" ? "gemini" : person(wahl.ma).wer, ...(wahl.ma ? { ma: wahl.ma } : {}), s: "offen", t: Date.now(), ...(wahl.p ? { p: wahl.p } : {}), ...(wahl.rh ? { rh: wahl.rh } : {}) } } }, { merge: true }); ein.value = ""; meldung.textContent = wahl.ma && person(wahl.ma).wer !== "frei" ? "Gesendet. " + person(wahl.ma).name + " musst du selbst starten." : "Gesendet. Das dauert meist ein paar Minuten."; wahl.ma = ""; zeigeWahl();
+    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: !wahl.ma ? "auto" : person(wahl.ma).wer === "frei" ? "gemini" : person(wahl.ma).wer, ...(wahl.ma ? { ma: wahl.ma } : {}), s: "offen", t: Date.now(), ...(wahl.p ? { p: wahl.p } : {}), ...(wahl.rh ? { rh: wahl.rh } : {}) } } }, { merge: true }); ein.value = ""; meldung.textContent = wahl.ma && person(wahl.ma).wer !== "frei" ? "Gesendet. " + person(wahl.ma).name + " musst du selbst starten." : "Gesendet. Das dauert meist unter einer Minute."; wahl.ma = ""; zeigeWahl();
       sofort().then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) meldung.textContent = j.meldung; }); }
     catch (e) { meldung.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
   ein.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
@@ -213,7 +216,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     b.koerper.append(el("p", "Offene Aufträge für " + n + ": " + wartet, "leise"), el("p", "Diese Woche kostenlos erledigt: " + frei + " Aufträge, " + D.log.filter((e) => e.t > woche && e.m).length + " Aufrufe an kostenlose Modelle", "leise")); };
   /* Eine Karte je Sache, die auf Fabian wartet: Frage (Knöpfe oder Text) oder Ergebnis (Passt so, Nachbessern) */
   const duKarte = (x) => { const p = person(zustaendig(x)), k = el("article", "", "du-karte g-" + p.abt), kopf = el("div", "", "du-kopf"), frage = x.s === "frage";
-    kopf.append(gesicht(p, 44), el("h3", p.name + (frage ? " fragt" : " ist fertig")), mehrKnopf("Auftrag", aktionen(x)));
+    kopf.append(gesicht(p, 44), el("h3", frage ? p.name + " fragt" : erledigtVon(x) ? erledigtVon(x) + " hat es erledigt" : p.name + " ist fertig"), mehrKnopf("Auftrag", aktionen(x)));
     if (frage) k.append(kopf, el("p", String(x.e || x.x || "").slice(0, 400)), el("p", "Zu: " + erste(ohneVerlauf(x.x)), "leise du-zu"), antwortFeld(x));
     else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, t, z); }
     return halten(k, "Auftrag", aktionen(x)); };
@@ -238,16 +241,77 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Team: Abteilungen, dahinter je Person eine Seite mit Brett und Anweisung ---- */
   ansichten.team = (c) => {
-    c.replaceChildren(el("p", "Du entscheidest. Dein Team erledigt.", "leitsatz"), ...ABTEILUNGEN.map(([id, name]) => { const a = el("section", "", "abt g-" + id), r = el("div", "", "koepfe"); r.append(...TEAM.filter((p) => p.abt === id).map((p) => kopfKnopf(p, true))); a.append(el("h2", name), r); return a; }),
-      el("p", "Die gezeichneten Menschen sind Rollen, die kostenlose KIs auf dem Server übernehmen, auch wenn dein PC aus ist. Sie lesen und schreiben, verschicken nichts und irren sich manchmal. Claude und Codex startest du selbst.", "leise"));
+    c.replaceChildren(el("p", "Du entscheidest. Dein Team erledigt.", "leitsatz"), knopf("+ Jemanden einstellen", () => einstellen(), "breit neu-stelle"), ...ABTEILUNGEN.map(([id, name]) => { const a = el("section", "", "abt g-" + id), r = el("div", "", "koepfe"); r.append(...TEAM.filter((p) => p.abt === id).map((p) => kopfKnopf(p, true))); a.append(el("h2", name), r); return a; }),
+      el("p", "Die gezeichneten Menschen sind Rollen, die kostenlose KIs auf dem Server übernehmen, auch wenn dein PC aus ist. Sie lesen, schreiben und antworten im Chat, verschicken nichts und irren sich manchmal. Claude und Codex startest du selbst.", "leise"));
   };
-  const oeffnePerson = (id) => { const k = el("div", "", "seite-inhalt s-person"); zeigeSeite(person(id).name, k); personBox = k; personId = id; bau("person"); };
+  const oeffnePerson = (id) => { const k = el("div", "", "seite-inhalt s-person"), p = person(id); if (!p) return; zeigeSeite(p.name, k, p.wer === "frei" ? [mehrKnopf(p.name, () => personMenue(person(id)))] : undefined); personBox = k; personId = id; bau("person"); };
+  const personMenue = (p) => [{ t: "Name und Aussehen", f: () => aussehenBlatt(p) }, { t: "Anweisung ändern", f: () => anweisungBlatt(p) }, ...((D.chat[p.id] || []).length ? [{ t: "Gespräch leeren", f: async () => { const alt = D.chat[p.id]; await chatSetze(p.id, []); merke("Gespräch geleert", () => chatSetze(p.id, alt)); } }] : []),
+    ...(p.eigen ? [{ t: "Entlassen", warn: true, sicher: "Wirklich entlassen?", f: async () => { schliesseSeite(); await teamSetze(p.id, "weg", true); merke(p.name + " entlassen", () => teamSetze(p.id, "weg", false)); } }] : [])];
+  // Name und Aussehen (Fabian, 27.12.2026): gezeichnet aus Haut, Haar, Frisur, Oberteil und Brille, Vorschau ändert sich sofort
+  const aussehenFelder = (g, zeichne) => { const w = el("div", "", "aussehen"), gruppe = (name, werte, feld, inhalt) => { const z = el("div", "", "farben", { role: "group", "aria-label": name }); for (const v of werte) { const wert = Array.isArray(v) ? v[0] : v, b = knopf(inhalt === "text" ? v[1] : "", () => { g[feld] = wert; for (const a of z.children) a.setAttribute("aria-pressed", String(a === b)); zeichne(); }, inhalt === "text" ? "chip" : "farbe", { "aria-pressed": String(g[feld] === wert), ...(inhalt === "text" ? {} : { "aria-label": name + " " + (werte.indexOf(v) + 1) }) }); if (inhalt !== "text") b.style.background = wert; z.append(b); } w.append(el("span", name, "leise"), z); };
+    gruppe("Frisur", FRISUREN, "frisur", "text"); gruppe("Haare", HAAR, "haar"); gruppe("Haut", HAUT, "haut"); gruppe("Oberteil", OBEN, "oben"); gruppe("Brille", [[false, "Ohne"], [true, "Mit"]], "brille", "text"); return w; };
+  const aussehenBlatt = (p) => { const b = blatt({ titel: "Name und Aussehen" }), g = { haut: p.haut, haar: p.haar, oben: p.oben, frisur: p.frisur, brille: !!p.brille }, bild = el("div", "", "aussehen-bild g-" + p.abt), n = el("input", "", "", { "aria-label": "Name", maxlength: "14", autocomplete: "off" }), m = el("p", "", "leise", { role: "status" }), z = el("div", "", "wahlen"), zeichne = () => bild.replaceChildren(gesicht({ ...p, ...g }, 104)); n.value = p.name; zeichne();
+    z.append(knopf("Speichern", async () => { const name = nameSauber(n.value); if (!name) { m.textContent = "Der Name braucht mindestens zwei Buchstaben."; return; } if (!nameFrei(name, p.id)) { m.textContent = name + " gibt es schon im Team."; return; }
+      const alt = D.team[p.id] || {}; try { await teamSetze(p.id, "g", g); await teamSetze(p.id, "n", name); b.schliesse(); merke("Gespeichert", async () => { await teamSetze(p.id, "g", alt.g || null); await teamSetze(p.id, "n", alt.n || ""); }); } catch (e) { m.textContent = "Nicht gespeichert: " + (e.code || e.message); } }, "ak"));
+    b.koerper.append(bild, n, aussehenFelder(g, zeichne), z, m); };
+
+  /* ---- Reden (28.12.2026): Gespräch mit einem Mitarbeiter und Bewerbungsgespräch. Verlauf in daten/gespraeche, Antworten über /api/gespraech ---- */
+  const CHAT_MAX = 40, chatSetze = (id, l) => fs.setDoc(ref("gespraeche"), { m: { [id]: l.slice(-CHAT_MAX) } }, { mergeFields: [new fs.FieldPath("m", id)] });
+  const frageServer = async (d) => { const r = await fetch("/api/gespraech", { method: "POST", headers: { authorization: "Bearer " + await idToken(), "content-type": "application/json" }, body: JSON.stringify(d) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || "Keine Antwort (" + r.status + ")"); return j; };
+  // Video vom Gerät (z. B. Bildschirmaufnahme eines Reels) in Stücken zu Gemini laden; gibt files/… zurück
+  const videoLaden = async (f, zeig) => { const kopf = async () => ({ authorization: "Bearer " + await idToken() }), s = await (await fetch("/api/video/start", { method: "POST", headers: { ...(await kopf()), "content-type": "application/json" }, body: JSON.stringify({ name: f.name, typ: f.type || "video/mp4", groesse: f.size }) })).json(); if (!s.ziel) throw new Error(s.meldung || "Upload abgelehnt"); const teil = 4 * 1024 * 1024;
+    for (let o = 0; ; o += teil) { const letzte = o + teil >= f.size, j = await (await fetch("/api/video/chunk?offset=" + o + (letzte ? "&ende=1" : "") + "&ziel=" + encodeURIComponent(s.ziel), { method: "POST", headers: await kopf(), body: f.slice(o, o + teil) })).json(); if (letzte) { if (!j.datei) throw new Error(j.meldung || "Upload fehlgeschlagen"); return j.datei; } if (!j.ok) throw new Error(j.meldung || "Upload fehlgeschlagen"); zeig(Math.round((o + teil) / f.size * 100)); } };
+  // Gerüst für beide: Nachrichten oben, Eingabe unten. sende(text, datei) liefert { text, … }; l ist der Verlauf [{ r: "f" | "k", x, t }]
+  const chatFeld = ({ p, l, leer, vorschlaege, frage, danach, mitVideo }) => {
+    const seiteEl = el("div", "", "chat g-" + p.abt), liste = el("div", "", "chat-liste", { role: "log", "aria-live": "polite" }), t = el("textarea", "", "", { rows: "1", placeholder: "Nachricht an " + p.name, "aria-label": "Nachricht an " + p.name }), ab = knopf("↑", () => sende(), "ak chat-ab", { "aria-label": "Senden" }), unten = el("div", "", "chat-unten"), datei = el("input", "", "", { type: "file", accept: "video/*", hidden: "", "aria-label": "Video wählen" });
+    let laeuft = false, video = "";
+    const blase = (v) => { const z = el("div", "", "chat-z " + (v.r === "k" ? "von-ihm" : "von-mir")), b = el("div", v.r === "k" ? klartext(v.x) : v.x, "chat-b"); z.append(...(v.r === "k" ? [gesicht(p, 28)] : []), b); return z; };
+    const zeige = () => { liste.replaceChildren(...(l.length ? l.map(blase) : [el("p", leer, "leer")])); if (!l.length && vorschlaege) { const c = el("div", "", "chips"); c.append(...vorschlaege.map((x) => knopf(x, () => sende(x), "chip"))); liste.append(c); }
+      if (laeuft) { const z = blase({ r: "k", x: "…" }); z.classList.add("tippt"); liste.append(z); } else if (l.length && danach) { const d = danach(l[l.length - 1]); if (d) liste.append(d); } liste.scrollTop = liste.scrollHeight; };
+    const hoehe = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 140) + "px"; };
+    const sende = async (fest) => { const x = (fest || t.value).trim(); if (laeuft || (!x && !video)) { t.focus(); return; } l.push({ r: "f", x: (x || "Schau dir das Video an.").slice(0, 3000), t: Date.now() }); if (!fest) t.value = ""; hoehe(); laeuft = true; ab.disabled = true; zeige(); const v = video; video = ""; anhang.textContent = ""; anhang.hidden = true;
+      try { const j = await frage(l, v); l.push({ r: "k", x: j.text, t: Date.now(), ...(j.auftrag ? { a: j.auftrag } : {}), ...(j.merken ? { m: j.merken } : {}) }); } catch (e) { const f = l.pop(); if (!fest) { t.value = f.x; hoehe(); } video = v; anhang.hidden = false; anhang.textContent = String(e.message || e); }
+      laeuft = false; ab.disabled = false; zeige(); };
+    const anhang = el("p", "", "leise chat-anhang", { role: "status" }); anhang.hidden = true;
+    datei.onchange = async () => { const f = datei.files[0]; datei.value = ""; if (!f) return; anhang.hidden = false; ab.disabled = true; anhang.textContent = "Video lädt …"; try { video = await videoLaden(f, (n) => { anhang.textContent = "Video lädt … " + n + " %"; }); anhang.textContent = "Video ist da. Was möchtest du wissen?"; } catch (e) { anhang.textContent = "Video nicht geladen: " + (e.message || e); } ab.disabled = false; };
+    t.oninput = hoehe; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !handy.matches) { e.preventDefault(); sende(); } };
+    ab.onmousedown = (e) => e.preventDefault(); const reihe = el("div", "", "chat-ein"); if (mitVideo) reihe.append(datei, knopf("＋", () => datei.click(), "rund", { "aria-label": "Video anhängen" })); reihe.append(t, ab); unten.append(anhang, reihe); seiteEl.append(liste, unten); zeige(); requestAnimationFrame(() => { liste.scrollTop = liste.scrollHeight; });
+    // iPhone: Die Tastatur legt sich über feste Seiten. Die Seite wird darum auf den sichtbaren Teil verkleinert.
+    const vv = window.visualViewport, passe = () => { const s = seiteEl.parentElement; if (!s) { vv.removeEventListener("resize", passe); vv.removeEventListener("scroll", passe); return; } const zu = window.innerHeight - vv.height > 80; s.style.height = zu ? vv.height + "px" : ""; s.style.top = zu ? vv.offsetTop + "px" : ""; s.style.bottom = zu ? "auto" : ""; s.classList.toggle("tastatur", zu); liste.scrollTop = liste.scrollHeight; };
+    if (vv) setTimeout(() => { vv.addEventListener("resize", passe); vv.addEventListener("scroll", passe); }, 0);
+    return { el: seiteEl, zeige, sende, l }; };
+  const reden = (id) => { const p = person(id), l = (D.chat[id] || []).slice(), letzte = D.auf.filter((x) => zustaendig(x) === id && !/^(mb|fw|wp|gw|gv)\d/.test(x.id)).slice(0, 4).map((x) => "- " + erste(ohneVerlauf(x.x)) + " (" + (STAND[x.s || "offen"]) + ")" + (x.e ? ": " + klartext(x.z || x.e).replace(/\s+/g, " ").slice(0, 200) : "")).join("\n");
+    const c = chatFeld({ p, l, mitVideo: p.web, leer: p.name + " ist da. Schreib einfach los.", vorschlaege: ["Was kannst du mir gerade abnehmen?"],
+      frage: async (v, datei) => { const j = await frageServer({ art: "chat", ma: id, datei, stand: letzte, verlauf: v.map((n) => ({ r: n.r, x: n.x })) }); setTimeout(() => chatSetze(id, l).catch(() => {}), 0); return j; },
+      danach: (n) => { if (n.r !== "k" || n.ok || !(n.a || n.m)) return null; const k = el("div", "", "chat-tat"), fertig = (wort) => { n.ok = wort; chatSetze(id, l).catch(() => {}); c.zeige(); };
+        if (n.a) k.append(el("p", n.a), knopf("Als Auftrag geben", async (e) => { e.target.disabled = true; await neuerAuftrag(n.a, id); fertig("auftrag"); sage("Auftrag an " + p.name + " gegeben"); }, "ak"));
+        else k.append(el("p", "Künftig immer: " + n.m), knopf("Merken", async (e) => { e.target.disabled = true; await lerne(id, n.m); fertig("regel"); sage(p.name + " merkt sich das"); }, "ak")); return k; } });
+    zeigeSeite(p.name, c.el, undefined, () => oeffnePerson(id)); };
+  const neuerAuftrag = async (x, ma) => { const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: "gemini", ma, s: "offen", t: Date.now() } } }, { merge: true }); sofort(); return id; };
+  // Bewerbungsgespräch: Fabian sagt, wen er sucht; jemand stellt sich vor; aus dem Gespräch schreibt der Server Rolle und Arbeitsanweisung
+  const NAMEN = ["Lena", "Tom", "Nora", "Ben", "Aylin", "Finn", "Sofia", "Karim", "Ida", "Luis", "Mara", "Theo", "Jana", "Emre", "Ella", "Noah"], wuerfel = (l) => l[Math.floor(Math.random() * l.length)];
+  const einstellen = () => { if (TEAM.filter((m) => m.eigen).length >= EIGENE_MAX) { sage("Dein Team ist voll: höchstens " + EIGENE_MAX + " Eigene"); return; }
+    const weg = new Set(TEAM.map((m) => m.name)); let c = null;
+    const neuer = (erste) => { const name = wuerfel(NAMEN.filter((n) => !weg.has(n)).length ? NAMEN.filter((n) => !weg.has(n)) : NAMEN); weg.add(name); const p = { id: "neu", name, abt: "alltag", haut: wuerfel(HAUT), haar: wuerfel(HAAR), oben: wuerfel(OBEN), frisur: /^(Lena|Nora|Aylin|Sofia|Ida|Mara|Jana|Ella)$/.test(name) ? wuerfel(["dutt", "bob", "lang", "locken"]) : wuerfel(["kurz", "seite", "wuschel", "locken"]), brille: Math.random() < .25 }, l = [];
+      c = chatFeld({ p, l, leer: name + " sitzt dir gegenüber. Wen suchst du, und was soll die Person für dich tun?", vorschlaege: erste ? null : ["Jemand für schnelle Rezepte mit viel Protein", "Jemand, der mir beim Unterricht planen hilft", "Jemand für Geschenkideen"],
+        frage: (v) => frageServer({ art: "bewerbung", name, verlauf: v.map((n) => ({ r: n.r, x: n.x })) }),
+        danach: (n) => { if (n.r !== "k") return null; const k = el("div", "", "wahlen chat-wahl"); k.append(knopf("Einstellen", (e) => stelle(p, l, e.target), "ak"), knopf("Nächste Person", () => neuer(l[0].x))); return k; } });
+      zeigeSeite("Bewerbungsgespräch", c.el); if (erste) c.sende(erste); };
+    neuer(""); };
+  const stelle = async (p, l, kn) => { kn.disabled = true; kn.textContent = "Schreibt Vertrag …"; let s; try { s = (await frageServer({ art: "stelle", name: p.name, verlauf: [...l.map((n) => ({ r: n.r, x: n.x })), { r: "f", x: "Du bist eingestellt." }] })).stelle; } catch (e) { kn.disabled = false; kn.textContent = "Einstellen"; sage(String(e.message || e)); return; }
+    kn.disabled = false; kn.textContent = "Einstellen";
+    const b = blatt({ titel: p.name + " einstellen" }), g = { haut: p.haut, haar: p.haar, oben: p.oben, frisur: p.frisur, brille: p.brille }, bild = el("div", "", "aussehen-bild g-" + s.abt), feld = (n, wert, zeilen) => { const f = el(zeilen ? "textarea" : "input", "", "", zeilen ? { rows: String(zeilen) } : { autocomplete: "off" }), w = el("label", "", "ed-feld"); f.value = wert; w.append(el("span", n, "leise"), f); b.koerper.append(w); return f; }, m = el("p", "", "leise", { role: "status" }), z = el("div", "", "wahlen");
+    bild.append(gesicht({ ...p, ...g, abt: s.abt }, 104)); b.koerper.append(bild); const n = feld("Name", p.name), r = feld("Aufgabe", s.rolle), a = feld("Arbeitsanweisung", s.anweisung, 8);
+    z.append(knopf("Willkommen im Team", async (e) => { const name = nameSauber(n.value); if (!name || !r.value.trim() || !a.value.trim()) { m.textContent = "Name, Aufgabe und Anweisung brauchen einen Text."; return; } if (!nameFrei(name, "")) { m.textContent = name + " gibt es schon im Team."; return; } e.target.disabled = true; const id = "n" + Date.now().toString(36);
+      try { await teamSetze(id, "s", { ...s, ...g, name, rolle: r.value.trim().slice(0, 30), anweisung: a.value.trim().slice(0, 2000), t: Date.now() }); await chatSetze(id, l); b.schliesse(); D.team = { ...D.team, [id]: D.team[id] || { s: { ...s, ...g, name, rolle: r.value.trim(), anweisung: a.value.trim() } } }; uebernehme(D.team); wechsle("team"); oeffnePerson(id); merke(name + " gehört jetzt zum Team", () => teamSetze(id, "weg", true)); } catch (x) { m.textContent = "Nicht gespeichert: " + (x.code || x.message); e.target.disabled = false; } }, "ak"));
+    b.koerper.append(z, m); };
   const anweisungBlatt = (p) => { const g = D.team[p.id] || {}, b = blatt({ titel: "Anweisung für " + p.name }), t = el("textarea", "", "", { rows: "9", "aria-label": "Anweisung" }), m = el("p", "", "leise", { role: "status" }), z = el("div", "", "wahlen"); t.value = g.a || p.anweisung;
     const setze = async (v) => { const alt = g.a || ""; try { await teamSetze(p.id, "a", v); b.schliesse(); merke("Anweisung geändert", () => teamSetze(p.id, "a", alt)); } catch (e) { m.textContent = "Nicht gespeichert: " + (e.code || e.message); } };
     z.append(knopf("Speichern", () => setze(t.value.trim().slice(0, 2000) === p.anweisung ? "" : t.value.trim().slice(0, 2000)), "ak"), ...(g.a ? [knopf("Zurück zum Original", () => setze(""))] : [])); b.koerper.append(t, z, m); };
-  ansichten.person = (c) => { const p = person(personId), g = D.team[p.id] || {}, [, t] = lageVon(p), alle = D.auf.filter((x) => zustaendig(x) === p.id), oben = el("div", "", "p-kopf g-" + p.abt), wer = el("div"), brett = el("div", "", "brett");
+  ansichten.person = (c) => { const p = person(personId); if (!p) { schliesseSeite(); return; } const g = D.team[p.id] || {}, [, t] = lageVon(p), alle = D.auf.filter((x) => zustaendig(x) === p.id), oben = el("div", "", "p-kopf g-" + p.abt), wer = el("div"), brett = el("div", "", "brett");
     wer.append(el("h2", p.name), el("p", p.rolle + ", " + t, "p-lage"), el("p", p.kann)); oben.append(gesicht(p, 104), wer);
-    const neuKnopf = knopf("Auftrag geben", () => { wechsle("start"); setzeEingabe("", p.id, ""); }, "ak"), bsp = el("div", "", "chips"); bsp.append(...p.beispiele.map((b) => knopf(b.replace(/(https:\/\/|:)?\s*$/, "").trim() + (/[:/]\s*$/.test(b) || /Thema $/.test(b) ? " …" : ""), () => { wechsle("start"); setzeEingabe(b, p.id, ""); }, "chip")));
+    const neuKnopf = el("div", "", "wahlen p-taten"), bsp = el("div", "", "chips"); bsp.append(...p.beispiele.map((b) => knopf(b.replace(/(https:\/\/|:)?\s*$/, "").trim() + (/[:/]\s*$/.test(b) || /Thema $/.test(b) ? " …" : ""), () => { wechsle("start"); setzeEingabe(b, p.id, ""); }, "chip")));
+    neuKnopf.append(...(p.wer === "frei" ? [knopf("Reden", () => reden(p.id), "ak")] : []), knopf("Auftrag geben", () => { wechsle("start"); setzeEingabe("", p.id, ""); }, p.wer === "frei" ? "" : "ak"));
     for (const [sp, name] of SPALTEN) { const l = (sp === "du" ? warten(alle) : alle.filter((x) => spalte(x) === sp).sort((a, b) => (b.te || b.t || 0) - (a.te || a.t || 0))), s = el("section", "", "spalte sp-" + sp + (l.length ? "" : " leer-sp"), { "aria-label": name }), h = el("h3", name); h.append(el("span", String(l.length))); s.append(h);
       for (const x of l.slice(0, sp === "fertig" ? 5 : 12)) { const k = knopf("", () => oeffneAuftrag(x.id), "zettel"); k.append(el("span", x.s === "frage" ? String(x.e || "").slice(0, 140) : erste(ohneVerlauf(x.x)), "eintrag-titel"), el("span", vor(x.te || x.t), "leise")); s.append(halten(k, "Auftrag", aktionen(x))); }
       if (!l.length) s.append(el("p", "leer", "leise")); brett.append(s); }
@@ -403,7 +467,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     fs.onSnapshot(ref("protokoll"), (d) => { const m = (d.exists() && d.data().e) || {}, ids = Object.keys(m).sort((a, b) => (m[b].t || 0) - (m[a].t || 0));
       D.log = ids.map((i) => ({ id: i, ...m[i] })); D.tage = (d.exists() && d.data().t) || {}; neu(); }, fehler),
     fs.onSnapshot(ref("auftraege"), (d) => { const m = (d.exists() && d.data().eintraege) || {}; D.auf = Object.entries(m).filter(([, x]) => x && !x.weg).map(([id, x]) => ({ id, ...x })).sort((a, b) => (b.t || 0) - (a.t || 0)); neu(); }, fehler),
-    fs.onSnapshot(ref("team"), (d) => { D.team = (d.exists() && d.data().m) || {}; neu(); }, () => {}),
+    fs.onSnapshot(ref("team"), (d) => { D.team = (d.exists() && d.data().m) || {}; uebernehme(D.team); neu(); }, () => {}),
+    fs.onSnapshot(ref("gespraeche"), (d) => { D.chat = (d.exists() && d.data().m) || {}; }, () => {}),
     fs.onSnapshot(ref("nutzung"), (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}),
     fs.onSnapshot(ref("ki-gedaechtnis"), (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {})];
   // Ab 22.12.2026: /konsole?auftrag=Text füllt das Feld vor (iPhone-Kurzbefehl, Teilen-Menü). Gesendet wird erst mit dem Knopf, nie von selbst.

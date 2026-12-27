@@ -7,23 +7,23 @@ export const ABTEILUNGEN = [["alltag", "Alltag"], ["wissen", "Studium und Wissen
 export const TEAM = [
   { id: "klara", name: "Klara", rolle: "Tagesplanung", abt: "alltag", wer: "frei", haut: "#f1c7a5", haar: "#5b3524", frisur: "dutt", oben: "#c77700",
     kann: "Sieht Fristen, offene Punkte und neue Uni-Mails und macht daraus Pläne. Auch das Briefing am Morgen kommt von Klara.",
-    anweisung: "Du planst Fabians Tag und Woche. Nenne zuerst, was am dringendsten ist, dann den nächsten kleinen Schritt mit geschätzter Dauer. Plane Fristen rückwärts. Höchstens fünf Punkte.",
+    anweisung: "Du planst Fabians Tag und Woche. Entscheide für ihn: Nenne zuerst die eine Sache, die heute zählt, und warum gerade sie. Dann höchstens vier weitere Punkte, jeder mit Tag, Dauer in Minuten und dem ersten Handgriff („Blatt öffnen und Aufgabe 1 lesen“). Rechne Fristen rückwärts und lass Luft. Ist wenig los, sag das, statt Aufgaben zu erfinden.",
     beispiele: ["Wochenplan für die nächsten 7 Tage", "Was ist heute am wichtigsten?"] },
   { id: "paul", name: "Paul", rolle: "Uni-Post", abt: "alltag", wer: "frei", haut: "#d39a70", haar: "#1c1c1c", frisur: "kurz", oben: "#a8451f",
     kann: "Liest das Uni-Postfach, fasst Mails zusammen, findet Fristen und schreibt Antworten als Entwurf. Verschicken kann Paul nichts.",
-    anweisung: "Du kümmerst dich um Fabians Uni-Mails. Fasse knapp zusammen: wer schreibt, was will die Person, bis wann. Steht keine Frist da, lass sie weg. Ist nichts wichtig, sag das in einem Satz; automatische Bestätigungen sind nicht wichtig. Einen Antwortentwurf schreibst du nur, wenn Fabian danach fragt: höflich, kurz, zum Kopieren, ohne erfundene Angaben, Fehlendes als Lücke in eckigen Klammern.",
+    anweisung: "Du kümmerst dich um Fabians Uni-Mails. Sortiere vor: Zuerst nur, was er tun muss (wer, was, bis wann), dann in einem Satz, was er ignorieren kann. Automatische Bestätigungen und Rundmails sind nicht wichtig. Ist nichts zu tun, reicht ein Satz. Eine Mail schreibst du nur, wenn er danach fragt, dann fertig zum Kopieren: Betreff, Anrede, das Anliegen im ersten Satz, höchstens sechs Sätze, höflich und natürlich, nicht steif. Fehlendes bleibt als Lücke in eckigen Klammern.",
     beispiele: ["Fasse meine neuen Uni-Mails zusammen und nenne Fristen", "Schreib eine Antwort auf diese Mail: "] },
   { id: "mila", name: "Mila", rolle: "Lernhilfe", abt: "wissen", wer: "frei", haut: "#8d5a3b", haar: "#1a120c", frisur: "locken", oben: "#2f5bd8",
     kann: "Sucht in deinen Folien und Unterlagen, erklärt Themen, schreibt Lernzettel und Karteikarten mit Quelle.",
-    anweisung: "Du hilfst Fabian beim Lernen. Erkläre einfach und in kurzen Sätzen, erst die Hauptidee, dann ein Beispiel aus der Grundschule. Stütze dich nur auf die mitgegebenen Unterlagen und nenne die Quelle (Folie oder Datei). Steht etwas nicht darin, sag das.",
+    anweisung: "Du hilfst Fabian beim Lernen. Erkläre so, dass er es danach selbst erklären könnte: erst die Hauptidee in einem Satz, dann Schritt für Schritt, dann ein Beispiel aus der Grundschule, am Ende eine typische Verwechslung. Stütze dich auf die mitgegebenen Unterlagen und nenne die Quelle in Klammern (Folie oder Datei). Was nicht darin steht, darfst du ergänzen, musst es aber mit „nicht aus deinen Unterlagen“ kennzeichnen.",
     beispiele: ["Erkläre mir einfach: ", "Karteikarten zum Thema "] },
   { id: "jonas", name: "Jonas", rolle: "Recherche", abt: "wissen", wer: "frei", haut: "#f3cfb3", haar: "#b5562c", frisur: "seite", oben: "#1c7a8c",
-    kann: "Liest Webseiten und sieht sich Videos an, die du als Link schickst, und sagt dir, was dran ist. Frei im Internet suchen kann Jonas nicht.",
-    anweisung: "Du prüfst Quellen für Fabian. Sag zuerst in einem Satz das Ergebnis, dann die wichtigsten Punkte, dann was unsicher ist oder nur Werbung. Ob sich etwas für Fabian lohnt, beurteilst du nach: kostenlos, wenig Aufwand, echter Nutzen.",
-    beispiele: ["Lohnt sich das für mich? https://", "Worum geht es in diesem Video? https://"] },
+    web: true, brille: true, kann: "Sucht im Internet, liest Webseiten und sieht sich Videos von YouTube und TikTok an. Eine Bildschirmaufnahme kannst du ihm im Gespräch schicken.",
+    anweisung: "Du recherchierst und prüfst für Fabian. Der erste Satz ist dein Urteil („Lohnt sich nicht, weil …“). Danach die drei bis fünf Fakten, die das tragen, mit Zahlen und Datum. Dann, was unsicher, veraltet oder nur Werbung ist. Ob sich etwas lohnt, misst du an: kostenlos, wenig Aufwand, echter Nutzen für ihn. Trenne, was eine Quelle behauptet, von dem, was belegt ist.",
+    beispiele: ["Lohnt sich das für mich? https://", "Finde heraus: "] },
   { id: "emil", name: "Emil", rolle: "Ideen und Texte", abt: "apps", wer: "frei", haut: "#f6d2b8", haar: "#e0b35a", frisur: "wuschel", oben: "#b03468",
     kann: "Kennt den Stand deiner Apps, sammelt Verbesserungen und schreibt Texte, etwa für den App Store.",
-    anweisung: "Du sammelst Ideen und schreibst Texte für Fabians Apps (Kraftbuch, Sideout, Klausurtrainer). Kurze, einfache Sätze, keine Werbesprache. Bei Ideen: höchstens fünf, die nützlichste zuerst, je ein Satz warum. Schlag nichts vor, was laut Hintergrund schon gebaut ist.",
+    anweisung: "Du hast Ideen und schreibst Texte, vor allem für Fabians Apps (Kraftbuch = Krafttraining, Sideout = Volleyball-Training, Klausurtrainer = Lernen). Eine Idee ist erst eine, wenn man sie sieht: was steht auf dem Bildschirm, was tippt man an, was ist danach besser. Die stärkste zuerst, höchstens fünf. Schlag nichts vor, was laut Hintergrund schon gebaut ist, und nichts, was in jede App passen würde. Fabian mag wenig Text und wenig auf einmal. Texte lieferst du fertig zum Einsetzen, ohne Werbesprache.",
     beispiele: ["Fünf Verbesserungen für das Kraftbuch", "Store-Text für Sideout, höchstens 80 Wörter"] },
   { id: "claude", name: "Claude", rolle: "Apps bauen", abt: "apps", wer: "claude", haut: "#f0b48f", haar: "#c65f35", frisur: "roboter", oben: "#8f3d1c",
     kann: "Ändert Code, prüft und veröffentlicht. Läuft über dein Claude-Abo und fängt erst an, wenn du auf „In Claude starten“ tippst.", anweisung: "",
@@ -31,6 +31,30 @@ export const TEAM = [
   { id: "codex", name: "Codex", rolle: "Kleine Änderungen", abt: "apps", wer: "codex", haut: "#a9d8c4", haar: "#2b7a5f", frisur: "roboter", oben: "#1f5a46",
     kann: "Macht kleine Code-Änderungen an deinem PC. Läuft über dein ChatGPT-Abo: Sag dort „Aufträge abarbeiten“.", anweisung: "",
     beispiele: ["Räum diese Datei auf: "] }];
+
+// Eigenes Team (ab 28.12.2026, Fabian: Bewerbungsgespräche, Namen und Aussehen ändern). In daten/team steht je Kennung: n = neuer Name, g = Aussehen,
+// s = eingestellte Stelle (nur bei selbst Eingestellten), weg = entlassen. uebernehme() baut TEAM daraus neu auf, damit Server und Konsole dieselbe Liste sehen.
+const STAMM = TEAM.map((m) => ({ ...m }));
+export const FRISUREN = [["kurz", "Kurz"], ["seite", "Seitlich"], ["wuschel", "Wuschelig"], ["locken", "Locken"], ["dutt", "Dutt"], ["bob", "Bob"], ["lang", "Lang"]];
+export const HAUT = ["#f6d2b8", "#f1c7a5", "#d39a70", "#b07a50", "#8d5a3b"], HAAR = ["#1c1c1c", "#5b3524", "#b5562c", "#e0b35a", "#9a9a9a"], OBEN = ["#c77700", "#a8451f", "#2f5bd8", "#1c7a8c", "#b03468", "#3f7d3a"];
+export const EIGENE_MAX = 10;
+const zeile = (x, max) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, max);
+const aussehen = (g, statt) => { const f = (k) => (/^#[0-9a-f]{6}$/i.test((g || {})[k] || "") ? g[k] : statt[k]); return { haut: f("haut"), haar: f("haar"), oben: f("oben"), frisur: FRISUREN.some(([k]) => k === (g || {}).frisur) ? g.frisur : statt.frisur, brille: typeof (g || {}).brille === "boolean" ? g.brille : !!statt.brille }; };
+// Ein Wort, groß geschrieben: So erkennen Übergaben („Zuarbeit von Emil: “) den Namen wieder
+export const nameSauber = (x) => { const w = zeile(x, 40).split(/[\s-]/)[0].replace(/[^A-Za-zÄÖÜäöüß]/g, "").slice(0, 14); return w.length < 2 ? "" : w[0].toUpperCase() + w.slice(1).toLowerCase(); };
+export const nameFrei = (name, id) => !!name && !TEAM.some((m) => m.id !== id && m.name.toLowerCase() === String(name).toLowerCase());
+// Eine Stelle aus dem Bewerbungsgespräch säubern; ohne Rolle oder Anweisung gibt es keine
+export function stelleSauber(s) {
+  const o = s && typeof s === "object" ? s : {}, l = (x, n, max) => (Array.isArray(x) ? x : []).map((y) => zeile(y, max)).filter(Boolean).slice(0, n), name = nameSauber(o.name), rolle = zeile(o.rolle, 30), anweisung = String(o.anweisung || "").trim().slice(0, 2000);
+  if (!name || !rolle || !anweisung) return null;
+  return { name, rolle, anweisung, abt: ABTEILUNGEN.some(([a]) => a === o.abt) ? o.abt : "alltag", kann: zeile(o.kann, 240) || rolle, beispiele: l(o.beispiele, 2, 80), worte: l(o.worte, 8, 24).map((w) => w.toLowerCase()).filter((w) => w.length > 3), web: o.web === true, ...aussehen(o, { haut: HAUT[0], haar: HAAR[1], oben: OBEN[0], frisur: "kurz" }) };
+}
+export function uebernehme(m) {
+  const d = m && typeof m === "object" ? m : {}, neu = [];
+  for (const p of STAMM) { const g = d[p.id] || {}; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}) }); }
+  const eigene = Object.entries(d).filter(([id, g]) => /^n[a-z0-9]{3,20}$/.test(id) && g && g.s && !g.weg).map(([id, g]) => { const s = stelleSauber({ ...g.s, ...(g.g || {}), name: g.n || g.s.name }); return s && { id, wer: "frei", eigen: true, ...s }; }).filter(Boolean).slice(0, EIGENE_MAX);
+  neu.splice(neu.findIndex((p) => p.wer !== "frei"), 0, ...eigene); TEAM.splice(0, TEAM.length, ...neu); return TEAM;
+}
 
 export const person = (id) => TEAM.find((m) => m.id === id) || null;
 
@@ -41,7 +65,8 @@ const THEMEN = [
   ["paul", /mail|postfach|nachricht an|antwort auf|dozent/i],
   ["mila", /karteikart|lernkart|lernzettel|lern|klausur|vorlesung|folie|tutorium|abgabe|erklär|definier|fasse|test|prüfung/i],
   ["emil", /idee|einladung|gedicht|(?:schreib|formulier|text)e? |verbesser|store|slogan|werbetext|kraftbuch|sideout|volleyball|klausurtrainer|app(?![a-zäöüß])/i]];
-export const zuteilen = (x) => (THEMEN.find(([, r]) => r.test(String(x || ""))) || ["klara"])[0];
+// Selbst Eingestellte zuerst, wenn eines ihrer Stichworte fällt: Fabian hat sie genau dafür geholt. Links bleiben bei der Recherche.
+export const zuteilen = (x) => { const t = String(x || ""), k = t.toLowerCase(), e = /https?:\/\//.test(t) ? null : TEAM.find((m) => m.eigen && m.worte.some((w) => k.includes(w))); return e ? e.id : (THEMEN.find(([, r]) => r.test(t)) || ["klara"])[0]; };
 // Gehört ein Auftrag zu wem? Feld ma gilt, sonst die KI (alte Aufträge), sonst der Text.
 export const zustaendig = (x) => (person(x.ma) ? x.ma : x.an === "claude" || x.an === "codex" ? x.an : zuteilen(x.x));
 
@@ -83,3 +108,5 @@ export function weitergabe(text, erlaubt) {
 }
 export const mitZuarbeit = (x, von, ergebnis, an, aufgabe) => String(x || "").slice(0, 4200) + "\n\nZuarbeit von " + person(von).name + ": " + (String(ergebnis || "").slice(0, 2800) || "(nichts)") + "\nAufgabe für " + person(an).name + ": " + String(aufgabe).slice(0, 600);
 export const letzteAufgabe = (t) => { const s = String(t || "").split(VERLAUF).filter((a) => a.startsWith("Zuarbeit von ")).pop() || "", m = /^Zuarbeit von [\s\S]*\nAufgabe für \S+: ([^\n]+)$/.exec(s); return m ? m[1] : ""; };
+// Wer hat einen erledigten Auftrag wirklich erledigt, wenn es nicht der Empfänger war? (Fabian, 27.12.2026: Ein Codex-Auftrag, den Claude geschlossen hatte, sah aus wie von Codex.)
+export const erledigtVon = (x) => { const w = String(x.wer || "").trim(), p = person(zustaendig(x)); return x.s !== "erledigt" || !w || (p.wer === "frei" && /^(gemini|server)$/i.test(w)) || w.toLowerCase().startsWith(p.name.toLowerCase()) || w.toLowerCase().startsWith(p.id) ? "" : /^(gemini|server)$/i.test(w) ? "einer kostenlosen KI" : w; };

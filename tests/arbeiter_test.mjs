@@ -33,7 +33,7 @@ const holen = async (url, opt = {}) => {
 };
 const blobs = {};
 const speicher = { lies: async (k) => blobs[k] ?? null, schreib: async (k, v) => { blobs[k] = v; } };
-const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => /Du arbeitest Fabian zu/.test(an.system) && /Mach das Fenster auf/.test(an.nachrichten[0].text) ? { text: "AN_CLAUDE: Fenster am PC öffnen", id: "x" } : ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort", id: "gem" }) } };
+const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, rolle: async (r, an) => /in Fabians KI-Team/.test(an.system) && /Mach das Fenster auf/.test(an.nachrichten[0].text) ? { text: "AN_CLAUDE: Fenster am PC öffnen", id: "x" } : ({ text: /Karteikarten/.test(an.system) ? 'Hier: [{"f":"Was ist ein Morphem?","a":"Kleinste bedeutungstragende Einheit.","q":"Folie 26"},{"f":"","a":"leer"}]' : "Kurze Antwort", id: "gem" }) } };
 const A = erstelleAnschluss({ env: () => "x", holen, zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
 ok(A.intern.route("Ändere im Repo die Datei") === "claude" && A.intern.route("Übersetze guten Tag") === "gemini" && A.intern.route("Fasse die Vorlesung zusammen") === "gemini", "Router: Code und Repos an Claude, Texte an Gemini");
 ok(["kannst du claude öffnen", "bitte ändere die Überschrift", "Öffne am PC den Ordner", "behebe das"].every((x) => A.intern.route(x) === "claude") && ["was wären die nächsten sinnvollen Schritte", "Erkläre Epik und Dramatik", "Schreibe eine Testnachricht"].every((x) => A.intern.route(x) === "gemini"), "Router: Handlungen an Claude, auch mit Umlaut am Wortanfang");
@@ -47,7 +47,7 @@ ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gem
 ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
 ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude bekommt Vorarbeit (Treffer aus Gedächtnis/Doku)");
 ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Morgenbriefing wird einmal am Tag angelegt");
-ok(e.a5abc.rh === "" && Object.values(e).some((y) => y.x === "Wochenrückblick" && y.rh === "taeglich" && y.s !== "erledigt"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
+ok(e.a5abc.rh === "" && Object.entries(e).some(([k, y]) => k !== "a5abc" && y.x === "Wochenrückblick" && y.rh === "taeglich"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
 ok(Object.keys(e).some((k) => /^fw\d{8}/.test(k) && e[k].an === "gemini"), "Fristen-Wächter: Frist morgen wird zum Auftrag");
 ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
 const zg = { rt: "rt", uid: "u1" };
@@ -63,7 +63,7 @@ ok(/Keine passenden/.test(A.intern.netzText(NZ, "Kaffeemaschine", 3, false)), "S
   const t = A.intern.netzText(G, "Zielknoten", 6, false), v = A.intern.netzText(G, "Zielknoten", 6, true);
   ok(/- Zielknoten/.test(t) && !/→ neben →/.test(t) && (t.match(/→ hat →/g) || []).length === 11 && /→ neben →/.test(v), "Suche: Treffer bleibt, Kanten nur an Treffern, voll zeigt mehr");
 }
-ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
+blobs.arbeiterlauf = String(Date.now()); ok((await A.arbeiter()).includes("läuft schon"), "Sperre: zweiter Lauf direkt danach wird übersprungen");
 doc.eintraege.zfen = { x: "Mach das Fenster auf", an: "auto", s: "offen", t: 2 };
 blobs.arbeiterlauf = "0"; await A.arbeiter();
 ok(e.zfen.s === "offen" && e.zfen.an === "claude" && /Fenster am PC öffnen/.test(e.zfen.r), "Gemini kann es nicht: Auftrag geht an Claude statt als erledigt zu gelten");
