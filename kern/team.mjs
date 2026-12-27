@@ -37,10 +37,10 @@ export const person = (id) => TEAM.find((m) => m.id === id) || null;
 // Wer macht es? Nach Stichwort, erster Treffer gewinnt. Umlaute: \b kennt sie nicht, darum nur Wortteile.
 const THEMEN = [
   ["klara", /wochenplan|tagesplan|morgenbriefing|frist in |frist heute|heute am wichtigsten|plane? (?:mir|meinen|meine)/i],
-  ["jonas", /https?:\/\/|recherch|tiktok|youtube|instagram|webseite|website/i],
+  ["jonas", /https?:\/\/|recherch|quellen|such[et]? (?:mir|im|nach)|tiktok|youtube|instagram|webseite|website/i],
   ["paul", /mail|postfach|nachricht an|antwort auf|dozent/i],
-  ["mila", /karteikart|lernkart|lernzettel|lern|klausur|vorlesung|folie|tutorium|abgabe|erklär|definier|fasse/i],
-  ["emil", /idee|verbesser|store|slogan|werbetext|kraftbuch|sideout|volleyball|klausurtrainer|app(?![a-zäöüß])/i]];
+  ["mila", /karteikart|lernkart|lernzettel|lern|klausur|vorlesung|folie|tutorium|abgabe|erklär|definier|fasse|test|prüfung/i],
+  ["emil", /idee|einladung|gedicht|(?:schreib|formulier|text)e? |verbesser|store|slogan|werbetext|kraftbuch|sideout|volleyball|klausurtrainer|app(?![a-zäöüß])/i]];
 export const zuteilen = (x) => (THEMEN.find(([, r]) => r.test(String(x || ""))) || ["klara"])[0];
 // Gehört ein Auftrag zu wem? Feld ma gilt, sonst die KI (alte Aufträge), sonst der Text.
 export const zustaendig = (x) => (person(x.ma) ? x.ma : x.an === "claude" || x.an === "codex" ? x.an : zuteilen(x.x));
