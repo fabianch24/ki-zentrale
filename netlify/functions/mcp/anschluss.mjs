@@ -1947,9 +1947,10 @@ authM.onAuthStateChanged(auth, zeige);
         if (p.web && (/such|recherch|aktuell|preis|kostet|kosten|neu(?:e|es|er|este)|vergleich|gibt es|internet|finde|wie viel|welche/i.test(frage))) holer.push(hole("Aus dem Internet", async () => { const s = await netzSuche(frage, jetzt() + 18000); return s.text + (s.quellen.length ? "\nQuellen:\n" + s.quellen.join("\n") : ""); }, 5000));
         await Promise.all(holer);
       }
+      const nachgesehen = wissen.length > 0; // dann zählt Genauigkeit mehr als Tempo: das stärkere Modell (Flash-Lite erfindet aus Hintergrund gern etwas dazu)
       if (text(d.stand, 1500)) wissen.push("Deine letzten Aufträge:\n" + text(d.stand, 1500));
       if (wissen.length) v[v.length - 1].text = frage + "\n\n[Hintergrund, nur nutzen, wenn es passt:]\n" + wissen.join("\n\n");
-      const r = await I.rolle(I.ROLLEN.chat, { system: chatSystem(p.id, gelernt, new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "short" }).format(jetzt())), nachrichten: v, max: 1400, temperatur: 0.6 }, { ende, wer: "besitzer" });
+      const r = await I.rolle(nachgesehen ? I.ROLLEN.team : I.ROLLEN.chat, { system: chatSystem(p.id, gelernt, new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "short" }).format(jetzt())), nachrichten: v, max: 1400, temperatur: 0.6 }, { ende, wer: "besitzer" });
       return json(200, { ...chatTeile(r.text), von: sag(r) });
     } catch (e) { return json(502, { meldung: "Gerade antwortet kein Modell. Versuch es gleich noch einmal." }); }
   }
