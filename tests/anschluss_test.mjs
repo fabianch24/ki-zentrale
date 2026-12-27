@@ -29,6 +29,7 @@ const holen = async (url, opt = {}) => {
   if (url.includes("generativelanguage") && globalThis.__haengt && /gemini-3\.\d-flash:|flash-latest:|gemini-2\.5-flash:/.test(url)) { const halt = setInterval(() => {}, 1000); await new Promise((_, no) => opt.signal.addEventListener("abort", () => { clearInterval(halt); no(new Error("abgebrochen")); })); }
   if (url.includes("generativelanguage")) { modellAufrufe++; return antwortJson({ candidates: [{ content: { parts: [{ text: "Antwort von Gemini" }] }, finishReason: "STOP" }] }); }
   if (url.includes("api.groq.com")) { modellAufrufe++; return antwortJson({ choices: [{ message: { content: "Antwort von Groq" }, finish_reason: "stop" }] }); }
+  if (url.includes("instagram.com/reel/OHNE") || url.includes("kkclip.com") || url.includes("kkinstagram.com")) return new Response("Open in App", { status: 200 });
   if (url.includes("tikwm.com")) return antwortJson({ code: -1, msg: "Url parsing is failed" });
   if (url.includes("securetoken.googleapis.com")) return /refresh_token=rt-fabian/.test(opt.body) ? antwortJson({ id_token: "fb-id" }) : antwortJson({ error: "x" }, 400);
   if (url.includes("firestore.googleapis.com")) {
@@ -190,6 +191,8 @@ ok(!fl.isError && /Antwort von/.test(fl.content[0].text) && /Ersatz: Gemini Flas
 ok(!vzz.isError && /Antwort von Gemini/.test(vzz.content[0].text) && /flash-lite/.test(vzz.content[0].text), "video_ansehen: Flash zu langsam, automatisch Flash-Lite");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
+const ig = await ruf("video_ansehen", { url: "https://www.instagram.com/reel/OHNE12345/?x=1" });
+ok(!ig.isError && /Instagram-Video nicht abrufbar/.test(ig.content[0].text) && /Nichts über den Inhalt raten/.test(ig.content[0].text), "video_ansehen: Reel ohne Video wird klar gemeldet, nicht geraten");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
 ok(/Nur öffentliche https/.test(vl.content[0].text), "video_ansehen: lokale Adresse abgelehnt");
 const wl = await ruf("web_lesen", { url: "https://beispiel.test/seite", frage: "Was steht da?" });
