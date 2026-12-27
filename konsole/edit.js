@@ -188,7 +188,7 @@ export function zeigeGedaechtnis(gedP, { fs, db, uid }) {
         id === "fabian" ? null : { t: "Vergessen", warn: true, sicher: "Wirklich vergessen?", f: () => { const n = knotenLoeschen(D.N, id); if (n) sichern(n, "Vergessen: " + k.n, "Nicht gelöscht"); } }];
       kopfz.append(el("b", k.n), ...(fr ? [el("span", fr.text, "ed-frist" + (fr.tage < 0 ? " vorbei" : fr.tage <= 3 ? " bald" : ""))] : []), mehrKnopf(k.n, aktionen));
       halten(li, k.n, aktionen);
-      kopfz.append(el("span", (TYPEN[k.typ] || k.typ) + (k.p ? " · " + (PROJEKTE[k.p] || k.p) : "") + (k.w ? " · von " + k.w : ""), "leise ed-meta"));
+      kopfz.append(el("span", (TYPEN[k.typ] || k.typ) + (k.p ? ", " + (PROJEKTE[k.p] || k.p) : "") + (k.w ? " · von " + k.w : ""), "leise ed-meta"));
       li.append(kopfz); if ((k.f || []).length) { const u = el("ul"); for (const f of k.f) u.append(el("li", f)); li.append(u); }
       if ((k.frueher || []).length) { const d = el("details"); d.append(el("summary", "Früher (" + k.frueher.length + ")", "leise")); const u = el("ul", "", "leise"); for (const f of k.frueher) u.append(el("li", f)); d.append(u); li.append(d); }
     }

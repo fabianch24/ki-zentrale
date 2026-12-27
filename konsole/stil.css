@@ -27,11 +27,10 @@ button:active{filter:brightness(1.25)}:focus-visible{outline:2px solid var(--acc
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 80% 50% at 50% 40%,rgba(255,140,66,.13),transparent 65%),radial-gradient(ellipse 50% 40% at 15% 10%,rgba(217,249,92,.06),transparent 60%),var(--bg)}
 .app{min-height:100vh;min-height:100dvh;padding-bottom:calc(24px + var(--fuss))}
 .app-kopf{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 16px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--bg)}
-.app-kopf h1{white-space:nowrap;font-size:clamp(21px,6.4vw,28px);letter-spacing:-.03em;line-height:1.05;font-weight:800}.app-kopf h1 em{font-family:var(--zier);font-weight:400;color:var(--acc);letter-spacing:0}
+.app-kopf h1{white-space:nowrap;font-size:clamp(21px,6.4vw,28px);letter-spacing:-.03em;line-height:1.05;font-weight:800}
 .app-kopf h1.unter{font-size:var(--s3);margin-right:auto}.marke{margin-right:auto;min-width:0}.zurueck{background:none;color:var(--acc);padding:8px 8px 8px 0}
-.augenbraue{display:flex;align-items:center;gap:8px;margin:0 0 2px;font:11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}.augenbraue i{width:7px;height:7px;border-radius:50%;background:var(--los);box-shadow:0 0 10px var(--los)}
 .app-inhalt{padding:4px 12px 8px;max-width:720px;margin:0 auto}
-.sicht{display:flex;flex-direction:column;gap:12px}.sicht h2{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.sicht{display:flex;flex-direction:column;gap:12px}.sicht h2{font:700 var(--s3) var(--schrift)}
 .ui-mehr{flex:none;width:40px;min-height:40px;padding:0;background:none;color:var(--mute);font-size:22px;line-height:1;border-radius:99px}.such{font-size:24px}
 .ui-mehr:hover{background:var(--flaeche2);color:var(--ink)}
 
@@ -49,7 +48,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .b-kis{display:flex;flex-direction:column;gap:6px}
 .ki{display:grid;grid-template-columns:auto 76px minmax(0,1fr) 40px 62px;gap:10px;align-items:center;text-align:left;background:var(--glas);border:1px solid var(--line);border-radius:99px;padding:6px 14px;min-height:44px}
 .ki b{font-weight:700}.ki-balken{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.ki-balken span{display:block;height:100%;background:var(--acc)}
-.ki-zahl,.ki-stand{font:12px var(--mono);text-align:right}.ki-stand{text-transform:uppercase;color:var(--mute);font-size:11px}.ki-stand.an{color:var(--los)}
+.ki-zahl,.ki-stand{font:12px var(--mono);text-align:right}.ki-stand{color:var(--mute)}.ki-stand.an{color:var(--los)}
 .punkt{width:9px;height:9px;border-radius:50%;background:var(--mute)}.punkt.ki-claude{background:var(--acc);box-shadow:0 0 8px var(--acc)}.punkt.ki-codex{background:var(--ok);box-shadow:0 0 8px var(--ok)}.punkt.ki-gemini{background:var(--los);box-shadow:0 0 8px var(--los)}
 .b-netz{position:relative;height:56vh;min-height:360px;margin:0 -12px}
 .netz-buehne{position:absolute;inset:0;overflow:hidden}.netz-buehne>div:first-child{position:absolute;inset:0}.netz-buehne canvas{margin:0;border-radius:0;width:100%;height:100%}
@@ -61,6 +60,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .b-akt svg{width:100%;height:40px;display:block}.b-akt polyline{fill:none;stroke:var(--acc);stroke-width:2;vector-effect:non-scaling-stroke}
 .breit{width:100%;background:none;border:1px solid var(--line);border-radius:99px;margin-top:8px;font:12px var(--mono)}
 .b-auf .liste{background:none;border-radius:0;margin-top:8px}.b-auf .liste li{padding:0 0 0 10px;border:1px solid var(--line);border-radius:var(--r1);margin-bottom:6px}.b-auf .eintrag-text{min-height:48px;padding:7px 0}.b-auf .eintrag-titel{-webkit-line-clamp:1}.b-auf .eintrag-meta{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.b-auf .eintrag-text>*{max-width:100%}
+
+/* Rückfrage und neuer Auftrag stechen hervor, alles andere auf dem Start bleibt ruhig (27.12.2026) */
+.frage-karte{background:var(--flaeche2);border-color:var(--acc)}.frage-karte .antwort input{background:var(--bg)}
+.wartet-karte,.b-auf,.b-akt{border-color:transparent}
+.wartet-karte .claude-start{background:none;color:var(--acc);border:1px solid var(--line)}
+.ki{background:none;border-color:transparent}
+.b-auf .liste li{border:0;border-top:1px solid var(--line);border-radius:0;margin:0;padding-left:0}.b-auf .liste li:first-child{border-top:0}
+.b-auf .breit,.b-akt .breit{border:0;color:var(--acc)}
 
 /* ---- Listen (wie in einer App: eine Fläche, Zeilen mit Trennstrich) ---- */
 .liste{list-style:none;margin:0;padding:0;background:var(--flaeche);border-radius:var(--r2);overflow:hidden}
@@ -161,15 +168,23 @@ body:has(.app textarea:focus,.app input:focus) .tabs{display:none}
 .s-netz .b-netz{height:calc(100dvh - var(--leiste) - var(--fuss) - env(safe-area-inset-top) - 128px);min-height:320px;margin:0 -12px}
 .netz-fach{min-height:36px}
 .s-start .b-akt{display:none}
+.wartet-karte,.b-auf{background:none;padding:0 4px}
 .b-kis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.ki{grid-template-columns:auto minmax(0,1fr);gap:2px 8px;border-radius:var(--r1);padding:8px 10px}.ki b{overflow:hidden;text-overflow:ellipsis}
+.ki{grid-template-columns:auto minmax(0,1fr);gap:2px 8px;padding:4px}.ki b{overflow:hidden;text-overflow:ellipsis}
 .ki-balken,.ki-zahl{display:none}.ki-stand{grid-column:2;text-align:left}
+.s-start .b-neu{position:fixed;left:0;right:0;bottom:calc(var(--leiste) + var(--fuss));z-index:15;gap:4px;border-radius:var(--r2) var(--r2) 0 0;background:var(--flaeche);border-width:1px 0 0;padding:8px 12px}
+.s-start .b-neu h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.s-start .eingabe textarea{display:block;min-height:44px;height:44px;margin-bottom:8px;resize:none;field-sizing:content;max-height:30dvh}
+body:has(.app textarea:focus,.app input:focus) .s-start .b-neu{bottom:0;padding-bottom:calc(8px + var(--fuss))}
+body:has(.app .antwort input:focus) .s-start .b-neu{display:none}
+.s-start{padding-bottom:140px}
+body:has(.s-start:not([hidden])) .ed-undo{bottom:calc(var(--leiste) + 128px + var(--fuss))}
 }
 
 /* ---- ETF-Kurs (26.12.2026) ---- */
 .s-kurs{display:grid;gap:12px;align-content:start;max-width:960px;margin:0 auto}
 @media(min-width:801px){.s-kurs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
-.s-kurs .karte{display:flex;flex-direction:column;gap:8px;min-width:0}.s-kurs h2{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.s-kurs .karte{display:flex;flex-direction:column;gap:8px;min-width:0}.s-kurs h2{font:700 var(--s3) var(--schrift)}
 .etf-angebot{grid-column:1/-1}
 .etf-preis{display:flex;align-items:baseline;gap:12px;font:600 var(--s4) var(--mono);font-variant-numeric:tabular-nums}.etf-preis small{font-size:var(--s2)}
 .gut{color:var(--ok)}

@@ -83,7 +83,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       el("p", "Grob geschätzt gespart: etwa " + gespart.toLocaleString("de-DE") + " Tokens (Antwortlänge der kostenlosen Modelle ÷ 3,5, mal 2 für das Lesen, das Claude sonst selbst hätte). Das ist eine Faustformel, keine Messung.", "leise"));
     { const je = new Map(); for (const e of D.log) if (e.ok !== false && typeof e.n === "number") { const r = je.get(e.w) || { s: 0, c: 0 }; r.s += e.n; r.c++; je.set(e.w, r); }
       const top = [...je].map(([w, r]) => [w, Math.round(r.s / r.c), r.c]).sort((x, y) => y[1] - x[1]).slice(0, 5);
-      if (top.length) f.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise")); }
+      if (top.length) f.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(", "), "leise")); }
     zeigeSeite("Statistik", f);
   };
   // Am Handy öffnen die Apps selbst: eingebettet wäre kaum Platz und die Anmeldung darin klappt am iPhone nicht
@@ -93,9 +93,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
   const hauptMenue = () => [...(handy.matches ? [] : [{ t: "Aufträge", f: () => wechsle("auf") }]), { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, ...(handy.matches ? [] : [{ t: "Aktivität", f: () => wechsle("hintergrund") }]), { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
-  const marke = el("div", "", "marke"), stunde = el("span");
-  const uhr = () => { stunde.textContent = "Kommandobrücke · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }; uhr(); const uhrId = setInterval(uhr, 20000);
-  { const o = el("p", "", "augenbraue"), h = el("h1", "KI-Zentrale "); o.append(el("i"), stunde); h.append(el("em", "Netz")); marke.append(o, h); }
+  const marke = el("div", "", "marke"); marke.append(el("h1", "KI-Zentrale"));
   const kopfZeile = () => { const links = aktiv === "start" ? [marke] : [knopf("‹ Start", () => wechsle("start"), "zurueck"), el("h1", ANSICHTEN.find((a) => a[0] === aktiv)[1], "unter")];
     bar.replaceChildren(...links, knopf("⌕", () => oeffneSchnell(), "ui-mehr such", { "aria-label": "Suchen (Strg+K)" }), mehrKnopf("Menü", hauptMenue));
     for (const b of tabs.children) { if (b.dataset.ziel === aktiv) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); } };
@@ -111,7 +109,6 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const neuJetzt = () => { neuZeit = 0; kopfZeile(); let spaeter = false;
     for (const id of ["start", "auf", "hintergrund"]) if (tippt(sekt[id])) spaeter = true; else bau(id);
     bau("netz");
-    if (aktiv !== "netz") uhr();
     if (spaeter) neuZeit = setTimeout(neuJetzt, 1500); };
   const neu = () => { if (!neuZeit) neuZeit = setTimeout(neuJetzt, 400); };
 
@@ -137,7 +134,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
     const b = blatt({ titel: "Auftrag", mehr: () => aktionen(x)().filter((a) => a.t !== "Öffnen").map((a) => ({ ...a, f: () => { b.schliesse(); a.f(); } })) }), k = b.koerper;
-    k.append(el("p", [STAND[x.s || "offen"], AN[x.an] || x.an || "Egal", x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(" · "), "leise"), el("p", x.x || "", "voll"));
+    k.append(el("p", [STAND[x.s || "offen"], AN[x.an] || x.an || "Egal", x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", x.x || "", "voll"));
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.wer || "Ergebnis"), el("p", x.e, "voll"));
     if (x.s === "erledigt" && !x.b) k.append(el("p", "ohne Beleg", "leise"));
@@ -146,13 +143,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
-    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : "", AN[x.an] || "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(" · "), "eintrag-meta"));
+    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : "", AN[x.an] || "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
     li.append(el("span", "", "stand-punkt", { "aria-hidden": "true" }), t, mehrKnopf("Auftrag", aktionen(x))); return halten(li, "Auftrag", aktionen(x)); };
 
   /* ---- Start: Rückfragen, neuer Auftrag, KIs, was gerade läuft ---- */
   const ein = el("textarea", "", "", { placeholder: "Was soll erledigt werden?", "aria-label": "Neuer Auftrag", rows: "3" });
   const wahl = { an: "auto", p: "", rh: "" };
-  const wahlText = () => [AN[wahl.an], wahl.p ? projektName(wahl.p) : "", wahl.rh === "taeglich" ? "täglich" : wahl.rh === "woechentlich" ? "wöchentlich" : ""].filter(Boolean).join(" · ");
+  const wahlText = () => [AN[wahl.an], wahl.p ? projektName(wahl.p) : "", wahl.rh === "taeglich" ? "täglich" : wahl.rh === "woechentlich" ? "wöchentlich" : ""].filter(Boolean).join(", ");
   const wahlKnopf = knopf("", () => {
     const b = blatt({ titel: "Optionen" });
     const sel = (label, key, opt) => { const s = el("select", "", "", { "aria-label": label }); for (const [w, n] of opt) s.append(new Option(n, w)); s.value = wahl[key]; s.onchange = () => { wahl[key] = s.value; wahlKnopf.textContent = wahlText(); }; const l = el("label", "", "ed-feld"); l.append(el("span", label, "leise"), s); b.koerper.append(l); };
@@ -170,7 +167,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       if (wahl.an !== "egal") sofort().then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) meldung.textContent = j.meldung; }); }
     catch (e) { meldung.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
   ein.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
-  const eingabe = el("div", "", "eingabe"), leiste = el("div", "", "eingabe-leiste"); leiste.append(vorlagen, wahlKnopf, los); eingabe.append(ein, leiste);
+  const eingabe = el("div", "", "eingabe"), leiste = el("div", "", "eingabe-leiste"); leiste.append(vorlagen, wahlKnopf, los); for (const k of leiste.children) k.onmousedown = (e) => e.preventDefault(); eingabe.append(ein, leiste);
   const fragenBox = el("div", "", "b-fragen"), neuBox = el("div", "", "b-neu karte"), kiBox = el("div", "", "b-kis"), netzBox = el("div", "", "b-netz"), laeuftBox = el("div", "", "b-auf karte"), aktBox = el("div", "", "b-akt karte");
   neuBox.append(el("h2", "Neuer Auftrag"), eingabe, meldung); sekt.start.append(fragenBox, neuBox, kiBox, netzBox, laeuftBox, aktBox);
   const kiStand = (w) => { const mein = D.log.find((e) => e.wer === w), u = D.nutzung[w]; return { t: mein ? mein.t : 0, p: u && typeof u.p === "number" ? Math.round(u.p) : null }; };
@@ -249,12 +246,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const F = { wer: "", p: "", q: "" };
   const su = el("input", "", "", { type: "search", placeholder: "Aufrufe suchen, z. B. fehler", "aria-label": "Protokoll durchsuchen" }), feed = el("div");
   const passend = () => { const q = F.q.trim().toLowerCase(); return D.log.filter((e) => (!F.wer || e.wer === F.wer) && (!F.p || e.p === F.p) && (!q || [e.w, e.wer, e.p, e.q, e.ok === false ? "fehler" : ""].join(" ").toLowerCase().includes(q))); };
-  const aufrufBlatt = (e) => { const b = blatt({ titel: e.w }); b.koerper.append(el("p", [kiName(e.wer), e.p ? projektName(e.p) : "", zeit(e.t)].filter(Boolean).join(" · "), "leise"), ...(e.q ? [el("p", e.q, "voll")] : []), ...(e.f ? [el("p", e.f, "warn")] : []), el("p", (e.ok === false ? "Fehlgeschlagen" : "Geklappt") + (e.ms != null ? " · " + e.ms + " ms" : "") + (e.n != null ? " · " + e.n + " Zeichen" : "") + (e.m ? " · " + e.m : ""), e.ok === false ? "warn" : "leise")); };
-  const zeile = (e) => { const li = el("li", "", e.ok === false ? "fehler" : ""), b = knopf("", () => aufrufBlatt(e), "eintrag-text"); b.append(el("span", e.w + (e.ok === false ? " · Fehler" : ""), "eintrag-titel"), el("span", [kiName(e.wer), e.p ? projektName(e.p) : "", vor(e.t)].filter(Boolean).join(" · "), "eintrag-meta")); li.append(b); return li; };
+  const aufrufBlatt = (e) => { const b = blatt({ titel: e.w }); b.koerper.append(el("p", [kiName(e.wer), e.p ? projektName(e.p) : "", zeit(e.t)].filter(Boolean).join(", "), "leise"), ...(e.q ? [el("p", e.q, "voll")] : []), ...(e.f ? [el("p", e.f, "warn")] : []), el("p", (e.ok === false ? "Fehlgeschlagen" : "Geklappt") + (e.ms != null ? ", " + e.ms + " ms" : "") + (e.n != null ? ", " + e.n + " Zeichen" : "") + (e.m ? ", " + e.m : ""), e.ok === false ? "warn" : "leise")); };
+  const zeile = (e) => { const li = el("li", "", e.ok === false ? "fehler" : ""), b = knopf("", () => aufrufBlatt(e), "eintrag-text"); b.append(el("span", e.w + (e.ok === false ? " · Fehler" : ""), "eintrag-titel"), el("span", [kiName(e.wer), e.p ? projektName(e.p) : "", vor(e.t)].filter(Boolean).join(", "), "eintrag-meta")); li.append(b); return li; };
   const fuelle = () => { const l = passend(), ul = el("ul", "", "liste feed"); ul.append(...l.slice(0, 80).map(zeile)); feed.replaceChildren(l.length ? ul : el("p", D.log.length ? "Nichts aufgezeichnet." : "Noch keine Aufrufe aufgezeichnet.", "leer")); };
   su.oninput = () => { F.q = su.value; fuelle(); };
   const protokollFilter = knopf("Filter", () => menue({ titel: "Filtern", anker: protokollFilter, aktionen: [{ t: "Alles zeigen", f: () => { F.wer = F.p = ""; filterText(); fuelle(); } }, ...[...KIS, ["ki", "Unbekannt"]].map(([w, n]) => ({ t: "Nur " + n, f: () => { F.wer = w; filterText(); fuelle(); } })), ...PROJEKTE.map((p) => ({ t: "Nur " + p.name, f: () => { F.p = p.id; filterText(); fuelle(); } }))] }), "pille");
-  const filterText = () => { protokollFilter.textContent = [F.wer ? (KIS.find((k) => k[0] === F.wer) || [0, F.wer])[1] : "", F.p ? projektName(F.p) : ""].filter(Boolean).join(" · ") || "Filter"; };
+  const filterText = () => { protokollFilter.textContent = [F.wer ? (KIS.find((k) => k[0] === F.wer) || [0, F.wer])[1] : "", F.p ? projektName(F.p) : ""].filter(Boolean).join(", ") || "Filter"; };
   { const z = el("div", "", "suchzeile"); z.append(su, protokollFilter); sekt.hintergrund.append(z, feed); }
   ansichten.hintergrund = () => fuelle();
 
@@ -282,7 +279,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     st.onclick = async () => { st.disabled = true; const laeuft = el("p", "Läuft …"); erg.replaceChildren(laeuft); let bad = 0;
       try { const kopf = { authorization: "Bearer " + await idToken() }, l = await (await fetch("/api/selbsttest", { headers: kopf })).json();
         for (const w of l.werkzeuge) { let j; try { j = await (await fetch("/api/selbsttest?w=" + encodeURIComponent(w), { headers: kopf })).json(); } catch (e) { j = { ok: false, meldung: "keine Antwort" }; }
-          if (!j.ok) bad++; erg.append(el("p", (j.ok ? "✓ " : "✗ ") + w + (j.ms != null ? " · " + j.ms + " ms" : "") + (j.n != null ? " · " + j.n + " Zeichen" : "") + (j.ok ? "" : " · " + (j.meldung || "")))); }
+          if (!j.ok) bad++; erg.append(el("p", (j.ok ? "✓ " : "✗ ") + w + (j.ms != null ? ", " + j.ms + " ms" : "") + (j.n != null ? ", " + j.n + " Zeichen" : "") + (j.ok ? "" : ", " + (j.meldung || "")))); }
         laeuft.remove(); erg.append(el("p", bad ? bad + " Fehler. Fehlerzeilen kopieren und Claude zeigen." : "Alles in Ordnung (" + l.werkzeuge.length + " von " + l.summe + " Werkzeugen geprüft, schreibende nie).")); }
       catch (e) { laeuft.remove(); erg.append(el("p", "Selbsttest abgebrochen: " + (e && e.message ? e.message : e))); } st.disabled = false; };
     const sk = el("button", "Sicherung laden (Gedächtnis und Aufträge als Datei)", "bar-knopf"); sk.type = "button";
@@ -341,5 +338,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   if (etfWerte) oeffneKurs(etfWerte);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); handy.removeEventListener("change", netzOrt); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); handy.removeEventListener("change", netzOrt); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
 }
