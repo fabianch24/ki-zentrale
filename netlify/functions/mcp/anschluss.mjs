@@ -84,9 +84,9 @@ const WERKZEUGE = [
     description: "Stellt dieselbe Aufgabe zwei bis vier kostenlosen Modellen aus verschiedenen Familien und gibt alle Antworten nebeneinander zurück. Für Zweitmeinungen und zum Vergleichen.",
     inputSchema: { type: "object", properties: { aufgabe: { type: "string" }, system: { type: "string" }, anzahl: { type: "integer", minimum: 2, maximum: 4 } }, required: ["aufgabe"] } },
   { name: "video_ansehen", title: "Video mit Gemini ansehen",
-    description: "Gemini sieht ein Video (Bild und Ton) und beantwortet eine Frage dazu. Quellen: YouTube (öffentlich), TikTok (Best-Effort), MP4-Adresse oder datei-Kennung (Konsole). Lange Videos mit von/bis in Stücken. Ungeprüft.",
+    description: "Gemini sieht ein Video (Bild und Ton) und beantwortet eine Frage dazu. Quellen: YouTube (öffentlich), TikTok und Instagram-Reels (Best-Effort), MP4-Adresse oder datei-Kennung (Konsole). Lange Videos mit von/bis in Stücken. Ungeprüft.",
     inputSchema: { type: "object", properties: {
-      url: { type: "string", description: "YouTube-, TikTok- oder MP4-Adresse (höchstens 200 MB)." },
+      url: { type: "string", description: "YouTube-, TikTok-, Instagram- oder MP4-Adresse (höchstens 200 MB)." },
       von: { type: "integer", minimum: 0, description: "Anfang in Sekunden." },
       bis: { type: "integer", minimum: 1, description: "Ende in Sekunden." },
       bilder_pro_sekunde: { type: "number", minimum: 0.1, maximum: 5, description: "Bilder pro Sekunde (Standard 1)." },
@@ -102,7 +102,7 @@ const WERKZEUGE = [
     description: "Gemini sieht ein Bild (https-Adresse bis 15 MB oder datei-Kennung) und beantwortet die frage: beschreiben, Text/Handschrift lesen, Diagramm auswerten. Ungeprüft.",
     inputSchema: { type: "object", properties: { url: { type: "string", description: "Öffentliche https-Adresse (JPG, PNG, WebP, GIF, HEIC)." }, datei: { type: "string", description: "Kennung files/… eines in der Konsole hochgeladenen Bildes." }, frage: { type: "string", description: "Was gebraucht wird. Standard: Beschreibung und alle lesbaren Texte." } } } },
   { name: "video_lernzettel", title: "Lernzettel aus einem Video erstellen",
-    description: "Lernzettel aus einem Video (YouTube, TikTok, MP4, datei-Kennung): Kernaussagen, Begriffe, Beispiele, Selbsttest-Fragen. speichern: true legt ihn als <titel>.md in Studium/Claude/Lernzettel (inoffiziell) ab. Lange Videos mit von/bis. Ungeprüft.",
+    description: "Lernzettel aus einem Video (YouTube, TikTok, Instagram, MP4, datei-Kennung): Kernaussagen, Begriffe, Beispiele, Selbsttest-Fragen. speichern: true legt ihn als <titel>.md in Studium/Claude/Lernzettel (inoffiziell) ab. Lange Videos mit von/bis. Ungeprüft.",
     inputSchema: { type: "object", properties: { url: { type: "string" }, datei: { type: "string", description: "Kennung files/… (Konsole › Videos oder video_ansehen mit liste)." }, titel: { type: "string", description: "Titel, z. B. „BW-A Sb1 Vorlesung 6 Inklusion“." }, fach: { type: "string", description: "Optional: Fach, damit der Lernzettel passend betitelt wird." },
       von: { type: "integer", minimum: 0 }, bis: { type: "integer", minimum: 1 }, speichern: { type: "boolean", description: "In die Ablage schreiben (Standard: nur anzeigen)." } }, required: ["titel"] } },
   { name: "ki_modelle", title: "Verfügbare Modelle",
@@ -1068,6 +1068,30 @@ authM.onAuthStateChanged(auth, zeige);
 
   /* --- Ablage (ab 08.12.2026): Dokumente\Claude über das Google-Skript, mit Fabians Firebase-Ausweis (dieselbe Prüfung wie „Mein Tag“) --- */
   // Video mit Gemini ansehen: Datei über die Files-API hochladen (resumable), warten bis ACTIVE, dann generateContent mit file_data.
+  // Zwei Wege ohne Anmeldung und ohne Cookies: die Einbett-Seite von Instagram, danach der öffentliche Auflöser kkclip (leitet Vorschau-Bots auf die MP4-Datei).
+  async function reelFinden(code) {
+    const gruende = []; let titel = "";
+    const roh = (x) => x.replace(/\\+u0026/g, "&").replace(/\\+\//g, "/").replace(/&amp;/g, "&");
+    try {
+      const r = await holen("https://www.instagram.com/reel/" + code + "/embed/captioned/", { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36", "accept-language": "de,en" }, signal: AbortSignal.timeout(5000) });
+      const h = r.ok ? await r.text() : "";
+      titel = ((/class="Caption"[^>]*>([\s\S]*?)<div class="CaptionComments"/.exec(h) || [])[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+      const m = /video_url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/.exec(h) || /<video[^>]+src="(https:[^"]+)"/.exec(h);
+      if (m) return { video: roh(m[1]), titel, gruende };
+      gruende.push(r.ok ? "Einbett-Seite ohne Video" : "Einbett-Seite HTTP " + r.status);
+    } catch (e) { gruende.push("Einbett-Seite nicht erreichbar"); }
+    for (const host of ["kkclip.com", "www.kkinstagram.com"]) {
+      try {
+        const r = await holen("https://" + host + "/reel/" + code + "/", { redirect: "manual", headers: { "user-agent": "KI-Zentrale-Linkvorschau/1.0 (bot)" }, signal: AbortSignal.timeout(4000) });
+        let ziel = r.headers.get("location") || "";
+        if (!ziel && r.ok) ziel = (/property="og:video(?::secure_url)?"\s+content="([^"]+)"/.exec(await r.text()) || [])[1] || "";
+        ziel = roh(ziel);
+        if (/^https:\/\/[^/]*(cdninstagram\.com|fbcdn\.net)\//.test(ziel) || /^https:\/\/.*\.mp4(\?|$)/.test(ziel)) return { video: ziel, titel, gruende };
+        gruende.push(host + (r.status >= 400 ? " HTTP " + r.status : " ohne Video"));
+      } catch (e) { gruende.push(host + " nicht erreichbar"); }
+    }
+    return { video: "", titel, gruende };
+  }
   // Titelbild eines Videos von Cloudflare Llama 4 Scout beschreiben lassen (kostenlos, bis zum Tageskontingent)
   async function titelbild(url, ende) {
     if (!/^https:\/\//.test(url || "") || !env("CLOUDFLARE_API_TOKEN") || !env("CLOUDFLARE_ACCOUNT_ID") || jetzt() > ende - 6000) return "";
@@ -1125,6 +1149,14 @@ authM.onAuthStateChanged(auth, zeige);
       } catch (e) { /* unten Hinweis */ }
       if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
       quelle = "TikTok";
+    }
+    // Instagram (ab 27.12.2026, Fabian): die Reel-Seite gibt Gemini nur die Bildunterschrift. reelFinden sucht die MP4-Adresse.
+    const reel = !datei && !yt && /^https?:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]{5,40})/i.exec(String(arg.url || "").trim());
+    if (reel) {
+      const fund = await reelFinden(reel[1]);
+      if (fund.titel) titelInfo = fund.titel;
+      if (!fund.video) return "Instagram-Video nicht abrufbar (" + fund.gruende.join("; ") + "). Nichts über den Inhalt raten." + (titelInfo ? " Nur die Bildunterschrift: " + titelInfo : "") + " Ausweg: Video am PC mit yt-dlp laden oder eine Bildschirmaufnahme in der Konsole unter Videos hochladen.";
+      tiktokUrl = fund.video; quelle = "Instagram";
     }
     if (!datei && !direkt) {
       let u; try { u = new URL(tiktokUrl || String(arg.url || "")); } catch (e) { return "url oder datei fehlt."; }
