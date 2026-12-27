@@ -19,7 +19,7 @@ const holen = async (url, opt = {}) => { url = String(url);
   if (url.includes("tiktok")) return new Response("weg", { status: 404 });
   if (url.includes("daten/team")) return new Response(JSON.stringify({ fields: zuFirestore(team).mapValue.fields }), { status: 200 });
   if (!url.includes("daten/auftraege")) return new Response(JSON.stringify({ fields: {} }), { status: 200 });
-  if (opt.method === "PATCH") { const g = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege || {}; for (const [id, w] of Object.entries(g)) doc.eintraege[id] = { ...doc.eintraege[id], ...w }; return new Response("{}", { status: 200 }); }
+  if (opt.method === "PATCH") { /* Maske eintraege.<id> ersetzt den ganzen Eintrag, wie in Firestore */ const g = vonFirestore({ mapValue: { fields: JSON.parse(opt.body).fields } }).eintraege || {}; for (const [id, w] of Object.entries(g)) doc.eintraege[id] = { ...(url.endsWith("=eintraege." + id) ? {} : doc.eintraege[id]), ...w }; return new Response("{}", { status: 200 }); }
   return new Response(JSON.stringify({ fields: zuFirestore(doc).mapValue.fields }), { status: 200 }); };
 const gesehen = []; let antwort = () => "Kurze Antwort";
 const zentrale = { intern: { pruefeToken: () => null, ROLLEN: { allgemein: 1 }, MODELLE: {}, index: null, rolle: async (x, an) => { gesehen.push(an); return { text: antwort(an), id: "gem" }; } } };
@@ -39,6 +39,7 @@ await w("auftrag_neu", { text: "Test an Emil", mitarbeiter: "emil" }, zg); ok(Ob
 e.t5abc = { x: "Baue etwas", an: "claude", s: "offen", t: 5 }; ok(/- Nie ohne Test/.test(await w("auftraege_lesen", { fuer: "claude" }, zg)), "Claude bekommt Gelerntes mit den Aufträgen");
 await w("auftrag_melden", { kennung: "t5abc", stand: "frage", ergebnis: "Rot oder blau?", optionen: ["Rot", "Blau", "", 5] }, zg); ok(e.t5abc.op.join() === "Rot,Blau", "auftrag_melden: Frage mit Antwortknöpfen");
 await w("auftrag_melden", { kennung: "t5abc", stand: "erledigt", ergebnis: "fertig", beleg: "Test" }, zg); ok(e.t5abc.pr === true, "auftrag_melden: erledigt heißt zum Ansehen");
+await w("auftrag_melden", { kennung: "t5abc", stand: "erledigt", ansehen: false }, zg); ok(!e.t5abc.pr && e.t5abc.s === "erledigt", "auftrag_melden: Proben kommen nicht auf den Start");
 ok(A.intern.route("Fünf Ideen für die App") === "gemini" && A.intern.route("Setze die Ideen in der App um, ändere den Code") === "claude" && A.intern.route("Teste die App") === "claude", "Ideen gehen an Emil, Bauen an Claude");
 // Gefunden mit echten Aufträgen am 27.12.2026: „Test: …“ und Adressen mit „app“ landeten bei Claude
 const wohin = (x) => (A.intern.route(x) === "claude" ? "claude" : zuteilen(x));
