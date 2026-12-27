@@ -211,4 +211,7 @@ body:has(.s-start:not([hidden])) .ed-undo{bottom:calc(var(--leiste) + 128px + va
 .etf-bild{height:240px}.etf-bild svg{display:block;width:100%;height:240px}.etf-bild text{font:12px var(--mono);fill:var(--mute)}
 .etf-bild .gitter{stroke:var(--line)}.etf-bild .auf{stroke:var(--ok);fill:var(--ok)}.etf-bild .ab{stroke:var(--bad);fill:var(--bad)}
 .etf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;align-items:end}.etf-form label{display:flex;flex-direction:column;gap:4px;font-size:var(--s1);color:var(--mute)}.etf-form input{width:100%}
+.etf-form input.fehlt{border-color:var(--bad)}.etf-breit{grid-column:1/-1}
+.etf-schritte{list-style:none;margin:0 0 12px;padding:0}.etf-schritte li{border-top:1px solid var(--line)}.etf-schritte label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;padding:12px 0;cursor:pointer}.etf-schritte input{width:22px;height:22px;margin:0}.etf-schritte b{display:block}.etf-schritte input:checked+span{opacity:.55}
+.etf-not{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 24px;margin:0}.etf-not div{border-top:1px solid var(--line);padding:10px 0}.etf-not dt{font-weight:600}.etf-not dd{margin:0}
 .etf-regeln{list-style:none;margin:0;padding:0}.etf-regeln li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.etf-regeln li::before{content:"○";color:var(--mute)}.etf-regeln li.ok::before{content:"✓";color:var(--ok)}.etf-regeln li.no::before{content:"✕";color:var(--bad)}
