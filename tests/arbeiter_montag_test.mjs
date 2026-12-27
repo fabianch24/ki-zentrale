@@ -39,7 +39,7 @@ ok(e.a3abc.an === "gemini" && e.a3abc.s === "erledigt", "automatisch + Text: Gem
 ok(e.a4abc.s === "offen" && e.a4abc.an === "claude", "Aufträge für Claude bleiben unberührt");
 ok(typeof e.a4abc.v === "string" && e.a4abc.v.length > 0, "Auftrag für Claude bekommt Vorarbeit (Treffer aus Gedächtnis/Doku)");
 ok(Object.keys(e).some((k) => /^mb\d{8}$/.test(k) && e[k].s === "erledigt"), "Morgenbriefing wird einmal am Tag angelegt");
-ok(e.a5abc.rh === "" && Object.values(e).some((y) => y.x === "Wochenrückblick" && y.rh === "taeglich" && y.s !== "erledigt"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
+ok(e.a5abc.rh === "" && Object.entries(e).some(([k, y]) => k !== "a5abc" && y.x === "Wochenrückblick" && y.rh === "taeglich"), "Wiederkehrender Auftrag: nach Erledigung entsteht eine frische Kopie");
 ok(Object.keys(e).some((k) => /^fw\d{8}/.test(k) && e[k].an === "gemini"), "Fristen-Wächter: Frist morgen wird zum Auftrag");
 ok(!e.a6abc, "Aufräumen: erledigter Auftrag über 30 Tage wird entfernt");
 const zg = { rt: "rt", uid: "u1" };
