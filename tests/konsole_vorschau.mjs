@@ -105,7 +105,12 @@ await Promise.all([["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet
   pruefe(n, await p.locator(".sp-du .zettel").count() === 1 && await p.locator(".p-regeln li").count() === 2, "Mila: Brett und Gelerntes");
   await p.locator(".s-person .antwort input").fill("Kurz bleiben"); await p.getByRole("button", { name: "Beibringen" }).click(); await warte(600); pruefe(n, await p.locator(".p-regeln li").count() === 3, "Regel beigebracht"); await p.locator(".s-person").evaluate((e) => (e.scrollTop = 9999)); await bild("person-unten");
   await p.locator(".p-regeln li").last().getByRole("button").click(); await warte(600); pruefe(n, (await st()).team.m.mila.r.length === 2, "Regel entfernt");
-  await p.locator(".sp-du .zettel").click(); await p.getByRole("button", { name: "Passt so" }).click(); await warte(600); pruefe(n, !("pr" in (await st()).auftraege.eintraege.a5) && await p.locator(".sp-fertig .zettel").count() === 2, "Ergebnis angenommen, liegt unter Fertig");
+  // Weitergeben an Emil, danach zurücksetzen
+  await p.locator(".sp-du .zettel").click(); await p.locator(".ui-blatt").getByRole("button", { name: "Weitergeben" }).click(); await warte(300); await p.locator(".ui-blatt .wer-knopf", { hasText: "Emil" }).click(); await p.locator(".ui-blatt textarea").fill("Mach daraus einen Post"); await bild("weitergeben"); await quer("Weitergeben"); const a5alt = (await st()).auftraege.eintraege.a5;
+  await p.locator(".ui-blatt").getByRole("button", { name: "Weitergeben", exact: true }).click(); await warte(600);
+  { const a = (await st()).auftraege.eintraege.a5; pruefe(n, a.s === "offen" && a.ma === "emil" && a.an === "gemini" && a.st.join() === "mila" && !("pr" in a) && /Zuarbeit von Mila: Neu\nAufgabe für Emil: Mach daraus einen Post$/.test(a.x), "Ergebnis an Emil weitergegeben"); }
+  await p.evaluate((a) => { window.__store.auftraege.eintraege.a5 = { ...a, st: ["jonas"] }; window.__fsxMelde("auftraege"); }, a5alt); await warte(700);
+  await p.locator(".sp-du .zettel").click(); await warte(300); pruefe(n, /Mila mit Jonas/.test(await p.locator(".ui-blatt").innerText()), "Auftrag zeigt, wer mitgearbeitet hat"); await bild("mitarbeit"); await p.getByRole("button", { name: "Passt so" }).click(); await warte(600); pruefe(n, !("pr" in (await st()).auftraege.eintraege.a5) && await p.locator(".sp-fertig .zettel").count() === 2, "Ergebnis angenommen, liegt unter Fertig");
   await p.getByRole("button", { name: "Auftrag geben" }).click(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible() && /An Mila/.test(await p.getByRole("button", { name: /^Optionen/ }).innerText()), "Auftrag geben: Feld ist an Mila gerichtet"); await sicht("Start");
 
 
