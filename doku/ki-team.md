@@ -29,6 +29,7 @@ Klara: tagesstart. Paul: unimail (nur lesen). Mila: unterlagen_suchen, bei „Ka
 Instagram: nur Profilseiten gefunden, keine Reels auswertbar.
 
 ## Fallen
+- Anweisungen zuerst mit ki_frage (system + aufgabe) am kostenlosen Modell probieren, nicht über echte Aufträge: spart Wartezeit. Kleine Modelle fragen gern unnötig nach Format und Ton, darum bei Links und Übergaben „Stell keine Rückfragen“.
 - Zuteilung: „Test“ allein ist eine Prüfung im Studium, nur „teste die …“ geht an Claude; Webadressen vor der Prüfung entfernen. Neue Fälle in tests/team_test.mjs ergänzen.
 - `an` steuert, welche KI arbeitet, `ma` nur die Rolle. Beide zusammen ändern (frei = gemini).
 - Der Auftragstext wächst mit Rückfragen; vorn anzeigen nur `ohneVerlauf(x.x)`.
