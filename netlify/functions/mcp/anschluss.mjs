@@ -1938,7 +1938,7 @@ authM.onAuthStateChanged(auth, zeige);
       // Nachgesehen wird nur, was zur Nachricht passt, sonst dauert jede Antwort so lange wie ein Auftrag
       else if (A && links) await hole("Inhalt des Links", async () => { const u = /https:\/\/[^\s)<>"']{6,300}/.exec(frage)[0]; return IST_VIDEO.test(u) ? videoAnsehen({ url: u, schnell: true, frage: "Worum geht es, was wird gezeigt, was wird behauptet? " + frage }, ende - 8000) : webLesen({ url: u, frage: frage.slice(0, 400) }, jetzt() + 20000); }, 6000);
       else if (A) {
-        const lang = frage.length > 25, holer = [];
+        const lang = frage.length > 25 && !/was (?:kannst|machst|bist) du|wer bist du|wie geht/i.test(frage), holer = [];
         if (p.id === "klara" && /heute|morgen|woche|frist|termin|plan|wichtig|ansteh|zu tun|mail/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
         if (p.id === "paul" && mailDa(env) && /mail|post|schreib|antwort|neu|dozent|frist|wichtig/i.test(frage)) holer.push(hole("Neueste Uni-Mails", () => mailSuchen({ tage: 7, anzahl: 12 }, env, imap), 3000));
         if (p.id === "mila" && (lang || /erklär|was ist|unterschied/i.test(frage))) holer.push(hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage.slice(0, 300), anzahl: 4 }, A), 5000));

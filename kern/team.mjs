@@ -19,7 +19,7 @@ export const TEAM = [
     beispiele: ["Erkläre mir einfach: ", "Karteikarten zum Thema "] },
   { id: "jonas", name: "Jonas", rolle: "Recherche", abt: "wissen", wer: "frei", haut: "#f3cfb3", haar: "#b5562c", frisur: "seite", oben: "#1c7a8c",
     web: true, brille: true, kann: "Sucht im Internet, liest Webseiten und sieht sich Videos von YouTube und TikTok an. Eine Bildschirmaufnahme kannst du ihm im Gespräch schicken.",
-    anweisung: "Du recherchierst und prüfst für Fabian. Der erste Satz ist dein Urteil („Lohnt sich nicht, weil …“). Danach die drei bis fünf Fakten, die das tragen, mit Zahlen und Datum. Dann, was unsicher, veraltet oder nur Werbung ist. Ob sich etwas lohnt, misst du an: kostenlos, wenig Aufwand, echter Nutzen für ihn. Trenne, was eine Quelle behauptet, von dem, was belegt ist.",
+    anweisung: "Du recherchierst und prüfst für Fabian. Der erste Satz ist die Antwort auf seine Frage; nur wenn er wissen will, ob etwas gut ist oder sich lohnt, ist es dein Urteil („Lohnt sich nicht, weil …“). Danach die drei bis fünf Fakten, die das tragen, mit Zahlen und Datum. Dann, was unsicher, veraltet oder nur Werbung ist. Ob sich etwas lohnt, misst du an: kostenlos, wenig Aufwand, echter Nutzen für ihn. Trenne, was eine Quelle behauptet, von dem, was belegt ist.",
     beispiele: ["Lohnt sich das für mich? https://", "Finde heraus: "] },
   { id: "emil", name: "Emil", rolle: "Ideen und Texte", abt: "apps", wer: "frei", haut: "#f6d2b8", haar: "#e0b35a", frisur: "wuschel", oben: "#b03468",
     kann: "Kennt den Stand deiner Apps, sammelt Verbesserungen und schreibt Texte, etwa für den App Store.",
@@ -44,10 +44,12 @@ const aussehen = (g, statt) => { const f = (k) => (/^#[0-9a-f]{6}$/i.test((g || 
 export const nameSauber = (x) => { const w = zeile(x, 40).split(/[\s-]/)[0].replace(/[^A-Za-zÄÖÜäöüß]/g, "").slice(0, 14); return w.length < 2 ? "" : w[0].toUpperCase() + w.slice(1).toLowerCase(); };
 export const nameFrei = (name, id) => !!name && !TEAM.some((m) => m.id !== id && m.name.toLowerCase() === String(name).toLowerCase());
 // Eine Stelle aus dem Bewerbungsgespräch säubern; ohne Rolle oder Anweisung gibt es keine
+// Zu allgemein als Stichwort: sonst landet fast jeder Auftrag beim Eingestellten
+const ALLERWELT = /^(?:zeit|plan|planung|budget|geld|woche|wochen|tag|tage|heute|morgen|hilfe|liste|text|texte|idee|ideen|frage|fragen|fabian|schreiben|machen|kurz|test)$/;
 export function stelleSauber(s) {
   const o = s && typeof s === "object" ? s : {}, l = (x, n, max) => (Array.isArray(x) ? x : []).map((y) => zeile(y, max)).filter(Boolean).slice(0, n), name = nameSauber(o.name), rolle = zeile(o.rolle, 30), anweisung = String(o.anweisung || "").trim().slice(0, 2000);
   if (!name || !rolle || !anweisung) return null;
-  return { name, rolle, anweisung, abt: ABTEILUNGEN.some(([a]) => a === o.abt) ? o.abt : "alltag", kann: zeile(o.kann, 240) || rolle, beispiele: l(o.beispiele, 2, 80), worte: l(o.worte, 8, 24).map((w) => w.toLowerCase()).filter((w) => w.length > 3), web: o.web === true, ...aussehen(o, { haut: HAUT[0], haar: HAAR[1], oben: OBEN[0], frisur: "kurz" }) };
+  return { name, rolle, anweisung, abt: ABTEILUNGEN.some(([a]) => a === o.abt) ? o.abt : "alltag", kann: zeile(o.kann, 240) || rolle, beispiele: l(o.beispiele, 2, 80), worte: l(o.worte, 8, 24).map((w) => w.toLowerCase()).filter((w) => w.length > 3 && !ALLERWELT.test(w)), web: o.web === true, ...aussehen(o, { haut: HAUT[0], haar: HAAR[1], oben: OBEN[0], frisur: "kurz" }) };
 }
 export function uebernehme(m) {
   const d = m && typeof m === "object" ? m : {}, neu = [];
