@@ -10,6 +10,8 @@ Ziel: Fabian sieht auf einen Blick, wer woran arbeitet, entscheidet mit einem Kl
 5. **Ansehen statt abnicken:** Nur selbst gegebene Aufträge kommen zum Ansehen, Automatik und Wiederholtes nicht. Nach 7 Tagen gilt ein Ergebnis als angesehen.
 6. **Ehrlich:** Stand und Sprechblasen kommen nur aus den Aufträgen, keine erfundene Beschäftigung.
 
+7. **Übergaben:** Ein Auftrag mit zwei Schritten („Schau dir … an und mach daraus …“) wandert weiter, etwa von Jonas zu Emil. Es bleibt ein Auftrag, `st` merkt sich, wer dran war. Von selbst nur zwischen den fünf kostenlosen, höchstens zweimal, nie zurück. Fabian kann jedes Ergebnis selbst „Weitergeben“, auch an Claude.
+
 ## Was jede Person vor dem Schreiben nachsieht
 Klara: tagesstart. Paul: unimail (nur lesen). Mila: unterlagen_suchen, bei „Karteikarten“ das Werkzeug lernkarten. Jonas: Links mit web_lesen, TikTok und YouTube mit video_ansehen (dauert ein Video zu lange, holt der nächste Lauf die Antwort). Emil: Gedächtnis und Projekt-Doku.
 
@@ -33,4 +35,4 @@ Instagram: nur Profilseiten gefunden, keine Reels auswertbar.
 - Tests: tests/team_test.mjs, tests/konsole_vorschau.mjs (Bilder in drei Größen).
 
 ## Ideen
-Übergaben zwischen Mitarbeitern (Jonas findet, Emil schreibt), Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.
+Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.

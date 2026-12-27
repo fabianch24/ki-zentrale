@@ -64,3 +64,22 @@ export function rueckfrage(t) {
   const op = [...m[2].matchAll(/^\s*[-•*]\s+(.+)$/gm)].map((z) => z[1].replace(/\*\*/g, "").trim().slice(0, 60)).filter(Boolean).slice(0, 3);
   return { frage: m[1].replace(/\*\*/g, "").trim().slice(0, 400), op };
 }
+
+// Übergaben (ab 27.12.2026): Jonas sieht das Video an, Emil schreibt daraus einen Text. Es bleibt EIN Auftrag, der weiterwandert; die Zuarbeit steht im Text,
+// das Feld st merkt sich, wer schon dran war. Von selbst nur, wenn Fabians Auftrag erkennbar zwei Schritte hat, höchstens zweimal und nie zurück (keine Schleifen).
+export const VERLAUF = /\n\n(?=(?:Rückfrage|Bisheriges Ergebnis|Zuarbeit von [A-ZÄÖÜ][a-zäöüß]+): )/;
+export const ohneVerlauf = (t) => String(t || "").split(VERLAUF)[0];
+const ZWEI_SCHRITTE = /daraus|daran(?:ach)?|danach|anschließend|hinterher|(?<![a-zäöüß])dann(?![a-zäöüß])|(?<![a-zäöüß])und (?:\S+ ){0,3}?(?:schreib|mach|erstell|plan|such|formulier|erklär|trag|bau)/i;
+export const kollegen = (x, ma) => {
+  const kopf = ohneVerlauf(x.x), war = [...(x.st || []), ma];
+  if ((x.st || []).length >= 2 || !(ZWEI_SCHRITTE.test(kopf) || TEAM.some((m) => m.id !== ma && kopf.includes(m.name)))) return [];
+  return TEAM.filter((m) => m.wer === "frei" && !war.includes(m.id));
+};
+// Letzte Zeile „WEITER_AN: Emil: Aufgabe“ abtrennen; ohne erlaubten Kollegen zählt nur der Text davor
+export function weitergabe(text, erlaubt) {
+  const m = /(?:^|\n)\W{0,3}WEITER_AN:?\W*([A-Za-zÄÖÜäöüß]+)\W+([^\n]+)\s*$/.exec(String(text || "")); if (!m) return null;
+  const an = (erlaubt || []).find((p) => p.name.toLowerCase() === m[1].toLowerCase());
+  return { an: an ? an.id : "", aufgabe: m[2].replace(/\*\*/g, "").trim().slice(0, 600), rest: String(text).slice(0, m.index).trim() };
+}
+export const mitZuarbeit = (x, von, ergebnis, an, aufgabe) => String(x || "").slice(0, 4200) + "\n\nZuarbeit von " + person(von).name + ": " + (String(ergebnis || "").slice(0, 2800) || "(nichts)") + "\nAufgabe für " + person(an).name + ": " + String(aufgabe).slice(0, 600);
+export const letzteAufgabe = (t) => { const s = String(t || "").split(VERLAUF).filter((a) => a.startsWith("Zuarbeit von ")).pop() || "", m = /^Zuarbeit von [\s\S]*\nAufgabe für \S+: ([^\n]+)$/.exec(s); return m ? m[1] : ""; };

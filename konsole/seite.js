@@ -6,7 +6,7 @@ import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber
 import { zeigeDoku } from "/konsole-doku.js";
 import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
-import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu } from "/konsole-team.js";
+import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -124,11 +124,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const bearbeite = (x) => { const b = blatt({ titel: "Auftrag bearbeiten" }); b.koerper.append(auftragFormular(x.id, ohneId(x), { holeAlle: () => Object.fromEntries(D.auf.map((a) => [a.id, ohneId(a)])), schreibe, team: TEAM, wer: zustaendig(x), fertig: b.schliesse, abbruch: b.schliesse })); };
   const aktionen = (x) => () => [{ t: "Öffnen", f: () => oeffneAuftrag(x.id) }, { t: "Bearbeiten", f: () => bearbeite(x) },
     x.s === "erledigt" ? { t: "Wieder öffnen", f: () => schreibe(x.id, { ...ohneId(x), s: "offen", te: Date.now() }, "Wieder geöffnet") } : { t: "Als erledigt markieren", f: () => schreibe(x.id, { ...ohneId(x), s: "erledigt", te: Date.now() }, "Als erledigt markiert") },
+    ...(x.s === "erledigt" && x.e ? [{ t: "Weitergeben", f: () => weitergeben(x) }] : []),
     { t: "Als neuen Auftrag kopieren", f: () => { wechsle("start"); setzeEingabe(ohneVerlauf(x.x), person(x.ma) ? x.ma : "", x.p || ""); } },
     { t: "Text kopieren", f: () => navigator.clipboard && navigator.clipboard.writeText((x.x || "") + (x.e ? "\n\n" + x.e : "")).catch(() => {}) },
     { t: "Löschen", warn: true, f: () => ausblenden(x) }];
   // Der Auftragstext wächst mit Rückfragen und Rückmeldungen; gezeigt wird vorn nur, was Fabian zuerst geschrieben hat
-  const TRENNER = /\n\n(?=(?:Rückfrage|Bisheriges Ergebnis): )/, ohneVerlauf = (t) => String(t || "").split(TRENNER)[0], verlauf = (t) => String(t || "").split(TRENNER).slice(1).join("\n\n");
+  const verlauf = (t) => String(t || "").split(VERLAUF).slice(1).join("\n\n");
   const kopfText = (t, n) => { const v = verlauf(t), k = ohneVerlauf(t); return (k + (v ? "\n\n" + v.slice(-n) : "")).slice(0, 7800); }; // langer Verlauf: das Neueste zählt
   const aendere = (id, o) => fs.updateDoc(ref("auftraege"), ...Object.entries(o).flatMap(([k, v]) => [new fs.FieldPath("eintraege", id, k), v == null ? fs.deleteField() : v]));
   const antworte = (x, v) => { delete entwurf[x.id]; return aendere(x.id, { x: kopfText(x.x, 4000) + "\n\nRückfrage: " + String(x.e || "").slice(0, 600) + "\nAntwort von Fabian: " + v.slice(0, 1200), s: "offen", te: Date.now(), e: "", op: null }).then(sofort); };
@@ -147,6 +148,15 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       catch (e) { m.textContent = "Nicht gespeichert: " + (e.code || e.message); for (const k of [eins, zwei]) k.disabled = false; } };
     const eins = knopf("Nur diesmal", () => los(false)), zwei = knopf("Ab jetzt immer so", () => los(true), "ak"), z = el("div", "", "wahlen"); z.append(zwei, eins);
     b.koerper.append(t, z, el("p", "„Ab jetzt immer so“ merkt sich " + p.name + " für alle weiteren Aufträge.", "leise"), m); t.focus(); };
+  // Ergebnis an jemand anderen weitergeben: derselbe Auftrag wandert weiter, das Ergebnis geht als Zuarbeit mit
+  const weitergeben = (x) => { const von = person(zustaendig(x)), b = blatt({ titel: "Weitergeben" }), wer = el("div", "", "wahlen"), t = el("textarea", "", "", { rows: "3", placeholder: "Was soll damit passieren? Zum Beispiel: Mach daraus Karteikarten", "aria-label": "Aufgabe" }), m = el("p", "", "leise", { role: "status" }); let an = "";
+    const los = knopf("Weitergeben", async () => { const v = t.value.trim().replace(/\s*\n\s*/g, " "); if (!an) { m.textContent = "Wähle zuerst, wer weitermacht."; return; } if (!v) { t.focus(); return; } los.disabled = true;
+      const p = person(an);
+      try { await aendere(x.id, { x: mitZuarbeit(kopfText(x.x, 2500), von.id, x.e, an, v), s: "offen", an: p.wer === "frei" ? "gemini" : p.wer, ma: an, st: [...(x.st || []), von.id].slice(-6), te: Date.now(), pr: null, f: null, z: null, e: "", v: null, r: von.name + " hat an " + p.name + " übergeben" }); b.schliesse(); if (p.wer === "frei") sofort(); }
+      catch (e) { m.textContent = "Nicht gespeichert: " + (e.code || e.message); los.disabled = false; } }, "ak");
+    for (const p of TEAM) if (p.id !== von.id) { const k = knopf("", () => { an = p.id; for (const a of wer.children) a.setAttribute("aria-pressed", String(a === k)); t.focus(); }, "wer-knopf", { "aria-pressed": "false" }); k.append(gesicht(p, 28), el("span", p.name)); wer.append(k); }
+    const z = el("div", "", "wahlen"); z.append(los); b.koerper.append(wer, t, z, m); };
+  const zuarbeit = (x) => { const n = [...new Set(x.st || [])].filter((id) => person(id) && id !== zustaendig(x)).map((id) => person(id).name); return n.length ? "mit " + n.join(" und ") : ""; };
   const teamSetze = (id, feld, wert) => fs.setDoc(ref("team"), { m: { [id]: { [feld]: wert } } }, { mergeFields: [new fs.FieldPath("m", id, feld)] });
   const regeln = (id) => { const g = D.team[id] || {}; return Array.isArray(g.r) ? g.r : []; };
   const lerne = (id, v) => teamSetze(id, "r", regelDazu(regeln(id), v, Date.now()));
@@ -157,12 +167,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
     const b = blatt({ titel: "Auftrag", mehr: () => aktionen(x)().filter((a) => a.t !== "Öffnen").map((a) => ({ ...a, f: () => { b.schliesse(); a.f(); } })) }), k = b.koerper;
-    k.append(el("p", [STAND[x.s || "offen"], person(zustaendig(x)).name, x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", ohneVerlauf(x.x), "voll"));
+    k.append(el("p", [STAND[x.s || "offen"], person(zustaendig(x)).name + (zuarbeit(x) ? " " + zuarbeit(x) : ""), x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", ohneVerlauf(x.x), "voll"));
     if (verlauf(x.x)) { const d = el("details", "", "verlauf"); d.append(el("summary", "Bisheriger Verlauf"), el("p", verlauf(x.x), "voll")); k.append(d); }
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.s === "frage" ? "Frage" : "Ergebnis"), el("p", x.e, "voll"));
     if (x.s === "erledigt") k.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise"));
-    if (x.s === "erledigt" && x.e) { const z = el("div", "", "wahlen"); if (zuPruefen(x)) z.append(knopf("Passt so", () => { b.schliesse(); annehmen(x); }, "ak")); z.append(knopf("Nachbessern", () => { b.schliesse(); nachbessern(x); })); k.append(z); }
+    if (x.s === "erledigt" && x.e) { const z = el("div", "", "wahlen"); if (zuPruefen(x)) z.append(knopf("Passt so", () => { b.schliesse(); annehmen(x); }, "ak")); z.append(knopf("Nachbessern", () => { b.schliesse(); nachbessern(x); }), knopf("Weitergeben", () => { b.schliesse(); weitergeben(x); })); k.append(z); }
     for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && x.an === "codex" ? "Wartet: Sag in einem Chat mit Codex „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
     if (wartetClaude(x)) k.append(claudeStart(x.id), el("p", "Claude öffnet sich mit fertigem Text. Dort nur noch senden.", "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
@@ -205,7 +215,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const duKarte = (x) => { const p = person(zustaendig(x)), k = el("article", "", "du-karte g-" + p.abt), kopf = el("div", "", "du-kopf"), frage = x.s === "frage";
     kopf.append(gesicht(p, 44), el("h3", p.name + (frage ? " fragt" : " ist fertig")), mehrKnopf("Auftrag", aktionen(x)));
     if (frage) k.append(kopf, el("p", String(x.e || x.x || "").slice(0, 400)), el("p", "Zu: " + erste(ohneVerlauf(x.x)), "leise du-zu"), antwortFeld(x));
-    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, t, z); }
+    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, t, z); }
     return halten(k, "Auftrag", aktionen(x)); };
   const klartext = (t) => String(t || "").replace(/^#+\s*/gm, "").replace(/\*\*|__|`/g, "").replace(/^\s*[*-]\s+/gm, "• ").trim();
   const warten = (alle) => alle.filter((x) => spalte(x) === "du").sort((a, b) => (a.s === "frage" ? 0 : 1) - (b.s === "frage" ? 0 : 1) || (b.te || b.t || 0) - (a.te || a.t || 0));
