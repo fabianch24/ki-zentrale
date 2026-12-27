@@ -147,6 +147,7 @@ canvas{display:block;margin:8px auto;max-width:100%;border-radius:var(--r2)}
 .s-kurs{display:grid;gap:12px;align-content:start;max-width:960px;margin:0 auto}
 @media(min-width:801px){.s-kurs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 .s-kurs .karte{display:flex;flex-direction:column;gap:8px;min-width:0}.s-kurs h2{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.etf-angebot{grid-column:1/-1}
 .etf-preis{display:flex;align-items:baseline;gap:12px;font:600 var(--s4) var(--mono);font-variant-numeric:tabular-nums}.etf-preis small{font-size:var(--s2)}
 .gut{color:var(--ok)}
 .etf-werte{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}.etf-werte dt{color:var(--mute);font-size:var(--s1)}.etf-werte dd{margin:0;font:var(--s2) var(--mono)}

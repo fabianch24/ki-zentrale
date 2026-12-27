@@ -215,7 +215,8 @@ const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authori
 ok((await anfrage("/api/kurs")).status === 401 && (await anfrage("/api/kurs", { headers: { authorization: "Bearer id-fremd" } })).status === 403, "Kurs: nur für Fabian");
 const ku = await (await anfrage("/api/kurs?r=constructor", { headers: { authorization: "Bearer id-fabian" } })).json();
 ok(ku.kurs.bid === 1171.34 && ku.kurs.ask === 1171.4 && ku.kerzen.length === 1 && ku.kerzen[0][0] === 1000, "Kurs: Geld/Brief gelesen, lückenhafte Kerzen weg");
-const { rechne } = await import("../konsole/kurs.js");
+const { rechne, ausLink } = await import("../konsole/kurs.js");
+ok(ausLink("https://x.test/konsole#etf&frei=1000&kauf=100,50&stueck=<b>&fremd=1").kauf === "100,50" && !("stueck" in ausLink("#etf&frei=1&stueck=<b>")) && ausLink("#etf&fremd=1") === null && ausLink("#anderes") === null, "Kurs: Werte aus dem Link, nur Zahlen");
 const re = rechne({ kurs: 200, frei: 1000, kauf: 100, stueck: 40, vp: 0, abstand: 0 }); // 100 € Gewinn je Stück, 70 € zählen
 ok(re.n === 14 && re.bis > 200 && rechne({ kurs: 200, frei: 1000, kauf: 100, stueck: 5, vp: 0, abstand: 0 }).voll && rechne({ kurs: 200, frei: NaN, kauf: 100, stueck: 5, vp: 0, abstand: 0 }) === null, "Kurs: Stückzahl-Rechner");
 const fa0 = await anfrage("/api/faehigkeiten");

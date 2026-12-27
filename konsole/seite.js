@@ -4,7 +4,7 @@
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Aussehen: konsole/stil.css. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeGedaechtnis, merke, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
-import { zeigeKurs } from "/konsole-kurs.js";
+import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart } from "/konsole-ui.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -22,6 +22,7 @@ const kiName = (w) => (KIS.find((k) => k[0] === w) || [0, w === "ki" ? "Unbekann
 const erste = (t) => String(t || "").split("\n")[0].slice(0, 140);
 
 export function starte(box, { fs, db, uid, email, idToken }) {
+  const etfWerte = ausLink(location.hash); // vor dem Aufräumen der Adresse lesen
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
   let netzAb = null, netzWeg = null, gedAb = null;
@@ -57,7 +58,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
-  const oeffneKurs = () => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken }); };
+  const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken, werte }); };
   const einbetten = (name, url) => {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     zeigeSeite(name, fr, [el("a", "Neuer Tab ↗", "", { href: url, target: "_blank", rel: "noopener" })]);
@@ -86,7 +87,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Klausurtrainer", f: () => einbetten("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => einbetten("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [{ t: "Aufträge", f: () => wechsle("auf") }, { t: "Gedächtnis bearbeiten", f: () => wechsle("netz") }, { t: "Aktivität", f: () => wechsle("hintergrund") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: oeffneKurs }];
+  const hauptMenue = () => [{ t: "Aufträge", f: () => wechsle("auf") }, { t: "Gedächtnis bearbeiten", f: () => wechsle("netz") }, { t: "Aktivität", f: () => wechsle("hintergrund") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
   const marke = el("div", "", "marke"), stunde = el("span");
   const uhr = () => { stunde.textContent = "Kommandobrücke · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }; uhr(); const uhrId = setInterval(uhr, 20000);
   { const o = el("p", "", "augenbraue"), h = el("h1", "KI-Zentrale "); o.append(el("i"), stunde); h.append(el("em", "Netz")); marke.append(o, h); }
@@ -312,6 +313,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   // Nach einem Neuladen kommen die Listen erst mit den Daten: dann noch einmal an die Stelle, außer es wurde schon gescrollt
   const ziel = rolle[aktiv] || 0; if (ziel) { let n = 0; const nach = () => { if (window.scrollY > 0 && Math.abs(window.scrollY - ziel) > 2) return; window.scrollTo(0, ziel); if (Math.abs(window.scrollY - ziel) > 2 && ++n < 20) setTimeout(nach, 150); }; setTimeout(nach, 150); }
   window.addEventListener("pagehide", merkeOrt);
+  if (etfWerte) oeffneKurs(etfWerte);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
   return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };

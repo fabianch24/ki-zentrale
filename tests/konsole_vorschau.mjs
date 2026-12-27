@@ -200,4 +200,8 @@ for (const [n, w, h, handy] of [["pc", 1440, 900, false], ["handy", 390, 844, tr
 { const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port() + "/?auftrag=Aus%20dem%20Teilen-Men%C3%BC&link=https%3A%2F%2Fbeispiel.test"); await p.waitForTimeout(1500);
   const v = await p.getByRole("textbox", { name: "Neuer Auftrag" }).inputValue(), c = await p.evaluate(() => (window.__calls || []).length), ok = v === "Aus dem Teilen-Menü\nhttps://beispiel.test" && c === 0 && !p.url().includes("auftrag=");
   pruefe("teilen", ok, "geteilter Text füllt das Auftragsfeld, ohne zu senden " + (ok ? "" : JSON.stringify([v, c, p.url()]))); await p.close(); }
+{ const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port() + "/#etf&frei=1000&kauf=100&stueck=50&vp=0,4&abstand=3,5"); await p.waitForTimeout(1500);
+  const vorher = await p.evaluate(() => localStorage.getItem("konsole-etf")); await p.screenshot({ path: T + "/link.png" });
+  await p.getByRole("button", { name: "Übernehmen" }).click(); await p.waitForTimeout(300);
+  pruefe("link", !vorher && !p.url().includes("#") && await p.locator(".etf-erg .etf-preis").textContent() === "20 Stück" && await p.locator(".etf-angebot").isHidden(), "Werte aus dem Link erst nach „Übernehmen“ gespeichert, Adresse ohne #"); await p.close(); }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);

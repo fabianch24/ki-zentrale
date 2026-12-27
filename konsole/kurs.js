@@ -15,17 +15,33 @@ const offen = (a, b) => { const u = berlin(); return !u.we && u.m >= a && u.m < 
 const FELDER = [["frei", "Freier Freibetrag (€)"], ["kauf", "Kaufkurs der ältesten Anteile (€)"], ["stueck", "Stück aus diesem Kauf"], ["vp", "Vorabpauschale je Stück (€)"], ["abstand", "Sicherheitsabstand (€)"]];
 const KEY = "konsole-etf", ZEIT = [["1d", "1 Tag"], ["3mo", "3 Monate"], ["1y", "1 Jahr"]];
 
-export function zeigeKurs(box, { idToken }) {
+// Werte aus einem Link („…/konsole#etf&frei=…&kauf=…“). Der Teil hinter # erreicht nie den Server. Nur bekannte Felder mit Zahlen.
+export function ausLink(text) {
+  const t = String(text || ""), i = t.indexOf("#etf&"); if (i < 0) return null;
+  const p = new URLSearchParams(t.slice(i + 5).trim()), w = {};
+  for (const [id] of FELDER) { const v = p.get(id); if (v && /^\d{1,7}([.,]\d{1,4})?$/.test(v)) w[id] = v; }
+  return Object.keys(w).length ? w : null;
+}
+
+export function zeigeKurs(box, { idToken, werte: neu }) {
   let S = {}; try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* leer */ }
   const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* egal */ } };
   let q = null, qZeit = 0, kerzen = null, raum = "1d", fehler = "", zu = false, laeuft = false, uhr = 0;
   const karte = (titel, cls) => { const k = el("section", "", "karte " + (cls || "")); if (titel) k.append(el("h2", titel)); box.append(k); return k; };
+  // Übernahme aus dem Link: erst zeigen, dann auf Tippen speichern. Die App vom Home-Bildschirm hat einen eigenen Speicher, dort hilft die Zwischenablage.
+  const felder = new Map(), angebot = el("section", "", "karte etf-angebot"); box.append(angebot);
+  const biete = (w) => { const ja = el("button", "Übernehmen", "ak", { type: "button" }); ja.onclick = () => { Object.assign(S, w, { hand: "" }); merke(); for (const [id, i] of felder) i.value = S[id] || ""; angebot.hidden = true; rechner(); };
+    angebot.replaceChildren(el("h2", "Werte aus deinem Link"), el("p", FELDER.filter(([id]) => w[id]).map(([id, name]) => name + ": " + w[id]).join(" · ")), ja); angebot.hidden = false; };
+  if (neu) biete(neu);
+  else if (!FELDER.some(([id]) => S[id]) && navigator.clipboard && navigator.clipboard.readText) { const b = el("button", "Werte aus kopiertem Link holen", "", { type: "button" }), hinweis = el("p", "", "leise");
+    b.onclick = async () => { let w = null; try { w = ausLink(await navigator.clipboard.readText()); } catch (e) { /* abgelehnt */ } if (w) biete(w); else hinweis.textContent = "In der Zwischenablage ist kein Werte-Link."; }; angebot.append(b, hinweis); }
+  else angebot.hidden = true;
   const kopf = karte("", "etf-kopf"), preis = el("p", "–", "etf-preis"), stand = el("p", "Kurs wird geladen …", "leise"), werte = el("dl", "", "etf-werte");
   kopf.append(el("h2", "Vanguard FTSE All-World (VWCE)"), preis, stand, werte);
   const chart = karte("", "etf-chart"), seg = el("div", "", "segment"), bild = el("div", "", "etf-bild"), unter = el("p", "", "leise"); chart.append(seg, bild, unter);
   for (const [r, n] of ZEIT) { const b = el("button", n, r === raum ? "an" : "", { type: "button", "aria-pressed": String(r === raum) }); b.onclick = () => { raum = r; kerzen = null; for (const x of seg.children) { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", String(x === b)); } zeichne(); hole(); }; seg.append(b); }
   const erg = karte("Stückzahl", "etf-erg"), zahlN = el("p", "–", "etf-preis"), satz = el("p"), mehr = el("p", "", "leise"), form = el("div", "", "etf-form"); erg.setAttribute("aria-live", "polite"); erg.append(zahlN, satz, mehr, form);
-  for (const [id, name] of FELDER.concat([["hand", "Kurs von Hand (€), leer = Live-Kurs"]])) { const l = el("label", name), i = el("input", "", "", { inputmode: "decimal", autocomplete: "off" }); i.value = S[id] || ""; i.oninput = () => { S[id] = i.value; merke(); rechner(); }; l.append(i); form.append(l); }
+  for (const [id, name] of FELDER.concat([["hand", "Kurs von Hand (€), leer = Live-Kurs"]])) { const l = el("label", name), i = el("input", "", "", { inputmode: "decimal", autocomplete: "off" }); i.value = S[id] || ""; felder.set(id, i); i.oninput = () => { S[id] = i.value; merke(); rechner(); }; l.append(i); form.append(l); }
   erg.append(el("p", "Bleibt nur auf diesem Gerät. 30 % des Gewinns sind beim Aktienfonds steuerfrei. Keine Steuerberatung, keine Orders.", "leise"));
   const regeln = el("ul", "", "etf-regeln"); karte("Regeln").append(regeln);
 
