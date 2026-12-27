@@ -77,7 +77,6 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 `.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden; seit 27.12. (TikTok, Quellen geprüft) frontend-design, grill-me, hyperframes, agent-browser, find-skills. Fremde Skills liegen als geprüfte, feste Fassung mit Herkunft im Kopf der Datei, nicht als Live-Quelle. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
 
 ## Offen
-- Skills: in `wochenrueckblick` nachsehen, ob „vom Connector geladen“ oder skill_holen steigt.
 - Fabians Meinung zum KI-Team und zum hellen Aussehen (27.12.); am echten iPhone nicht geprüft.
 
 ## Testanleitung (16.12.2026)
