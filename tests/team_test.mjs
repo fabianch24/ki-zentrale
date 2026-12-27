@@ -44,4 +44,10 @@ ok(A.intern.route("Fünf Ideen für die App") === "gemini" && A.intern.route("Se
 const wohin = (x) => (A.intern.route(x) === "claude" ? "claude" : zuteilen(x));
 for (const [x, soll] of [["Hilf mir für den Test in Arithmetik", "mila"], ["Teste mich zu Phonemen", "mila"], ["Test: Erstelle 5 Karteikarten zum Thema Phonem", "mila"], ["Was steht auf https://example.com/app/update", "jonas"], ["Such mir drei Quellen zu Literaturdidaktik", "jonas"],
   ["Schreib eine Einladung", "emil"], ["Schreib eine Mail an meinen Tutor", "paul"], ["Schreib mir einen Lernzettel zu Epik", "mila"], ["Ändere im Kraftbuch die Farbe", "claude"], ["Bau eine neue Seite in Sideout", "claude"], ["Teste die Volleyball-App", "claude"], ["Plane meine Woche", "klara"]]) ok(wohin(x) === soll, "Zuteilung: " + x + " → " + wohin(x));
+// Video gerade nicht lesbar: weiter versuchen statt Fabian zu fragen, nach vier Versuchen ehrlich aufgeben
+{ const B = erstelleAnschluss({ env: (k) => (k === "WAECHTER" ? "aus" : k === "GEMINI_API_KEY" ? "g" : ""), holen, zentrale, material: {}, projekt: {}, firebase: { apiKey: "k", projectId: "p" }, speicher });
+  e.v1abc = { x: "Worum geht es? https://vm.tiktok.com/abc/", an: "auto", s: "offen", t: 9 }; antwort = () => "FRAGE: Was ist drin?";
+  blobs.arbeiterlauf = "0"; await B.arbeiter(); ok(e.v1abc.ma === "jonas" && e.v1abc.s === "offen" && e.v1abc.vf === 1, "Video gestört: bleibt offen, Versuch 1");
+  for (let i = 0; i < 3; i++) { blobs.arbeiterlauf = "0"; await B.arbeiter(); } ok(e.v1abc.s === "erledigt" && /vier Versuchen/.test(e.v1abc.e), "Video gestört: nach vier Versuchen Schluss"); }
+e.k1abc = { x: "Schreib eine Einladung", an: "auto", s: "offen", t: 10 }; antwort = () => "FRAGE: Wozu?\n- Geburtstag\n- Training"; await lauf(); ok(e.k1abc.s === "frage" && e.k1abc.op.length === 2 && !gesehen.some((g) => /Hintergrund aus Fabians/.test(g.nachrichten[0].text)), "Einladung: Rückfrage, ohne Projekt-Doku");
 console.log(fehler ? fehler + " von " + n + " Prüfungen fehlgeschlagen" : "Team: alle " + n + " Prüfungen bestanden."); process.exit(fehler ? 1 : 0);

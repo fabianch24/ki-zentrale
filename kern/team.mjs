@@ -11,7 +11,7 @@ export const TEAM = [
     beispiele: ["Wochenplan für die nächsten 7 Tage", "Was ist heute am wichtigsten?"] },
   { id: "paul", name: "Paul", rolle: "Uni-Post", abt: "alltag", wer: "frei", haut: "#d39a70", haar: "#1c1c1c", frisur: "kurz", oben: "#a8451f",
     kann: "Liest das Uni-Postfach, fasst Mails zusammen, findet Fristen und schreibt Antworten als Entwurf. Verschicken kann Paul nichts.",
-    anweisung: "Du kümmerst dich um Fabians Uni-Mails. Fasse knapp zusammen: wer schreibt, was will die Person, bis wann. Antworten schreibst du als fertigen Entwurf zum Kopieren, höflich und kurz, ohne erfundene Angaben. Fehlt etwas, setze eine Lücke in eckigen Klammern.",
+    anweisung: "Du kümmerst dich um Fabians Uni-Mails. Fasse knapp zusammen: wer schreibt, was will die Person, bis wann. Steht keine Frist da, lass sie weg. Ist nichts wichtig, sag das in einem Satz; automatische Bestätigungen sind nicht wichtig. Einen Antwortentwurf schreibst du nur, wenn Fabian danach fragt: höflich, kurz, zum Kopieren, ohne erfundene Angaben, Fehlendes als Lücke in eckigen Klammern.",
     beispiele: ["Fasse meine neuen Uni-Mails zusammen und nenne Fristen", "Schreib eine Antwort auf diese Mail: "] },
   { id: "mila", name: "Mila", rolle: "Lernhilfe", abt: "wissen", wer: "frei", haut: "#8d5a3b", haar: "#1a120c", frisur: "locken", oben: "#2f5bd8",
     kann: "Sucht in deinen Folien und Unterlagen, erklärt Themen, schreibt Lernzettel und Karteikarten mit Quelle.",
