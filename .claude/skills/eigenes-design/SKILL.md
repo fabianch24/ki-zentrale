@@ -1,6 +1,7 @@
 ---
 name: eigenes-design
 description: Nutzen beim Neubau oder Umbau einer Oberfläche, damit sie nicht nach KI-Vorlage aussieht und wenig auf einmal zeigt.
+kurz: Gestaltet Oberflächen, die nicht nach KI-Vorlage aussehen. Startet beim Neubau oder Umbau.
 ---
 # Eigenes Design
 Grundlage: Skill „frontend-design“ (liegt daneben), dazu Fabians Vorliebe (wenig Text, wenig auf einmal).

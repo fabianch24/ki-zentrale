@@ -27,7 +27,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, netz: { knoten: {} } }, ansichten = {};
   let netzAb = null, netzWeg = null, gedAb = null;
   const wf = el("div", "", "app"), bar = el("header", "", "app-kopf"), inhalt = el("div", "", "app-inhalt");
-  wf.append(bar, inhalt); box.replaceChildren(wf);
+  // Am Handy (ab 27.12.2026): Leiste unten statt Menüpunkte, Netz und Liste im Reiter „Gedächtnis“, Start zeigt nur das Wichtigste
+  const tabs = el("nav", "", "tabs", { "aria-label": "Ansichten" }), handy = window.matchMedia("(max-width:699px)");
+  wf.append(bar, inhalt, tabs); box.replaceChildren(wf);
   const sekt = {}; for (const [id] of ANSICHTEN) { sekt[id] = el("section", "", "sicht s-" + id, { "aria-label": ANSICHTEN.find((a) => a[0] === id)[1] }); inhalt.append(sekt[id]); }
   const knopf = (t, f, cls, attr) => { const b = el("button", t, cls, attr); b.type = "button"; b.onclick = f; return b; };
   let aktiv = "start";
@@ -38,7 +40,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (wf.dataset.sicht) rolle[aktiv] = window.scrollY;
     aktiv = id; wf.dataset.sicht = id; abgleich();
     for (const [i] of ANSICHTEN) sekt[i].hidden = i !== id;
-    kopfZeile(); bau(id); window.scrollTo(0, rolle[id] || 0); merkeOrt(); if (id === "start") window.dispatchEvent(new Event("resize")); };
+    kopfZeile(); bau(id); window.scrollTo(0, rolle[id] || 0); merkeOrt(); if (id === "start" || id === "netz") window.dispatchEvent(new Event("resize")); };
   // Claude/ChatGPT/Gemini lassen sich nicht einbetten: eigenes schmales Fenster rechts neben der Konsole, wird für alle drei wiederverwendet
   let pop = null;
   const popup = (name, url) => {
@@ -48,15 +50,16 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (pop) { try { pop.opener = null; } catch (e) { /* egal */ } } else window.open(url, "_blank");
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
-  let seite = null, doku = null, werkzeugBox = null;
+  let seite = null, doku = null, werkzeugBox = null, skillBox = null;
   let seiteAb = null, dokuRolle = [], kursAus = null;
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
-  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; seiteAb(); };
+  const schliesseSeite = () => { if (!seite) return; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; seiteAb(); };
   const alsEbene = (s) => { seite = s; seiteAb = ebene(schliesseSeite); };
   const zeigeSeite = (titel, inhaltEl, extra) => { schliesseSeite();
     const s = el("div", "", "seite", { role: "dialog", "aria-label": titel }), kopf = el("div", "", "seite-kopf"), x = knopf("‹ Zurück", schliesseSeite, "seite-zurueck");
     kopf.append(x, el("b", titel), ...(extra || [el("span")])); s.append(kopf, inhaltEl); s.dataset.art = titel; wf.append(s); alsEbene(s); x.focus({ preventScroll: true }); return s; };
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); };
+  const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); skillBox = k; bau("skills"); if (!FA) faLaden(); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
   const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); kursAus = zeigeKurs(k, { idToken, werte }); };
   const einbetten = (name, url) => {
@@ -83,17 +86,24 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       if (top.length) f.append(el("p", "Längste Antworten im Mittel (Zeichen): " + top.map(([w, m, c]) => w + " " + m + " (" + c + "×)").join(" · "), "leise")); }
     zeigeSeite("Statistik", f);
   };
+  // Am Handy öffnen die Apps selbst: eingebettet wäre kaum Platz und die Anmeldung darin klappt am iPhone nicht
+  const app = (name, url) => (handy.matches ? window.open(url, "_blank", "noopener") : einbetten(name, url));
   const appsMenue = () => menue({ titel: "Öffnen", x: window.innerWidth, y: 60, aktionen: [
-    { t: "Klausurtrainer", f: () => einbetten("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => einbetten("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
+    { t: "Klausurtrainer", f: () => app("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => app("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [{ t: "Aufträge", f: () => wechsle("auf") }, { t: "Gedächtnis bearbeiten", f: () => wechsle("netz") }, { t: "Aktivität", f: () => wechsle("hintergrund") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
+  const hauptMenue = () => [...(handy.matches ? [] : [{ t: "Aufträge", f: () => wechsle("auf") }]), { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, ...(handy.matches ? [] : [{ t: "Aktivität", f: () => wechsle("hintergrund") }]), { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
   const marke = el("div", "", "marke"), stunde = el("span");
   const uhr = () => { stunde.textContent = "Kommandobrücke · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }; uhr(); const uhrId = setInterval(uhr, 20000);
   { const o = el("p", "", "augenbraue"), h = el("h1", "KI-Zentrale "); o.append(el("i"), stunde); h.append(el("em", "Netz")); marke.append(o, h); }
   const kopfZeile = () => { const links = aktiv === "start" ? [marke] : [knopf("‹ Start", () => wechsle("start"), "zurueck"), el("h1", ANSICHTEN.find((a) => a[0] === aktiv)[1], "unter")];
-    bar.replaceChildren(...links, knopf("⌕", () => oeffneSchnell(), "ui-mehr such", { "aria-label": "Suchen (Strg+K)" }), mehrKnopf("Menü", hauptMenue)); };
-  const bau = (id) => { const c = id === "faehig" ? werkzeugBox : sekt[id]; if (!c || !ansichten[id]) return; ansichten[id](c); };
+    bar.replaceChildren(...links, knopf("⌕", () => oeffneSchnell(), "ui-mehr such", { "aria-label": "Suchen (Strg+K)" }), mehrKnopf("Menü", hauptMenue));
+    for (const b of tabs.children) { if (b.dataset.ziel === aktiv) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); } };
+  // Zeichen der Leiste: Haus, Liste, Netz, Puls
+  const ZEICHEN = { start: "M4 11 12 4l8 7M6 10v10h12V10", auf: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", netz: "M12 5 5 18h14L12 5Zm0 0v8m0 0-7 5m7-5 7 5", hintergrund: "M3 12h4l3-7 4 14 3-7h4" };
+  for (const [id, name] of ANSICHTEN) { const b = knopf("", () => (aktiv === id ? window.scrollTo({ top: 0, behavior: "smooth" }) : wechsle(id)), "tab"), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), pf = document.createElementNS(NS, "path");
+    b.dataset.ziel = id; svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); pf.setAttribute("d", ZEICHEN[id]); svg.append(pf); b.append(svg, el("span", name)); tabs.append(b); }
+  const bau = (id) => { const c = id === "faehig" ? werkzeugBox : id === "skills" ? skillBox : sekt[id]; if (!c || !ansichten[id]) return; ansichten[id](c); };
   let neuZeit = 0; // Datenänderungen bündeln: höchstens alle 400 ms neu zeichnen
   // Während jemand in einem Bereich tippt, wird er nicht neu gezeichnet (jeder Werkzeugaufruf der KIs löst sonst ein Neuzeichnen aus und das Feld ist weg)
   const tippt = (b) => { const a = document.activeElement; return !!(a && b && b.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox"); };
@@ -217,8 +227,17 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     await fs.updateDoc(ref("ki-gedaechtnis"), new fs.FieldPath("knoten", v.behalte), bn, ...v.weg.flatMap((w) => [new fs.FieldPath("knoten", w), fs.deleteField()]), "kanten", neuK); };
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert ---- */
   const gedBox = el("section", "", "panel ged-box"), pflegeBox = el("div");
-  sekt.netz.append(gedBox, pflegeBox);
-  ansichten.netz = () => { if (!gedAb && aktiv === "netz") gedAb = zeigeGedaechtnis(gedBox, { fs, db, uid }); const box = pflegeBox; box.replaceChildren();
+  const gedWahl = el("div", "", "segment ged-wahl");
+  sekt.netz.append(gedWahl, gedBox, pflegeBox);
+  let gedZeig = "netz";
+  const zeigeGed = (was) => { gedZeig = was; if (aktiv === "netz") { bau("netz"); window.scrollTo(0, 0); window.dispatchEvent(new Event("resize")); } else wechsle("netz"); };
+  // Das Netz liegt am PC und Tablet auf dem Start, am Handy im Reiter „Gedächtnis“
+  const netzOrt = () => { if (handy.matches) sekt.netz.insertBefore(netzBox, gedBox); else sekt.start.insertBefore(netzBox, laeuftBox); window.dispatchEvent(new Event("resize")); };
+  netzOrt(); handy.addEventListener("change", netzOrt);
+  const zumNetz = () => { if (handy.matches) zeigeGed("netz"); else wechsle("start"); };
+  ansichten.netz = () => { sekt.netz.dataset.zeig = gedZeig;
+    gedWahl.replaceChildren(...[["Netz", "netz"], ["Liste", "liste"]].map(([n, w]) => knopf(n, () => zeigeGed(w), w === gedZeig ? "an" : "", { "aria-pressed": String(w === gedZeig) })));
+    if (!gedAb && aktiv === "netz") gedAb = zeigeGedaechtnis(gedBox, { fs, db, uid }); const box = pflegeBox; box.replaceChildren();
     { const vs = vorschlaege(); if (vs.length) { const d = el("details", "", "pflege"); d.open = pflegeOffen; d.ontoggle = () => { pflegeOffen = d.open; }; const sm = el("summary", "Gedächtnis aufräumen: " + vs.length + (vs.length === 1 ? " Vorschlag" : " Vorschläge")); d.append(sm);
       for (const v of vs) { const z = el("div", "", "zeile"), b = el("button", sicher === v.key ? "Wirklich?" : (v.art === "merge" ? "Zusammenführen" : "Entfernen"), "bar-knopf"); b.type = "button";
         b.onclick = async () => { if (sicher !== v.key) { sicher = v.key; neu(); return; } b.disabled = true; sicher = ""; try { await wende(v); } catch (e) { z.append(el("span", " Nicht möglich: " + (e && e.code ? e.code : e), "leise")); } };
@@ -241,7 +260,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Fähigkeiten (14.12.2026): Werkzeugliste des Servers, gruppiert, Status bereit / braucht Schlüssel ---- */
   let FA = null, FAfehler = "";
-  const faLaden = async () => { try { const r = await fetch("/api/faehigkeiten", { headers: { authorization: "Bearer " + await idToken() } }); const j = await r.json(); if (!r.ok) throw new Error(j.meldung || r.status); FA = j; FAfehler = ""; } catch (e) { FAfehler = e.message || String(e); } bau("faehig"); };
+  const faLaden = async () => { try { const r = await fetch("/api/faehigkeiten", { headers: { authorization: "Bearer " + await idToken() } }); const j = await r.json(); if (!r.ok) throw new Error(j.meldung || r.status); FA = j; FAfehler = ""; } catch (e) { FAfehler = e.message || String(e); } bau("faehig"); bau("skills"); };
+  /* ---- Skills: Anleitungen, die Claude selbst lädt ---- */
+  ansichten.skills = (c) => { const p = el("div", "", "fa");
+    if (!FA) p.append(el("p", FAfehler ? "Nicht ladbar: " + FAfehler : "Lädt …", "leise"));
+    else { const ul = el("ul", "", "liste skill-liste"); for (const s of FA.skills || []) { const li = el("li"); li.append(el("b", s.name), el("p", s.satz)); ul.append(li); }
+      p.append(el("p", (FA.skills || []).length + " Skills. Claude lädt den passenden von selbst.", "leise"), ul); }
+    c.replaceChildren(p); };
   ansichten.faehig = (inhalt) => { inhalt.replaceChildren();
     const p = el("div", "", "panel fa");
     p.append(el("h4", (FA ? FA.summe + " Werkzeuge" : "Werkzeuge")));
@@ -274,7 +299,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const hat = (t) => !q || String(t || "").toLowerCase().includes(q);
     for (const [id, n] of ANSICHTEN) if (hat(n)) l.push({ art: "Bereich", t: n, tu: () => wechsle(id) });
     for (const x of D.auf) if (q && hat((x.x || "") + " " + (x.e || "") + " " + (x.z || "") + " " + (x.p || ""))) l.push({ art: "Auftrag · " + (STAND[x.s || "offen"] || x.s), t: String(x.x || "").slice(0, 90), tu: () => { BF.q = q; BF.fertig = x.s === "erledigt"; wechsle("auf"); oeffneAuftrag(x.id); } });
-    for (const [id, k] of Object.entries((D.netz && D.netz.knoten) || {})) if (q && k && hat((k.n || "") + " " + (k.p || "") + " " + (k.typ || ""))) l.push({ art: "Gedächtnis · " + (k.typ || "Knoten"), t: String(k.n || id).slice(0, 90), tu: () => { wechsle("start"); netzBox.scrollIntoView({ block: "center" }); const g = netzBox.querySelector('input[placeholder^="Im Gedächtnis"]'); if (g) { g.value = k.n || id; g.dispatchEvent(new Event("input")); } } });
+    for (const [id, k] of Object.entries((D.netz && D.netz.knoten) || {})) if (q && k && hat((k.n || "") + " " + (k.p || "") + " " + (k.typ || ""))) l.push({ art: "Gedächtnis · " + (k.typ || "Knoten"), t: String(k.n || id).slice(0, 90), tu: () => { zumNetz(); netzBox.scrollIntoView({ block: "center" }); const g = netzBox.querySelector('input[placeholder^="Im Gedächtnis"]'); if (g) { g.value = k.n || id; g.dispatchEvent(new Event("input")); } } });
     return l.slice(0, 12);
   };
   const oeffneSchnell = () => {
@@ -294,7 +319,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   /* ---- Tasten ---- */
   const taste = (e) => { const t = e.target, schreibt = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
     if (e.key === "Escape") { if (schreibt) t.blur(); else schliesseSeite(); return; } if (schreibt || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".ui-decke")) return;
-    if (e.key === "n") { e.preventDefault(); wechsle("start"); ein.focus(); } else if (e.key === "/") { e.preventDefault(); wechsle("auf"); sq.focus(); } else if (e.key === "s") { e.preventDefault(); wechsle("start"); const g = netzBox.querySelector("input[type=search]"); if (g) g.focus(); } else if (/^[1-4]$/.test(e.key)) wechsle(ANSICHTEN[+e.key - 1][0]); };
+    if (e.key === "n") { e.preventDefault(); wechsle("start"); ein.focus(); } else if (e.key === "/") { e.preventDefault(); wechsle("auf"); sq.focus(); } else if (e.key === "s") { e.preventDefault(); zumNetz(); const g = netzBox.querySelector("input[type=search]"); if (g) g.focus(); } else if (/^[1-4]$/.test(e.key)) wechsle(ANSICHTEN[+e.key - 1][0]); };
   document.addEventListener("keydown", taste);
   /* ---- Daten live ---- */
   const fehler = (e) => { inhalt.prepend(el("p", "Nicht lesbar: " + e.code, "warn")); };
@@ -316,5 +341,5 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   if (etfWerte) oeffneKurs(etfWerte);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
-  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
+  return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); clearInterval(uhrId); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); handy.removeEventListener("change", netzOrt); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
 }

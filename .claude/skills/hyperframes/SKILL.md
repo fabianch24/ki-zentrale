@@ -1,6 +1,7 @@
 ---
 name: hyperframes
 description: Nutzen, um Videos oder Animationen aus Code zu bauen (HTML zu MP4), etwa Erklärfilm, App-Vorstellung, Store-Video oder Titel.
+kurz: Macht Videos aus Code. Startet für Erklärfilme, App-Vorstellungen oder Store-Videos.
 ---
 # HyperFrames
 Videos aus HTML von heygen-com/hyperframes (Apache-2.0). Geprüft am 27.12.2026 mit Version 0.10.78: 2-Sekunden-Video in 6 s gerendert.

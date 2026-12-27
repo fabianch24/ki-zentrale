@@ -1,6 +1,7 @@
 ---
 name: agent-browser
 description: Nutzen, um eine Webseite selbst zu bedienen (klicken, Formulare, Bildschirmfotos) mit dem Befehl agent-browser, wenn kein anderer Browser da ist oder Fabian ihn will.
+kurz: Bedient eine Webseite selbst, klickt und macht Bilder. Startet, wenn kein anderer Browser da ist.
 ---
 # Agent-Browser
 Befehlszeilen-Browser von vercel-labs/agent-browser (Apache-2.0). Geprüft am 27.12.2026 mit Version 0.45.1 in der Cloud-Umgebung: öffnen, Elemente lesen, klicken.

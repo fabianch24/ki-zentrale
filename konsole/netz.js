@@ -203,6 +203,13 @@ export function zeigeNetz(box, { fs, db, uid }) {
     for (const art of ["pointerup", "pointercancel"]) c.addEventListener(art, langAb);
     c.addEventListener("wheel", (ev) => { ev.preventDefault(); const z0 = blick.zoom, z1 = Math.max(0.4, Math.min(8, z0 * Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0016)))), m = lokal(ev), k = z1 / z0;
       blick.px = (m.x - B / 2) - (m.x - B / 2 - blick.px) * k; blick.py = (m.y - H / 2) - (m.y - H / 2 - blick.py) * k; blick.zoom = z1; ruhe(); zeichne(); }, { passive: false });
+    // Zwei Finger am Handy: auf- und zuziehen zoomt um die Mitte der Finger
+    let kneif = null;
+    const paar = (ev) => { const [a, b] = ev.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, ...lokal({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }) }; };
+    c.addEventListener("touchstart", (ev) => { if (ev.touches.length !== 2) return; zug = null; langAb(); kneif = { ...paar(ev), zoom: blick.zoom, px: blick.px, py: blick.py }; ruhe(); }, { passive: true });
+    c.addEventListener("touchmove", (ev) => { if (!kneif || ev.touches.length !== 2) return; ev.preventDefault(); const p = paar(ev), z = Math.max(0.4, Math.min(8, (kneif.zoom * p.d) / kneif.d)), k = z / kneif.zoom;
+      blick.px = p.x - B / 2 - (kneif.x - B / 2 - kneif.px) * k; blick.py = p.y - H / 2 - (kneif.y - H / 2 - kneif.py) * k; blick.zoom = z; ruhe(); zeichne(); }, { passive: false });
+    for (const art of ["touchend", "touchcancel"]) c.addEventListener(art, (ev) => { if (ev.touches.length < 2) kneif = null; });
     c.addEventListener("dblclick", () => { blick.zoom = 1; blick.px = 0; blick.py = 0; ruhe(); zeichne(); });
     c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const m = lokal(ev), x = m.x, y = m.y;
       let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(16, q.r + 6) && d < bd) { bd = d; best = id; } } waehle(best === Z.sel ? null : best, false); });

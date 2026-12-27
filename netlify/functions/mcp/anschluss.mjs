@@ -9,6 +9,7 @@
 import { mailSuchen, mailLesen, mailFristen, eingerichtet as mailDa } from "./unimail.mjs";
 import { skillHolen, dokuSuchen, dateiZuText, versteckt as versteckterText, kiWarnung, injektionHinweis, SKILL_QUELLEN } from "./anleitungen.mjs";
 import { istNeu, neueAnfrage } from "./skills-mcp.mjs";
+import SKILLS from "../../../kern/skills.mjs";
 import { erstelleGoogleSkripte, SKRIPTE as GOOGLE_SKRIPTE } from "./google-skripte.mjs";
 import { skripteSeite } from "./google-skripte-seite.mjs";
 import { erstelleFirebaseVerwaltung, APPS as FIREBASE_APPS } from "./firebase-verwaltung.mjs";
@@ -1267,7 +1268,9 @@ authM.onAuthStateChanged(auth, zeige);
     };
     const liste = WERKZEUGE.map((w) => { const f = FAEHIG[w.name], k = noetig(w.name), erster = String(w.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 160);
       return { name: w.name, titel: w.title || w.name, gruppe: f ? f[0] : "Weitere", satz: f ? f[1] : erster, bereit: !k, schluessel: k || "", aendert: !NUR_LESEN.has(w.name), hart: AENDERT_HART.has(w.name), info: KURZINFO[w.name] || (NUR_LESEN.has(w.name) ? "Nur lesen, nichts wird verändert." : "") }; });
-    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE }, { "cache-control": "no-store" });
+    return json(200, { gruppen: FAEHIG_REIHE.map((g) => ({ name: g, werkzeuge: liste.filter((x) => x.gruppe === g) })).filter((g) => g.werkzeuge.length), summe: liste.length, wege: WEGE,
+      // Für die Skills-Ansicht der Konsole: aus .claude/skills gebaut, neue erscheinen von selbst („kurz“ im Kopf der SKILL.md, sonst die Beschreibung)
+      skills: SKILLS.map((s) => ({ name: s.frontmatter.name, satz: s.frontmatter.kurz || s.frontmatter.description })) }, { "cache-control": "no-store" });
   }
   // Sofort abholen (ab 16.12.2026): Die Konsole ruft das nach dem Absenden eines Auftrags auf, damit kostenlose Aufträge nicht auf den 5-Minuten-Takt warten.
   let letzterSofort = 0;
@@ -2004,7 +2007,7 @@ dl{margin:0}dt{font-weight:700;margin-top:.7em}dd{margin:0 0 0 0;color:var(--mut
   }
   function konsoleSeite() {
     const nonce = b64u.an(crypto.getRandomValues(new Uint8Array(16)));
-    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Zentrale"><meta name="robots" content="noindex"><title>Konsole · KI-Zentrale</title><link rel="manifest" href="/konsole.webmanifest"><link rel="icon" href="/konsole-icon.svg" type="image/svg+xml"><meta name="theme-color" content="#0b0907"><link rel="modulepreload" href="/firebase/12.19.0/firebase-app.js"><link rel="modulepreload" href="/firebase/12.19.0/firebase-auth.js"><link rel="modulepreload" href="/firebase/12.19.0/firebase-firestore.js"><link rel="modulepreload" href="/konsole-seite.js"><link rel="preload" href="/schrift/syne-500-800.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/konsole.css"></head>
+    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Zentrale"><meta name="robots" content="noindex"><title>Konsole · KI-Zentrale</title><link rel="manifest" href="/konsole.webmanifest"><link rel="icon" href="/konsole-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/konsole-180.png"><meta name="theme-color" content="#0b0907"><link rel="modulepreload" href="/firebase/12.19.0/firebase-app.js"><link rel="modulepreload" href="/firebase/12.19.0/firebase-auth.js"><link rel="modulepreload" href="/firebase/12.19.0/firebase-firestore.js"><link rel="modulepreload" href="/konsole-seite.js"><link rel="preload" href="/schrift/syne-500-800.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/konsole.css"></head>
 <body><main id="inhalt"><p>Einen Moment …</p></main>
 <script nonce="${nonce}">/* Fehler sichtbar machen (Handy ohne Konsole): */ const zeigeFehler = (m) => { const p = document.createElement("p"); p.style.cssText = "color:#b3261e;font-size:.85rem;word-break:break-word"; p.textContent = "Fehler: " + m; document.body.append(p); }; addEventListener("error", (e) => zeigeFehler(e.message)); addEventListener("unhandledrejection", (e) => zeigeFehler(String((e.reason && e.reason.message) || e.reason)));</script>
 <script type="module" nonce="${nonce}">

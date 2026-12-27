@@ -1,6 +1,7 @@
 ---
 name: grill-me
 description: Von selbst nutzen, bevor etwas Großes neu beginnt (neue App, neues Projekt, großer Umbau) oder wenn Fabian „grill mich“ sagt. Nicht bei kleinen oder klar beschriebenen Aufträgen.
+kurz: Fragt dich aus, bis der Plan steht. Startet vor neuen Apps, großen Umbauten oder bei „grill mich“.
 ---
 # Grill me
 Nach mattpocock/skills (grill-me und grilling, Stand 23.12.2026, MIT, siehe LICENSE.txt), auf Deutsch angepasst.
