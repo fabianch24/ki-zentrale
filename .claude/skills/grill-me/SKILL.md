@@ -1,9 +1,13 @@
 ---
 name: grill-me
-description: Nur nutzen, wenn Fabian „grill mich“ oder „grill me“ sagt oder ausdrücklich ausgefragt werden will, bevor ein Plan steht.
+description: Von selbst nutzen, bevor etwas Großes neu beginnt (neue App, neues Projekt, großer Umbau) oder wenn Fabian „grill mich“ sagt. Nicht bei kleinen oder klar beschriebenen Aufträgen.
 ---
 # Grill me
 Nach mattpocock/skills (grill-me und grilling, Stand 23.12.2026, MIT, siehe LICENSE.txt), auf Deutsch angepasst.
+
+## Wann
+- **Von selbst** (Fabian, 27.12.2026): Er nennt etwas Großes, das neu beginnt, etwa „ich will ein neues Projekt zu Volleyball“, eine neue App oder einen großen Umbau. Dann kurz sagen „Lass uns erst den Plan machen“ und mit Runde 1 anfangen, noch nichts bauen.
+- **Nicht** bei kleinen oder klar beschriebenen Aufträgen: die ohne Rückfrage erledigen. Sagt Fabian „leg einfach los“, sofort aufhören und mit den Empfehlungen arbeiten.
 
 Ziel: Fabian so lange fragen, bis beide dasselbe meinen. Der Plan ist ein **Baum von Entscheidungen**: jede öffnet weitere.
 
