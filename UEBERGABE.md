@@ -81,7 +81,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 `.claude/skills/`: produkt-chef, eigenes-design, 3d-im-web, besser-werden; seit 27.12. (TikTok, Quellen geprüft) frontend-design, grill-me, hyperframes, agent-browser, find-skills. Fremde Skills liegen als geprüfte, feste Fassung mit Herkunft im Kopf der Datei, nicht als Live-Quelle. Claude Code lädt sie in diesem Repo selbst; überall sonst `skill_holen` mit quelle `fabianch24/ki-zentrale`. Neue Skills hier anlegen.
 
 ## Offen
-- Fabians Meinung zum KI-Team und zum hellen Aussehen (27.12.); am echten iPhone nicht geprüft.
+- Fabians Meinung zum KI-Team (27.12.). Helles Aussehen: am 28.12. bestätigt („Sieht gut aus“, Auftrag amy7aq6q33a).
 - Recherche (Jonas) antwortet auf deutsche Regelfragen teils falsch (28.12.: Google Play verlangt bei neuen privaten Konten 12 Tester über 14 Tage, Jonas behauptet „keine“; englisch gefragt stimmt es). Idee: Suchfrage englisch stellen und die offizielle Seite mit web_lesen lesen.
 
 ## Testanleitung (16.12.2026)
