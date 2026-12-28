@@ -414,6 +414,7 @@ const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")
 
 /* ---------- Die Zentrale ---------- */
 export function erstelle({ env, fetch: holen, material, projekt = null, plugins = [], jetzt = () => Date.now(), warte = (ms) => new Promise((r) => setTimeout(r, ms)), pruefeToken: tokenTest = null }) {
+  const envRoh = env; env = (k) => envRoh(k) || (k === "OPENROUTER_API_KEY" ? envRoh(k + "1") : envRoh(k)); // Fabians Variable heißt OPENROUTER_API_KEY1
   const ERF = Array.isArray(material.erfahrungen) ? material.erfahrungen : []; // ab 5.59, aus material/ki-lernen.json
   const erfahrung = (text, fach) => erfahrungenText(erfahrungenFuer(ERF, text, { fach: fach && fach.length ? fach : null }));
   const index = baueIndex(material), projektIndex = projekt ? baueIndex(projekt) : null, projektName = env("FIREBASE_PROJEKT") || "ki-zentrale-e6dc0";
@@ -544,6 +545,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
   /* --- Ein Modell fragen --- */
   async function sende(id, modell, anfrage, ms, probe) {
     const m = probe ? { ...MODELLE[id], extra: probe } : MODELLE[id], a = ANBIETER[m.anbieter], key = env(a.schluessel), mitExtra = m.extra && (probe || !ohneExtra.has(id));
+    if (a.nur && !a.nur.test(modell)) throw new Fehler(400, "keinmodell"); // OpenRouter: nur „:free“, nie etwas Bezahltes
     // Denkstufe (afb 2 und 3): mehr Denkaufwand bei Modellen, die das können (GPT-OSS: reasoning_effort, Gemini: thinkingLevel)
     let extra = mitExtra ? m.extra : null;
     if (anfrage.denken && mitExtra && !probe) {

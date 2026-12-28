@@ -1900,7 +1900,7 @@ authM.onAuthStateChanged(auth, zeige);
   // Stand eines Projekts für die Projektmanager: „Offen“ aus der Übergabe des Repos, dazu Fristen und Aufträge aus dem Gedächtnis
   async function projektStand(p, A) {
     const teile = [];
-    if (p !== "studium") try { const t = String(await werkzeug("repo_lesen", { repo: p, pfad: "UEBERGABE.md" }, A)), i = t.search(/^(\s*\d+[\t |:]+)?## Offen/m); if (i >= 0) { const rest = t.slice(i + 3), j = rest.search(/\n(\s*\d+[\t |:]+)?## /); teile.push("Offen laut Übergabe:\n" + text(t.slice(i, j < 0 ? undefined : i + 3 + j), 2500)); } } catch (e) { /* ohne Übergabe weiter */ }
+    if (p !== "studium") try { const t = String(await werkzeug("repo_lesen", { repo: p, pfad: "UEBERGABE.md" }, A)), i = t.search(/^(\s*\d+│)?## Offen/m); if (i >= 0) { const rest = t.slice(i + 3), j = rest.search(/\n(\s*\d+│)?## /); teile.push("Offen laut Übergabe:\n" + text(t.slice(i, j < 0 ? undefined : i + 3 + j), 2500)); } } catch (e) { /* ohne Übergabe weiter */ }
     try { teile.push(text(await werkzeug("tagesstart", p === "studium" ? { voll: true } : { projekt: p, voll: true }, A), 2000)); } catch (e) { /* ohne Fristen weiter */ }
     return teile.join("\n\n");
   }
@@ -1984,8 +1984,8 @@ authM.onAuthStateChanged(auth, zeige);
         if (p.id === "paul" && mailDa(env) && /mail|post|schreib|antwort|neu|dozent|frist|wichtig/i.test(frage)) holer.push(hole("Neueste Uni-Mails", () => mailSuchen({ tage: zeitraum(frage), anzahl: 25 }, env, imap), 3500));
         if (p.id === "mila" && (lang || /erklär|was ist|unterschied/i.test(frage))) holer.push(hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage.slice(0, 300), anzahl: 4 }, A), 5000));
         if (p.proj && !sorge && /stand|nächste|offen|läuft|plan|projekt|fertig|neu|problem|frist/i.test(frage)) holer.push(hole("Stand des Projekts (nur was hier steht, gilt)", () => projektStand(p.proj, A), 4500));
-        if (PROJEKTBEZUG.test(frage)) holer.push(hole("Aus der Projekt-Doku", () => werkzeug("projekt_suchen", { suche: frage.slice(0, 200), anzahl: 3 }, A), 2500));
-        if (lang && p.id !== "paul") holer.push(hole("Aus dem Gedächtnis", () => werkzeug("gedaechtnis_suchen", { suche: frage.slice(0, 200), anzahl: 4 }, A), 1200));
+        if (!p.proj && PROJEKTBEZUG.test(frage)) holer.push(hole("Aus der Projekt-Doku", () => werkzeug("projekt_suchen", { suche: frage.slice(0, 200), anzahl: 3 }, A), 2500));
+        if (lang && p.id !== "paul" && !p.proj) holer.push(hole("Aus dem Gedächtnis", () => werkzeug("gedaechtnis_suchen", { suche: frage.slice(0, 200), anzahl: 4 }, A), 1200));
         if (!sorge && p.web && (/such|recherch|aktuell|preis|kostet|kosten|neu(?:e|es|er|este)|vergleich|gibt es|internet|finde|wie viel|welche/i.test(frage))) holer.push(hole("Internetsuche", async () => { const s = await netzWissen(frage, jetzt() + 20000); netz = true; return s.text + (s.quellen.length ? "\nQuellen:\n" + s.quellen.join("\n") : ""); }, 6000));
         await Promise.all(holer);
       }
