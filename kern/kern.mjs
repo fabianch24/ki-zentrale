@@ -90,7 +90,8 @@ const ROLLEN = {
   // Team der Konsole (28.12.2026, an echten Aufträgen verglichen): Gemini Flash liefert klar die brauchbarsten Ergebnisse, braucht aber rund 11 s und fällt öfter aus; dann GPT-OSS 120B.
   // Im Gespräch zählt das Tempo: Flash-Lite und GPT-OSS antworten in etwa einer Sekunde, Flash-Lite klingt natürlicher.
   team: ["gemini-flash", "groq-gpt", "cf-gpt", "gemini-lite", "or-glm", "cf-nemotron", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
-  chat: ["gemini-lite", "groq-gpt", "cf-gpt", "groq-qwen", "cerebras-gpt", "mistral", "gemini-flash", "eigen"],
+  // GPT-OSS zuletzt: Es lehnt freche Fragen an die Figuren steif ab („nicht relevant für unsere Arbeit“, 28.12.2026)
+  chat: ["gemini-lite", "gemini-flash", "cf-gemma", "groq-qwen", "mistral", "cf-llama", "cf-nemotron", "groq-gpt", "cf-gpt", "cerebras-gpt", "eigen"],
   // Je nach Mitarbeiter (Feld stil in team.mjs): stark = beste Texte und Entscheidungen, code = Zeichnen (SVG), schnell = kurze Planung
   stark: ["gemini-flash", "or-glm", "cf-nemotron", "or-nemotron", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   code: ["gemini-flash", "or-glm", "cf-glm", "groq-qwen", "cf-nemotron", "groq-gpt", "gemini-lite", "cf-gpt", "mistral", "eigen"],
