@@ -82,6 +82,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 
 ## Offen
 - Fabians Meinung zum KI-Team und zum hellen Aussehen (27.12.); am echten iPhone nicht geprüft.
+- Recherche (Jonas) antwortet auf deutsche Regelfragen teils falsch (28.12.: Google Play verlangt bei neuen privaten Konten 12 Tester über 14 Tage, Jonas behauptet „keine“; englisch gefragt stimmt es). Idee: Suchfrage englisch stellen und die offizielle Seite mit web_lesen lesen.
 
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
