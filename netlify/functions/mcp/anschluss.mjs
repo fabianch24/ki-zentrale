@@ -14,6 +14,7 @@ import { erstelleGoogleSkripte, SKRIPTE as GOOGLE_SKRIPTE } from "./google-skrip
 import { skripteSeite } from "./google-skripte-seite.mjs";
 import { erstelleFirebaseVerwaltung, APPS as FIREBASE_APPS } from "./firebase-verwaltung.mjs";
 import { firebaseSeite } from "./firebase-seite.mjs";
+import { starteClaude } from "./claude-start.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
 import { TEAM, person, zuteilen, zustaendig, anweisungFuer, rueckfrage, ohneVerlauf, kollegen, weitergabe, mitZuarbeit, letzteAufgabe, uebernehme, stelleSauber, nameSauber } from "../../../kern/team.mjs";
 import { auftragSystem, chatSystem, bewerbungSystem, stelleSystem, chatTeile, verlaufFuer } from "../../../kern/gespraech.mjs";
@@ -227,7 +228,7 @@ WERKZEUGE.push(
 WERKZEUGE.push(
   { name: "auftraege_lesen", title: "Aufträge aus der Konsole lesen",
     description: "Aufträge aus der Konsole (Kennung, für wen, Stand, Text, Vorarbeit). Standard: offene und Rückfragen. Erst mit auftrag_melden (arbeit) übernehmen, am Ende erledigt mit ergebnis und beleg.",
-    inputSchema: { type: "object", properties: { alle: { type: "boolean", description: "Auch laufende und erledigte zeigen." }, fuer: { type: "string", enum: ["claude", "codex", "gemini"], description: "Nur Aufträge für diese KI und für egal." } } } },
+    inputSchema: { type: "object", properties: { alle: { type: "boolean", description: "Auch laufende und erledigte zeigen." }, fuer: { type: "string", enum: ["claude", "codex", "gemini"], description: "Nur Aufträge für diese KI und für egal." }, kennung: { type: "string", description: "Nur dieser eine Auftrag, mit vollem Text." } } } },
   { name: "auftrag_melden", title: "Auftrag übernehmen oder abschließen",
     description: "Setzt den Stand eines Konsolen-Auftrags: arbeit (übernommen), frage (Rückfrage an Fabian, in ergebnis formulieren), erledigt (mit kurzem ergebnis, Links willkommen). Fabian sieht es sofort in der Konsole.",
     inputSchema: { type: "object", properties: { kennung: { type: "string" }, stand: { type: "string", enum: ["arbeit", "frage", "erledigt"] }, ergebnis: { type: "string" }, wer: { type: "string", description: "Wer meldet, z. B. Claude oder Codex." }, beleg: { type: "string", description: "Beleg für erledigt: Commit-Link, Testergebnis, Datei (ohne Beleg gilt der Auftrag in der Konsole als unbelegt)." }, optionen: { type: "array", items: { type: "string" }, maxItems: 3, description: "Nur bei frage: bis zu drei kurze Antworten, die Fabian mit einem Klick wählt." }, ansehen: { type: "boolean", description: "false bei reinen Proben: erscheint nicht auf Fabians Startseite." }, uebergabe: { type: "string", description: "Übergabepaket für die nächste KI, höchstens 1000 Zeichen: Ziel, Stand, nächster Schritt, Fallen, Verweise." } }, required: ["kennung", "stand"] } });
@@ -953,9 +954,9 @@ authM.onAuthStateChanged(auth, zeige);
       const gelernt = await gelernteRegeln(a, tok, arg.fuer); // zuerst: kennt danach auch selbst Eingestellte
       if (!r.ok) throw new Error("Aufträge nicht lesbar (Firestore " + r.status + ").");
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
-      const liste = Object.entries(m).filter(([, x]) => x && !x.weg && (arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
+      const liste = Object.entries(m).filter(([_id, x]) => x && !x.weg && (arg.kennung ? String(arg.kennung).trim() === _id : arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
         .sort((x, y) => (x[1].t || 0) - (y[1].t || 0));
-      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + (person(x.ma) && x.ma !== x.an ? " (" + person(x.ma).name + ((x.st || []).length ? ", Zuarbeit: " + x.st.map((s) => (person(s) || { name: s }).name).join(", ") : "") + ")" : "") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC\n  " + String(x.x || "").slice(0, 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "") + (x.v ? "\n  Vorarbeit (automatisch, ungeprüft): " + String(x.v).slice(0, 1800) : "")).join("\n") + gelernt : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + (person(x.ma) && x.ma !== x.an ? " (" + person(x.ma).name + ((x.st || []).length ? ", Zuarbeit: " + x.st.map((s) => (person(s) || { name: s }).name).join(", ") : "") + ")" : "") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC · " + (x.wer0 ? "angelegt von einer KI" : /^(mb|fw|wp|gw|gv)\d/.test(id) ? "Automatik" : "von Fabian") + "\n  " + String(x.x || "").slice(0, arg.kennung ? 8000 : 2000).replace(/\n/g, "\n  ") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "") + (x.v ? "\n  Vorarbeit (automatisch, ungeprüft): " + String(x.v).slice(0, 1800) : "")).join("\n") + gelernt : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
     }
     if (name === "lernkarten") {
       const thema = text(arg.thema, 120).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim(); if (!thema) throw new Error("thema fehlt");
@@ -1332,7 +1333,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (env("GEMINI_ARBEITER") === "aus") return json(200, { meldung: "Gemini-Arbeiter ist ausgeschaltet." });
     if (jetzt() - letzterSofort < 8000) return json(200, { meldung: "läuft gerade" });
     letzterSofort = jetzt();
-    try { return json(200, { meldung: await arbeiter(50000) }); } catch (e) { return json(200, { meldung: "Fehler: " + meldung(e) }); }
+    const info = {}; try { const m = await arbeiter(50000, info); return json(200, { meldung: m, ...(info.claude ? { claude: info.claude } : {}) }); } catch (e) { return json(200, { meldung: "Fehler: " + meldung(e) }); }
   }
   // Selbsttest (ab 16.12.2026): Die Konsole ruft nacheinander GET /api/selbsttest?w=<werkzeug> auf. Der Server führt dieses eine lesende Werkzeug mit einer Mini-Aufgabe aus
   // (Zugang aus dem gemerkten Ausweis) und meldet ok, Dauer, Länge. Kein Token von Hand nötig. Schreibende Werkzeuge werden nie aufgerufen.
@@ -1961,7 +1962,7 @@ authM.onAuthStateChanged(auth, zeige);
     } catch (e) { return json(502, { meldung: "Gerade antwortet kein Modell. Versuch es gleich noch einmal." }); }
   }
   // sofort: 50 Sekunden (Netlify erlaubt 60), geplanter Takt: 25 (erlaubt 30). Übergaben laufen im selben Durchgang weiter.
-  async function arbeiter(dauer = 25000) {
+  async function arbeiter(dauer = 25000, info = {}) {
     if (!speicher) return "kein Speicher";
     const roh = await speicher.lies("zugang"); if (!roh) return "noch kein Zugang gemerkt (ein Claude-Aufruf genügt)";
     // Sperre gegen doppelte Läufe (geplanter Takt und „sofort“ gleichzeitig): ein Lauf in den letzten 40 Sekunden genügt (Blobs sind nicht streng sofort sichtbar, darum nur eine Entschärfung).
@@ -1974,6 +1975,9 @@ authM.onAuthStateChanged(auth, zeige);
       body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: { mapValue: { fields: Object.fromEntries(Object.entries(felder).map(([k, v]) => [k, zuFirestore(v)])) } } } } } } }), signal: AbortSignal.timeout(6000) }); return r.ok; };
     let getan = 0;
     const A = { rt, uid, wer: "gemini" };
+    // Claude zuerst (dauert Sekunden), am Ende noch einmal für alles, was erst in diesem Lauf an Claude ging
+    const claude = async () => { try { const t = await starteClaude({ auftraege: m, schreibe, holen, env, speicher, jetzt, tag: tagDe(jetzt()), ende }); if (t) info.claude = t; } catch (e) { /* nächster Lauf */ } };
+    await claude();
     // Kontext aus Gedächtnis und Projekt-Doku (kostenlos, ohne Modell): macht Antworten schlauer und spart Claude das Suchen
     const kontext = async (t) => { const q = text(t, 200); let k = ""; try { k += "Gedächtnis:\n" + (await werkzeug("gedaechtnis_suchen", { suche: q, anzahl: 5 }, A)).slice(0, 1400); } catch (e) { /* Zugabe */ }
       try { const d = await werkzeug("projekt_suchen", { suche: q, anzahl: 3 }, A); if (!/^Nichts gefunden|^Nicht verfügbar/.test(d)) k += "\n\nProjekt-Doku:\n" + d.slice(0, 1400); } catch (e) { /* Zugabe */ } return k.trim(); };
@@ -2000,7 +2004,7 @@ authM.onAuthStateChanged(auth, zeige);
       try {
         for (const [id, x] of Object.entries(m)) if (x && !x.weg && x.s === "erledigt" && x.rh && /^[a-z][a-z0-9]{3,30}$/.test(id) && jetzt() - (x.te || x.t || 0) > (x.rh === "woechentlich" ? 6.9 : 0.95) * 864e5) {
           const nid = "w" + jetzt().toString(36) + Math.random().toString(36).slice(2, 4);
-          if (await schreibe(id, { rh: "" })) await neuerAuftrag(nid, { x: String(x.x || "").split(/\n\n(?=Zuarbeit von |Bisheriges Ergebnis: )/)[0], an: x.an || "auto", s: "offen", t: jetzt(), rh: x.rh, ...(x.ma ? { ma: (x.st || [])[0] || x.ma } : {}), ...(x.p ? { p: x.p } : {}) });
+          if (await schreibe(id, { rh: "" })) await neuerAuftrag(nid, { x: String(x.x || "").split(/\n\n(?=Zuarbeit von |Bisheriges Ergebnis: )/)[0], an: x.an || "auto", s: "offen", t: jetzt(), rh: x.rh, ...(x.ma ? { ma: (x.st || [])[0] || x.ma } : {}), ...(x.wer0 ? { wer0: x.wer0 } : {}), ...(x.p ? { p: x.p } : {}) });
         }
         // Aufräumen: erledigte Aufträge nach 30 Tagen und ausgeblendete nach 7 Tagen entfernen (das Firestore-Dokument darf höchstens 1 MB groß werden); höchstens 10 je Lauf
         let weg = 0;
@@ -2061,10 +2065,11 @@ authM.onAuthStateChanged(auth, zeige);
     const gelernt = await teamLesen(uid, tok);
     // Was Fabian selbst geschickt hat, kommt vor der Automatik
     const auto = (id) => /^(mb|fw|wp|gw|gv)\d/.test(id), schlange = Object.entries(m).filter(([, y]) => y && !y.weg && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => auto(p[0]) - auto(q[0]) || (p[1].t || 0) - (q[1].t || 0));
+    const anClaude = [];
     while (schlange.length) {
       const [id, x] = schlange.shift();
       if (!/^[a-z][a-z0-9]{3,30}$/.test(id)) continue;
-      if (x.an === "auto") { const z = route(x.x), wer = z === "claude" ? "claude" : zuteilen(x.x); x.ma = wer; await schreibe(id, { an: z, ma: wer, r: "automatisch an " + person(wer).name }); if (z !== "gemini") continue; }
+      if (x.an === "auto") { const z = route(x.x), wer = z === "claude" ? "claude" : zuteilen(x.x); x.ma = wer; await schreibe(id, { an: z, ma: wer, r: "automatisch an " + person(wer).name }); if (z !== "gemini") { if (z === "claude") anClaude.push(id); continue; } }
       if (jetzt() > ende - 14000 || getan >= 4) break;
       const ma = zustaendig(x), frei = person(ma).wer === "frei" ? ma : "klara";
       if (!(await schreibe(id, { s: "arbeit", wer: "Gemini", ma: frei }))) continue;
@@ -2096,7 +2101,7 @@ authM.onAuthStateChanged(auth, zeige);
         const quellen = netz ? netz.quellen : []; if (netz) kon = netz.text + (kon ? "\n\n" + kon : "");
         const r = await I.rolle(I.ROLLEN.team, { system: auftragSystem(frei, gelernt, x, team), nachrichten: [{ rolle: "user", text: text(x.x, 8000) + (kon ? (netz ? "\n\n[Hintergrund:]\n" : "\n\n[Hintergrund aus Fabians Gedächtnis und Doku, nur nutzen wenn passend:]\n") + kon : "") }], max: 1800, temperatur: netz ? 0.2 : 0.5 }, { ende: ende - 2500, wer: "besitzer" });
         const weiter = /^\W{0,3}AN_CLAUDE:?\s*/.exec(String(r.text || ""));
-        if (weiter) { await schreibe(id, { s: "offen", an: "claude", wer: "", r: "Gemini kann das nicht, jetzt für Claude: " + text(String(r.text).slice(weiter[0].length), 200) }); await schreibe(id, { ma: "claude" }); await handyMelden("Auftrag wartet auf Claude", text(x.x, 80)); continue; }
+        if (weiter) { await schreibe(id, { s: "offen", an: "claude", wer: "", r: "Gemini kann das nicht, jetzt für Claude: " + text(String(r.text).slice(weiter[0].length), 200) }); await schreibe(id, { ma: "claude" }); anClaude.push(id); await handyMelden("Auftrag wartet auf Claude", text(x.x, 80)); continue; }
         const fr = rueckfrage(r.text);
         if (fr) { await schreibe(id, { s: "frage", wer: person(frei).name, e: fr.frage, op: fr.op, nd: "", te: jetzt() }); getan++; await handyMelden("Frage von " + person(frei).name, fr.frage); continue; }
         const wg = weitergabe(r.text, team); if (wg) r.text = wg.rest || r.text;
@@ -2106,6 +2111,8 @@ authM.onAuthStateChanged(auth, zeige);
         await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), z: zk || "", op: [], vd: "", nd: "", pr, b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++; await handyMelden("Auftrag erledigt (Gemini)", text(x.x, 80));
       } catch (e) { { const f = (x.f || 0) + 1; await schreibe(id, { s: "offen", f, e: "Gemini konnte nicht antworten: " + meldung(e), ...(f >= 3 ? { an: "claude", ma: "claude", r: "Gemini ist dreimal gescheitert, jetzt für Claude" } : {}) }); } }
     }
+    for (const id of anClaude) if (m[id]) m[id].an = "claude";
+    if (anClaude.length) await claude();
     try { await speicher.schreib("arbeiterlauf", "0"); } catch (e) { /* läuft ab */ }
     return getan + " Aufträge beantwortet, " + vor + " vorbereitet" + (briefing ? ", Morgenbriefing erstellt" : "") + (wacht ? ", Wächter: " + wacht + " neu" : "");
   }
@@ -2170,7 +2177,7 @@ dl{margin:0}dt{font-weight:700;margin-top:.7em}dd{margin:0 0 0 0;color:var(--mut
 <h2>Einen Auftrag anlegen</h2><ol><li>Konsole öffnen (Anmeldung mit Google).</li><li>Unter „Neuer Auftrag“ den Text schreiben oder mit + eine Vorlage wählen.</li><li>Auf <b>Automatisch</b> lassen, dann sucht der Server die passende Person aus dem Team, oder selbst eine wählen.</li><li>Optional Projekt und Wiederholung (täglich, wöchentlich) wählen, dann „Auftrag senden“ (oder Strg+Enter).</li><li>Fragen und fertige Ergebnisse stehen auf dem Start: antworten, „Passt so“ oder „Nachbessern“. Mit „Ab jetzt immer so“ lernt die Person es dauerhaft.</li></ol>
 <h2>Das Team</h2><dl>${TEAM.map((m) => `<dt>${esc(m.name)}, ${esc(m.rolle)}</dt><dd>${esc(m.kann)}</dd>`).join("")}</dl>
 <h2>Tasten</h2><p><code>n</code> neuer Auftrag, <code>/</code> Aufträge suchen, <code>s</code> Gedächtnis suchen, <code>Esc</code> Feld verlassen.</p>
-<h2>Automatik im Hintergrund</h2><ul><li>Alle 5 Minuten (und sofort nach dem Senden) arbeitet der Server offene kostenlose Aufträge ab.</li><li>Täglich: Morgenbriefing aus Fristen, Aufträgen und neuen Uni-Mails.</li><li>Fristen in den nächsten 3 Tagen werden zu Aufträgen mit Checkliste.</li><li>Montags: Wochenplan, Gedächtnis-Wartung (nur Meldung), Verdichten langer Knoten und eine Sicherung.</li></ul>
+<h2>Automatik im Hintergrund</h2><ul><li>Alle 5 Minuten (und sofort nach dem Senden) arbeitet der Server offene kostenlose Aufträge ab.</li><li>Aufträge an Claude, die du selbst schickst, startet der Server über dein Claude-Abo, höchstens fünf am Tag.</li><li>Täglich: Morgenbriefing aus Fristen, Aufträgen und neuen Uni-Mails.</li><li>Fristen in den nächsten 3 Tagen werden zu Aufträgen mit Checkliste.</li><li>Montags: Wochenplan, Gedächtnis-Wartung (nur Meldung), Verdichten langer Knoten und eine Sicherung.</li></ul>
 <h2>Prüfen und sichern</h2><ul><li><b>Selbsttest</b> (Konsole, rechte Spalte): prüft alle lesenden Werkzeuge mit einem Klick.</li><li><b>Sicherung laden</b>: Gedächtnis und Aufträge als JSON-Datei.</li></ul>
 <h2>Anschlüsse für KIs</h2><p>Vollständig: <code>${esc(origin)}/mcp</code> · Nur Kernwerkzeuge (kleinere Liste, spart Tokens): <code>${esc(origin)}/mcp/klein</code></p>
 <h2>Werkzeuge (${WERKZEUGE.length})</h2>${gruppen.map(([g, l]) => `<h3>${esc(g)}</h3><dl>${l.map((w) => `<dt>${esc(w.name)}</dt><dd>${esc((FAEHIG[w.name] || [])[1] || String(w.description || "").split(/(?<=[.!?])\s/)[0])}</dd>`).join("")}</dl>`).join("")}

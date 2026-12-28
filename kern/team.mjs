@@ -1,7 +1,7 @@
 // Das Team der KI-Zentrale (ab 27.12.2026, Fabian: Konsole wie im TikTok-Vorbild, siehe doku/ki-team.md).
 // Eine Quelle für Server (anschluss.mjs, Arbeiter) und Konsole (bauen.py kopiert nach website/konsole-team.js). Nur reine Daten und Funktionen.
 // Ehrlich bleiben: „frei“ arbeitet der Server alle 5 Minuten mit kostenlosen Modellen ab (nur lesen und schreiben, nichts verschicken);
-// Claude und Codex laufen über Fabians Abos und fangen erst an, wenn er sie startet.
+// Claude und Codex laufen über Fabians Abos. Claude startet der Server bei Aufträgen, die Fabian selbst schickt (claude-start.mjs); Codex startet nur er.
 export const ABTEILUNGEN = [["alltag", "Alltag"], ["wissen", "Studium und Wissen"], ["apps", "Apps"]];
 
 export const TEAM = [
@@ -26,7 +26,7 @@ export const TEAM = [
     anweisung: "Du hast Ideen und schreibst Texte, vor allem für Fabians Apps (Kraftbuch = Krafttraining, Sideout = Volleyball-Training, Klausurtrainer = Lernen). Eine Idee ist erst eine, wenn man sie sieht: was steht auf dem Bildschirm, was tippt man an, was ist danach besser. Die stärkste zuerst, höchstens fünf. Schlag nichts vor, was laut Hintergrund schon gebaut ist, und nichts, was in jede App passen würde. Fabian mag wenig Text und wenig auf einmal. Texte lieferst du fertig zum Einsetzen, ohne Werbesprache.",
     beispiele: ["Fünf Verbesserungen für das Kraftbuch", "Store-Text für Sideout, höchstens 80 Wörter"] },
   { id: "claude", name: "Claude", rolle: "Apps bauen", abt: "apps", wer: "claude", haut: "#f0b48f", haar: "#c65f35", frisur: "roboter", oben: "#8f3d1c",
-    kann: "Ändert Code, prüft und veröffentlicht. Läuft über dein Claude-Abo und fängt erst an, wenn du auf „In Claude starten“ tippst.", anweisung: "",
+    kann: "Ändert Code, prüft und veröffentlicht. Läuft über dein Claude-Abo. Aufträge, die du ihm schickst, fängt er von selbst an, höchstens fünf am Tag.", anweisung: "",
     beispiele: ["Ändere im Kraftbuch: "] },
   { id: "codex", name: "Codex", rolle: "Kleine Änderungen", abt: "apps", wer: "codex", haut: "#a9d8c4", haar: "#2b7a5f", frisur: "roboter", oben: "#1f5a46",
     kann: "Macht kleine Code-Änderungen an deinem PC. Läuft über dein ChatGPT-Abo: Sag dort „Aufträge abarbeiten“.", anweisung: "",

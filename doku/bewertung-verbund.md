@@ -1,5 +1,7 @@
 # Bewertung: KIs verbinden und Claude-Nutzung sparen (13.12.2026, Nachtsitzung)
 
+**Überholt seit 28.12.2026:** Einen Server braucht es nicht, Claude startet über eine offizielle Startadresse (doku/ki-team.md, Punkt 18).
+
 ## 1. Lohnt sich ein Verbund aus Claude, Codex und Gemini?
 Ehrlich: eher nicht als Dauerbetrieb. Gründe:
 - Der größte Nutzen ist schon da: gemeinsames Gedächtnis, Repo-Zugriff, Unterlagen und kostenlose Modelle über einen Connector. Das braucht keine Warteschlange.
