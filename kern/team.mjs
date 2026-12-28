@@ -110,8 +110,8 @@ export function uebernehme(m) {
   for (const p of STAMM) { const g = d[p.id] || {}; if (g.weg && kuendbar(p.id)) continue; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}), ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }); }
   const eigene = Object.entries(d).filter(([id, g]) => /^n[a-z0-9]{3,20}$/.test(id) && g && g.s && !g.weg).map(([id, g]) => { const s = stelleSauber({ ...g.s, ...(g.g || {}), name: g.n || g.s.name }); return s && { id, wer: "frei", eigen: true, ...s, ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }; }).filter(Boolean).slice(0, EIGENE_MAX);
   neu.splice(neu.findIndex((p) => p.id === "codex"), 0, ...eigene);
-  // Gehalt ist Spielgeld mit Wirkung: ab GEHALT_STARK die besten Modelle (wenn nichts anderes eingestellt ist) und Vorrang in der Schlange
-  for (const p of neu) if (p.wer === "frei") { const g = d[p.id] || {}; p.geld = Number(g.geld) || GEHALT_START; if (p.geld >= GEHALT_STARK && !STILE.includes(g.mo) && p.stil !== "code") p.stil = "stark"; }
+  // Gehalt ist Spielgeld mit Wirkung: ab GEHALT_STARK Vorrang in der Schlange (die besten Modelle haben seit 28.12.2026 alle)
+  for (const p of neu) if (p.wer === "frei") { const g = d[p.id] || {}; p.geld = Number(g.geld) || GEHALT_START; }
   TEAM.splice(0, TEAM.length, ...neu); return TEAM;
 }
 export const GEHALT_START = 2000, GEHALT_STARK = 3000;
