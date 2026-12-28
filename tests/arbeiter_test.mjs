@@ -67,6 +67,15 @@ blobs.arbeiterlauf = String(Date.now()); ok((await A.arbeiter()).includes("läuf
 doc.eintraege.zfen = { x: "Mach das Fenster auf", an: "auto", s: "offen", t: 2 };
 blobs.arbeiterlauf = "0"; await A.arbeiter();
 ok(e.zfen.s === "offen" && e.zfen.an === "claude" && /Fenster am PC öffnen/.test(e.zfen.r), "Gemini kann es nicht: Auftrag geht an Claude statt als erledigt zu gelten");
+{ // Claude-Start im ganzen Lauf: „automatisch“ geht an Claude und startet im selben Durchgang, von einer KI Angelegtes nicht
+  const rufe = [], v = { CLAUDE_START_URL: "https://api.anthropic.com/v1/claude_code/routines/trig_01Abc/fire", CLAUDE_START_TOKEN: "nur-fuer-den-test-1234567890" };
+  const B = erstelleAnschluss({ env: (k) => v[k] || "x", holen: async (u, o) => String(u).startsWith("https://api.anthropic.com/") ? (rufe.push(JSON.parse(o.body).text), new Response(JSON.stringify({ claude_code_session_url: "https://claude.ai/code/session_01Xyz" }), { status: 200 })) : holen(u, o), zentrale, material: {}, projekt: {}, firebase: FIREBASE, speicher });
+  const merk = doc.eintraege; doc.eintraege = { b1abc: { x: "Ändere im Repo kraftbuch die Pausenuhr", an: "auto", s: "offen", t: Date.now() }, b2abc: { x: "für Claude", an: "claude", s: "offen", t: Date.now(), wer0: "claude" } };
+  blobs.arbeiterlauf = "0"; const info = {}; await B.arbeiter(50000, info); const d = doc.eintraege;
+  ok(rufe.join() === "Auftrag b1abc" && d.b1abc.an === "claude" && d.b1abc.cs && d.b1abc.cl && !d.b2abc.cs && info.claude === "Claude fängt an.", "Claude-Start: automatisch zugeteilt und gleich gestartet, KI-Auftrag wartet auf Fabian: " + rufe.join());
+  const t = await B.intern.werkzeug("auftraege_lesen", { kennung: "b1abc" }, zg), t2 = await B.intern.werkzeug("auftraege_lesen", { kennung: "b2abc" }, zg);
+  ok(/^1 Aufträge/.test(t) && /von Fabian/.test(t) && /angelegt von einer KI/.test(t2), "auftraege_lesen: ein einzelner Auftrag mit Herkunft");
+  doc.eintraege = merk; }
 ok(e.a8abc.s === "erledigt" && /Wochenplan/.test(e.a8abc.b), "Vorlage Wochenplan: Auftrag wird mit dem Werkzeug wochenplan beantwortet");
 const lk = await A.intern.werkzeug("lernkarten", { thema: "Morpheme", text: "Ein Morphem ist die kleinste bedeutungstragende Einheit (Folie 26).", anzahl: 5 }, zg);
 ok(/^1 Karten/.test(lk) && /Was ist ein Morphem/.test(lk) && /"ungeprueft":true/.test(lk), "lernkarten: JSON aus der Modellantwort, leere Karten verworfen");

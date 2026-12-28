@@ -153,7 +153,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const weitergeben = (x) => { const von = person(zustaendig(x)), b = blatt({ titel: "Weitergeben" }), wer = el("div", "", "wahlen"), t = el("textarea", "", "", { rows: "3", placeholder: "Was soll damit passieren? Zum Beispiel: Mach daraus Karteikarten", "aria-label": "Aufgabe" }), m = el("p", "", "leise", { role: "status" }); let an = "";
     const los = knopf("Weitergeben", async () => { const v = t.value.trim().replace(/\s*\n\s*/g, " "); if (!an) { m.textContent = "Wähle zuerst, wer weitermacht."; return; } if (!v) { t.focus(); return; } los.disabled = true;
       const p = person(an);
-      try { await aendere(x.id, { x: mitZuarbeit(kopfText(x.x, 2500), von.id, x.e, an, v), s: "offen", an: p.wer === "frei" ? "gemini" : p.wer, ma: an, st: [...(x.st || []), von.id].slice(-6), te: Date.now(), pr: null, f: null, z: null, e: "", v: null, r: von.name + " hat an " + p.name + " übergeben" }); b.schliesse(); if (p.wer === "frei") sofort(); }
+      try { await aendere(x.id, { x: mitZuarbeit(kopfText(x.x, 2500), von.id, x.e, an, v), s: "offen", an: p.wer === "frei" ? "gemini" : p.wer, ma: an, st: [...(x.st || []), von.id].slice(-6), te: Date.now(), pr: null, f: null, z: null, e: "", v: null, r: von.name + " hat an " + p.name + " übergeben" }); b.schliesse(); if (p.wer !== "codex") sofort(); }
       catch (e) { m.textContent = "Nicht gespeichert: " + (e.code || e.message); los.disabled = false; } }, "ak");
     for (const p of TEAM) if (p.id !== von.id) { const k = knopf("", () => { an = p.id; for (const a of wer.children) a.setAttribute("aria-pressed", String(a === k)); t.focus(); }, "wer-knopf", { "aria-pressed": "false" }); k.append(gesicht(p, 28), el("span", p.name)); wer.append(k); }
     const z = el("div", "", "wahlen"); z.append(los); b.koerper.append(wer, t, z, m); };
@@ -161,9 +161,12 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const teamSetze = (id, feld, wert) => fs.setDoc(ref("team"), { m: { [id]: { [feld]: wert } } }, { mergeFields: [new fs.FieldPath("m", id, feld)] });
   const regeln = (id) => { const g = D.team[id] || {}; return Array.isArray(g.r) ? g.r : []; };
   const lerne = (id, v) => teamSetze(id, "r", regelDazu(regeln(id), v, Date.now()));
-  // Aufträge „für Claude“ holt niemand von selbst ab (ein Abholer würde laufend Nutzung kosten). Der Link öffnet Claude mit fertigem Text,
+  // Aufträge „für Claude“ startet der Server von selbst (claude-start.mjs, Felder cs = gestartet, cl = Adresse der Sitzung, ch = Hinweis).
+  // Klappt das nicht (kein Schlüssel, Tagesgrenze, von einer KI angelegt), bleibt der Knopf: Er öffnet Claude mit fertigem Text,
   // Fabian muss nur senden. In der Adresse steht nur fester Text und die Kennung, nie der Auftragstext.
-  const wartetClaude = (x) => (x.s || "offen") === "offen" && x.an === "claude";
+  const claudeLaeuft = (x) => x.an === "claude" && (x.s || "offen") === "offen" && !!x.cs && x.cs >= (x.te || 0) && Date.now() - x.cs < 20 * 6e4; // meldet sich Claude 20 Minuten nicht, erscheint der Knopf wieder
+  const wartetClaude = (x) => (x.s || "offen") === "offen" && x.an === "claude" && !claudeLaeuft(x) && Date.now() - Math.max(x.t || 0, x.te || 0) > 9e4;
+  const sitzung = (x) => x.an === "claude" && /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/.test(x.cl || "") ? el("a", "In Claude zusehen", "claude-sitzung", { href: x.cl, target: "_blank", rel: "noopener" }) : null;
   const claudeStart = (id) => { const t = "Arbeite " + (id ? "den Auftrag " + id : "meine offenen Aufträge") + " aus der KI-Zentrale ab: auftraege_lesen (fuer: claude), mit auftrag_melden übernehmen und am Ende mit Ergebnis und Beleg erledigt melden.";
     return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
@@ -176,6 +179,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (x.s === "erledigt") k.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise"));
     if (x.s === "erledigt" && x.e) { const z = el("div", "", "wahlen"); if (zuPruefen(x)) z.append(knopf("Passt so", () => { b.schliesse(); annehmen(x); }, "ak")); z.append(knopf("Nachbessern", () => { b.schliesse(); nachbessern(x); }), knopf("Weitergeben", () => { b.schliesse(); weitergeben(x); })); k.append(z); }
     for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && x.an === "codex" ? "Wartet: Sag in einem Chat mit Codex „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
+    if (x.an === "claude" && (x.s || "offen") === "offen" && (claudeLaeuft(x) || x.ch)) k.append(el("p", claudeLaeuft(x) && !x.ch ? "Claude ist gestartet und meldet sich gleich." : x.ch, "leise"));
+    if (sitzung(x)) k.append(sitzung(x));
     if (wartetClaude(x)) k.append(claudeStart(x.id), el("p", "Claude öffnet sich mit fertigem Text. Dort nur noch senden.", "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
@@ -202,8 +207,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const meldung = el("p", "", "leise meldung", { role: "status" });
   const los = knopf("Senden", () => senden(), "ak");
   const senden = async () => { const x = ein.value.trim(); if (!x) { ein.focus(); return; } los.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: !wahl.ma ? "auto" : person(wahl.ma).wer === "frei" ? "gemini" : person(wahl.ma).wer, ...(wahl.ma ? { ma: wahl.ma } : {}), s: "offen", t: Date.now(), ...(wahl.p ? { p: wahl.p } : {}), ...(wahl.rh ? { rh: wahl.rh } : {}) } } }, { merge: true }); ein.value = ""; meldung.textContent = wahl.ma && person(wahl.ma).wer !== "frei" ? "Gesendet. " + person(wahl.ma).name + " musst du selbst starten." : "Gesendet. Das dauert meist unter einer Minute."; wahl.ma = ""; zeigeWahl();
-      sofort().then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) meldung.textContent = j.meldung; }); }
+    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: x.slice(0, 7800), an: !wahl.ma ? "auto" : person(wahl.ma).wer === "frei" ? "gemini" : person(wahl.ma).wer, ...(wahl.ma ? { ma: wahl.ma } : {}), s: "offen", t: Date.now(), ...(wahl.p ? { p: wahl.p } : {}), ...(wahl.rh ? { rh: wahl.rh } : {}) } } }, { merge: true }); ein.value = ""; meldung.textContent = wahl.ma && person(wahl.ma).wer === "codex" ? "Gesendet. Codex musst du selbst starten." : wahl.ma === "claude" ? "Gesendet. Claude wird gestartet …" : "Gesendet. Das dauert meist unter einer Minute."; wahl.ma = ""; zeigeWahl();
+      sofort().then((j) => { if (j && j.meldung && /Fehler|Zugang/.test(j.meldung)) meldung.textContent = j.meldung; else if (j && j.claude) meldung.textContent = "Gesendet. " + j.claude; }); }
     catch (e) { meldung.textContent = "Nicht gespeichert: " + e.code; } los.disabled = false; };
   ein.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) senden(); };
   const eingabe = el("div", "", "eingabe"), leiste = el("div", "", "eingabe-leiste"); leiste.append(vorlagen, wahlKnopf, los); for (const k of leiste.children) k.onmousedown = (e) => e.preventDefault(); eingabe.append(ein, leiste);
@@ -232,7 +237,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     gruss.textContent = (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend") + ", Fabian";
     lage.textContent = n ? (n === 1 ? "Eine Sache wartet" : n + " Sachen warten") + " auf dich." : "Nichts wartet auf dich.";
     duBox.replaceChildren(...w.slice(0, 3).map(duKarte)); if (n > 3) duBox.append(knopf("Alle " + n + " ansehen", () => { BF.stand = "du"; wechsle("auf"); }, "breit"));
-    if (cl.length) { const k = el("article", "", "du-karte wartet-karte g-apps"), kopf = el("div", "", "du-kopf"); kopf.append(gesicht(person("claude"), 44), el("h3", "Claude wartet auf deinen Start")); k.append(kopf, el("p", cl.length === 1 ? erste(ohneVerlauf(cl[0].x)) : cl.length + " Aufträge"), claudeStart(cl.length === 1 ? cl[0].id : "")); duBox.append(k); }
+    if (cl.length) { const k = el("article", "", "du-karte wartet-karte g-apps"), kopf = el("div", "", "du-kopf"); kopf.append(gesicht(person("claude"), 44), el("h3", "Claude wartet auf deinen Start")); k.append(kopf, el("p", cl.length === 1 ? erste(ohneVerlauf(cl[0].x)) : cl.length + " Aufträge"), ...(cl.length === 1 && cl[0].ch ? [el("p", cl[0].ch, "leise")] : []), claudeStart(cl.length === 1 ? cl[0].id : "")); duBox.append(k); }
     // Klaras Briefing von heute (legt der Server ab 5 Uhr an): die ersten drei Punkte
     const jetzt = new Date(), mb = D.auf.find((x) => x.id === "mb" + jetzt.getFullYear() + String(jetzt.getMonth() + 1).padStart(2, "0") + String(jetzt.getDate()).padStart(2, "0") && x.e), punkte = mb ? klartext(mb.e.split("— Rohdaten —")[0]).split("\n").map((z) => z.trim()).filter((z) => /^•/.test(z)).slice(0, 3).map((z) => z.replace(/^•\s*/, "")) : [];
     tagBox.hidden = !mb; if (mb) { const kopf = el("div", "", "du-kopf"), ul = el("ul"); kopf.append(gesicht(person("klara"), 44), el("h2", "Heute wichtig")); ul.append(...punkte.map((z) => el("li", z))); tagBox.replaceChildren(kopf, punkte.length ? ul : el("p", klartext(mb.e).slice(0, 220)), knopf("Ganzes Briefing", () => oeffneAuftrag(mb.id), "breit")); }
