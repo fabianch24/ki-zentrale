@@ -67,7 +67,7 @@ const MODELLE = {
   "cf-glm": { anbieter: "cloudflare", name: "GLM 4.7 Flash", familie: "Z.ai (offen)", kandidaten: ["@cf/zai-org/glm-4.7-flash"], finde: /glm-4\.7-flash/, denkt: 1500 },
   "cf-gemma": { anbieter: "cloudflare", name: "Gemma 4 (Cloudflare)", familie: "Google (offen)", kandidaten: ["@cf/google/gemma-4-26b-a4b-it"], finde: /gemma-4/, denkt: 1500 },
   "or-glm": { anbieter: "openrouter", name: "GLM 5.3", familie: "Z.ai (offen)", kandidaten: ["z-ai/glm-5.3:free"], finde: /^z-ai\/glm[\w.-]*:free$/, denkt: 2000 },
-  "or-nemotron": { anbieter: "openrouter", name: "Nemotron 3 Ultra", familie: "Nvidia (offen)", kandidaten: ["nvidia/nemotron-3-ultra-550b-a55b:free"], finde: /nemotron[\w.-]*ultra[\w.-]*:free$/, denkt: 2000 },
+  "or-nemotron": { anbieter: "openrouter", name: "Nemotron 3.5", familie: "Nvidia (offen)", kandidaten: ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], finde: /nemotron[\w.-]*(?:ultra|lightning)[\w.-]*:free$/, denkt: 2000 },
   mistral: { anbieter: "mistral", name: "Mistral Large", familie: "Mistral", kandidaten: ["mistral-large-latest", "mistral-medium-latest"], finde: /^mistral-(large|medium)/ },
   "mistral-klein": { anbieter: "mistral", name: "Mistral Small", familie: "Mistral", kandidaten: ["mistral-small-latest"], finde: /^mistral-small/ },
   eigen: { anbieter: "eigen", name: "Eigenes Modell", familie: "Eigen", kandidatenAus: "EIGEN_MODELL", kandidaten: [], finde: /./ },
