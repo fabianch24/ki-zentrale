@@ -38,6 +38,8 @@ const ANBIETER = {
   gemini: { name: "Google", schluessel: "GEMINI_API_KEY", art: "gemini", basis: "https://generativelanguage.googleapis.com/v1beta" },
   groq: { name: "Groq", schluessel: "GROQ_API_KEY", art: "openai", basis: "https://api.groq.com/openai/v1", maxFeld: "max_completion_tokens" },
   cerebras: { name: "Cerebras", schluessel: "CEREBRAS_API_KEY", art: "openai", basis: "https://api.cerebras.ai/v1", maxFeld: "max_completion_tokens" },
+  // OpenRouter (28.12.2026): ein Schlüssel, viele offene Modelle. Nur Kennungen mit „:free“ (ohne Guthaben 50 Anfragen am Tag, keine Kosten).
+  openrouter: { name: "OpenRouter", schluessel: "OPENROUTER_API_KEY", art: "openai", basis: "https://openrouter.ai/api/v1", nur: /:free$/, tageslimit: /free-models-per-day|per.?day/i },
   mistral: { name: "Mistral", schluessel: "MISTRAL_API_KEY", art: "openai", basis: "https://api.mistral.ai/v1" },
   // Cloudflare Workers AI (ab 5.34): kostenlos 10.000 Neuronen am Tag (neu ab 00:00 UTC), danach Fehler statt Kosten. Die Adresse enthält die Konto-ID.
   // Keine Modellliste im OpenAI-Format (ohneListe). Ist das Tageskontingent aufgebraucht, ruhen alle Cloudflare-Modelle bis Mitternacht (UTC).
@@ -60,6 +62,12 @@ const MODELLE = {
   "cerebras-fix": { anbieter: "cerebras", name: "Llama 8B (Cerebras)", familie: "Meta", kandidaten: ["llama3.1-8b", "llama-4-scout-17b-16e-instruct"], finde: /8b|scout/ },
   "cf-gpt": { anbieter: "cloudflare", name: "GPT-OSS 120B (Cloudflare)", familie: "OpenAI (offen)", kandidaten: ["@cf/openai/gpt-oss-120b"], finde: /gpt-oss-120b/, denkt: 1200, extra: { reasoning_effort: "low" } },
   "cf-llama": { anbieter: "cloudflare", name: "Llama 4 Scout (Cloudflare)", familie: "Meta", kandidaten: ["@cf/meta/llama-4-scout-17b-16e-instruct"], finde: /llama-4-scout/ },
+  // Mit dem vorhandenen Cloudflare-Zugang kostenlos (10.000 Neuronen am Tag, gemeinsam für alle cf-Modelle; geprüft 28.12.2026 auf der Preisseite)
+  "cf-nemotron": { anbieter: "cloudflare", name: "Nemotron 3", familie: "Nvidia (offen)", kandidaten: ["@cf/nvidia/nemotron-3-120b-a12b"], finde: /nemotron-3-120b/, denkt: 1500 },
+  "cf-glm": { anbieter: "cloudflare", name: "GLM 4.7 Flash", familie: "Z.ai (offen)", kandidaten: ["@cf/zai-org/glm-4.7-flash"], finde: /glm-4\.7-flash/, denkt: 1500 },
+  "cf-gemma": { anbieter: "cloudflare", name: "Gemma 4 (Cloudflare)", familie: "Google (offen)", kandidaten: ["@cf/google/gemma-4-26b-a4b-it"], finde: /gemma-4/, denkt: 1500 },
+  "or-glm": { anbieter: "openrouter", name: "GLM 5.3", familie: "Z.ai (offen)", kandidaten: ["z-ai/glm-5.3:free"], finde: /^z-ai\/glm[\w.-]*:free$/, denkt: 2000 },
+  "or-nemotron": { anbieter: "openrouter", name: "Nemotron 3 Ultra", familie: "Nvidia (offen)", kandidaten: ["nvidia/nemotron-3-ultra-550b-a55b:free"], finde: /nemotron[\w.-]*ultra[\w.-]*:free$/, denkt: 2000 },
   mistral: { anbieter: "mistral", name: "Mistral Large", familie: "Mistral", kandidaten: ["mistral-large-latest", "mistral-medium-latest"], finde: /^mistral-(large|medium)/ },
   "mistral-klein": { anbieter: "mistral", name: "Mistral Small", familie: "Mistral", kandidaten: ["mistral-small-latest"], finde: /^mistral-small/ },
   eigen: { anbieter: "eigen", name: "Eigenes Modell", familie: "Eigen", kandidatenAus: "EIGEN_MODELL", kandidaten: [], finde: /./ },
@@ -81,8 +89,12 @@ const ROLLEN = {
   allgemein: ["claude", "openai", "gemini-lite", "groq-gpt", "cf-gpt", "gemini-flash", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   // Team der Konsole (28.12.2026, an echten Aufträgen verglichen): Gemini Flash liefert klar die brauchbarsten Ergebnisse, braucht aber rund 11 s und fällt öfter aus; dann GPT-OSS 120B.
   // Im Gespräch zählt das Tempo: Flash-Lite und GPT-OSS antworten in etwa einer Sekunde, Flash-Lite klingt natürlicher.
-  team: ["gemini-flash", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  team: ["gemini-flash", "groq-gpt", "cf-gpt", "gemini-lite", "or-glm", "cf-nemotron", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   chat: ["gemini-lite", "groq-gpt", "cf-gpt", "groq-qwen", "cerebras-gpt", "mistral", "gemini-flash", "eigen"],
+  // Je nach Mitarbeiter (Feld stil in team.mjs): stark = beste Texte und Entscheidungen, code = Zeichnen (SVG), schnell = kurze Planung
+  stark: ["gemini-flash", "or-glm", "cf-nemotron", "or-nemotron", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  code: ["gemini-flash", "or-glm", "cf-glm", "groq-qwen", "cf-nemotron", "groq-gpt", "gemini-lite", "cf-gpt", "mistral", "eigen"],
+  schnell: ["gemini-lite", "groq-gpt", "cf-glm", "cf-gpt", "gemini-flash", "groq-qwen", "cf-gemma", "cerebras-gpt", "mistral", "eigen", "gemma"],
   websuche: ["groq-gpt", "gemini-lite", "groq-fix", "gemini-flash"], // eingebaute Suche: Groq „browser_search“, Gemini „google_search“
   werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "eigen"], // Function Calling (OpenAI-Format)
 };

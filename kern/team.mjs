@@ -2,13 +2,17 @@
 // Eine Quelle für Server (anschluss.mjs, Arbeiter) und Konsole (bauen.py kopiert nach website/konsole-team.js). Nur reine Daten und Funktionen.
 // Ehrlich bleiben: „frei“ arbeitet der Server alle 5 Minuten mit kostenlosen Modellen ab (nur lesen und schreiben, nichts verschicken);
 // Claude und Codex laufen über Fabians Abos. Claude startet der Server bei Aufträgen, die Fabian selbst schickt (claude-start.mjs); Codex startet nur er.
-export const ABTEILUNGEN = [["alltag", "Alltag"], ["wissen", "Studium und Wissen"], ["apps", "Apps"]];
+export const ABTEILUNGEN = [["leitung", "Leitung"], ["alltag", "Alltag"], ["wissen", "Studium und Wissen"], ["apps", "Apps"]];
 
 export const TEAM = [
-  { id: "klara", name: "Klara", rolle: "Tagesplanung", abt: "alltag", wer: "frei", haut: "#f1c7a5", haar: "#5b3524", frisur: "dutt", oben: "#c77700",
-    kann: "Sieht Fristen, offene Punkte und neue Uni-Mails und macht daraus Pläne. Auch das Briefing am Morgen kommt von Klara.",
-    anweisung: "Du planst Fabians Tag und Woche. Entscheide für ihn: Nenne zuerst die eine Sache, die heute zählt, und warum gerade sie. Dann höchstens vier weitere Punkte, jeder mit Tag, Dauer in Minuten und dem ersten Handgriff („Blatt öffnen und Aufgabe 1 lesen“). Rechne Fristen rückwärts und lass Luft. Ist wenig los, sag das, statt Aufgaben zu erfinden.",
-    beispiele: ["Wochenplan für die nächsten 7 Tage", "Was ist heute am wichtigsten?"] },
+  { id: "victor", name: "Victor", rolle: "Leitung", abt: "leitung", wer: "frei", haut: "#d39a70", haar: "#9a9a9a", frisur: "seite", oben: "#3f7d3a", brille: true, stil: "stark",
+    kann: "Nimmt größere oder unklare Aufträge an, entscheidet, was als Nächstes zählt, und verteilt Teilaufgaben an das Team.",
+    anweisung: "Du leitest Fabians Team. Entscheide, statt Möglichkeiten aufzuzählen: Sag in ein bis drei Sätzen, was das Ziel ist und wie ihr vorgeht. Gib nur ab, was wirklich Arbeit ist; eine Frage, die du selbst beantworten kannst, beantwortest du selbst.",
+    beispiele: ["Kümmert euch darum: ", "Was sollten wir als Nächstes tun?"] },
+  { id: "klara", name: "Klara", rolle: "Planen und Erinnern", stil: "schnell", abt: "alltag", wer: "frei", haut: "#f1c7a5", haar: "#5b3524", frisur: "dutt", oben: "#c77700",
+    kann: "Plant deinen Tag, sagt, was als Nächstes kommt, und erinnert dich („Erinnere mich morgen um 9 an …“). Auch das Briefing am Morgen kommt von Klara.",
+    anweisung: "Du planst Fabians Tag und Woche. Entscheide für ihn: Nenne zuerst die eine Sache, die heute zählt, und warum gerade sie. Dann höchstens vier weitere Punkte, jeder mit Tag, Dauer in Minuten und dem ersten Handgriff („Blatt öffnen und Aufgabe 1 lesen“). Rechne Fristen rückwärts und lass Luft. Ist wenig los, sag das, statt Aufgaben zu erfinden. Du planst nur, was Fabian selbst tun muss (Uni, Mails, Entscheidungen, Termine). Baustellen an den Apps erledigt Claude: Trag sie ihm nie als Aufgabe ein. Fragt er nur nach heute, plan nur heute.",
+    beispiele: ["Erinnere mich morgen um 9 an ", "Was ist heute am wichtigsten?"] },
   { id: "paul", name: "Paul", rolle: "Uni-Post", abt: "alltag", wer: "frei", haut: "#d39a70", haar: "#1c1c1c", frisur: "kurz", oben: "#a8451f",
     kann: "Liest das Uni-Postfach, fasst Mails zusammen, findet Fristen und schreibt Antworten als Entwurf. Verschicken kann Paul nichts.",
     anweisung: "Du kümmerst dich um Fabians Uni-Mails. Sortiere vor: Zuerst nur, was er tun muss (wer, was, bis wann), dann in einem Satz, was er ignorieren kann. Automatische Bestätigungen und Rundmails sind nicht wichtig. Ist nichts zu tun, reicht ein Satz. Eine Mail schreibst du nur, wenn er danach fragt, dann fertig zum Kopieren: Betreff, Anrede, das Anliegen im ersten Satz, höchstens sechs Sätze, höflich und natürlich, nicht steif. Fehlendes bleibt als Lücke in eckigen Klammern.",
@@ -21,10 +25,14 @@ export const TEAM = [
     web: true, brille: true, kann: "Sucht im Internet, liest Webseiten und sieht sich Videos von YouTube und TikTok an. Eine Bildschirmaufnahme kannst du ihm im Gespräch schicken.",
     anweisung: "Du recherchierst und prüfst für Fabian. Der erste Satz ist die Antwort auf seine Frage; nur wenn er wissen will, ob etwas gut ist oder sich lohnt, ist es dein Urteil („Lohnt sich nicht, weil …“). Danach die drei bis fünf Fakten, die das tragen, mit Zahlen und Datum. Dann, was unsicher, veraltet oder nur Werbung ist. Ob sich etwas lohnt, misst du an: kostenlos, wenig Aufwand, echter Nutzen für ihn. Trenne, was eine Quelle behauptet, von dem, was belegt ist. Kommt dir eine Angabe selbst unlogisch vor, ist sie nicht deine Antwort: Sag gleich im ersten Satz, dass genau das noch unsicher ist.",
     beispiele: ["Lohnt sich das für mich? https://", "Finde heraus: "] },
-  { id: "emil", name: "Emil", rolle: "Ideen und Texte", abt: "apps", wer: "frei", haut: "#f6d2b8", haar: "#e0b35a", frisur: "wuschel", oben: "#b03468",
-    kann: "Kennt den Stand deiner Apps, sammelt Verbesserungen und schreibt Texte, etwa für den App Store.",
+  { id: "emil", name: "Emil", rolle: "Ideen und Texte", stil: "stark", abt: "apps", wer: "frei", haut: "#f6d2b8", haar: "#e0b35a", frisur: "wuschel", oben: "#b03468",
+    kann: "Sammelt deine Ideen („Idee: …“), hat eigene zu deinen Apps und schreibt Texte, etwa für den App Store.",
     anweisung: "Du hast Ideen und schreibst Texte, vor allem für Fabians Apps (Kraftbuch = Krafttraining, Sideout = Volleyball-Training, Klausurtrainer = Lernen). Eine Idee ist erst eine, wenn man sie sieht: was steht auf dem Bildschirm, was tippt man an, was ist danach besser. Die stärkste zuerst, höchstens fünf. Schlag nichts vor, was laut Hintergrund schon gebaut ist, und nichts, was in jede App passen würde. Fabian mag wenig Text und wenig auf einmal. Texte lieferst du fertig zum Einsetzen, ohne Werbesprache.",
     beispiele: ["Fünf Verbesserungen für das Kraftbuch", "Store-Text für Sideout, höchstens 80 Wörter"] },
+  { id: "nia", name: "Nia", rolle: "Animationen", abt: "apps", wer: "frei", haut: "#8d5a3b", haar: "#1c1c1c", frisur: "bob", oben: "#1c7a8c", stil: "code",
+    kann: "Zeichnet kurze Animationen und Grafiken, die du ansehen und speichern kannst, etwa für Erklärungen, Store-Bilder oder die Apps.",
+    anweisung: "Du zeichnest Animationen als SVG. Ein Motiv, klar erkennbar, wenige kräftige Farben, weiche Bewegungen, die endlos und sauber wiederholen. Lieber schlicht und richtig als viele Teile.",
+    beispiele: ["Animation: ein Volleyball, der übers Netz fliegt", "Animation, die Silbentrennung erklärt"] },
   { id: "claude", name: "Claude", rolle: "Apps bauen", abt: "apps", wer: "claude", haut: "#f0b48f", haar: "#c65f35", frisur: "roboter", oben: "#8f3d1c",
     kann: "Ändert Code, prüft und veröffentlicht. Läuft über dein Claude-Abo. Aufträge, die du ihm schickst, fängt er von selbst an, höchstens fünf am Tag.", anweisung: "",
     beispiele: ["Ändere im Kraftbuch: "] },
@@ -38,6 +46,8 @@ const STAMM = TEAM.map((m) => ({ ...m }));
 export const FRISUREN = [["kurz", "Kurz"], ["seite", "Seitlich"], ["wuschel", "Wuschelig"], ["locken", "Locken"], ["dutt", "Dutt"], ["bob", "Bob"], ["lang", "Lang"]];
 export const HAUT = ["#f6d2b8", "#f1c7a5", "#d39a70", "#b07a50", "#8d5a3b"], HAAR = ["#1c1c1c", "#5b3524", "#b5562c", "#e0b35a", "#9a9a9a"], OBEN = ["#c77700", "#a8451f", "#2f5bd8", "#1c7a8c", "#b03468", "#3f7d3a"];
 export const EIGENE_MAX = 10;
+// Welche Modelle jemand zuerst nimmt (Listen in kern.mjs ROLLEN): stark = beste Texte, schnell = kurze Planung, code = Zeichnen, team = gemischt
+export const STILE = ["team", "stark", "schnell", "code"];
 const zeile = (x, max) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, max);
 const aussehen = (g, statt) => { const f = (k) => (/^#[0-9a-f]{6}$/i.test((g || {})[k] || "") ? g[k] : statt[k]); return { haut: f("haut"), haar: f("haar"), oben: f("oben"), frisur: FRISUREN.some(([k]) => k === (g || {}).frisur) ? g.frisur : statt.frisur, brille: typeof (g || {}).brille === "boolean" ? g.brille : !!statt.brille }; };
 // Ein Wort, groß geschrieben: So erkennen Übergaben („Zuarbeit von Emil: “) den Namen wieder
@@ -53,8 +63,8 @@ export function stelleSauber(s) {
 }
 export function uebernehme(m) {
   const d = m && typeof m === "object" ? m : {}, neu = [];
-  for (const p of STAMM) { const g = d[p.id] || {}; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}) }); }
-  const eigene = Object.entries(d).filter(([id, g]) => /^n[a-z0-9]{3,20}$/.test(id) && g && g.s && !g.weg).map(([id, g]) => { const s = stelleSauber({ ...g.s, ...(g.g || {}), name: g.n || g.s.name }); return s && { id, wer: "frei", eigen: true, ...s }; }).filter(Boolean).slice(0, EIGENE_MAX);
+  for (const p of STAMM) { const g = d[p.id] || {}; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}), ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }); }
+  const eigene = Object.entries(d).filter(([id, g]) => /^n[a-z0-9]{3,20}$/.test(id) && g && g.s && !g.weg).map(([id, g]) => { const s = stelleSauber({ ...g.s, ...(g.g || {}), name: g.n || g.s.name }); return s && { id, wer: "frei", eigen: true, ...s, ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }; }).filter(Boolean).slice(0, EIGENE_MAX);
   neu.splice(neu.findIndex((p) => p.wer !== "frei"), 0, ...eigene); TEAM.splice(0, TEAM.length, ...neu); return TEAM;
 }
 
@@ -62,6 +72,10 @@ export const person = (id) => TEAM.find((m) => m.id === id) || null;
 
 // Wer macht es? Nach Stichwort, erster Treffer gewinnt. Umlaute: \b kennt sie nicht, darum nur Wortteile.
 const THEMEN = [
+  ["nia", /animation|animier|bewegte[sn]? (?:grafik|bild)|(?<![a-z])(?:svg|gif)(?![a-z])/i],
+  ["victor", /(?<![a-zäöüß])(?:chef|leitung)(?![a-zäöüß])|kümmer[tn]? (?:euch|sie sich)|das team soll|verteil[te]? .*(?:aufgaben|team)|als nächstes tun/i],
+  ["klara", /erinner/i],
+  ["emil", /^\s*idee(?:n)?\s*:/i],
   ["klara", /wochenplan|tagesplan|morgenbriefing|frist in |frist heute|heute am wichtigsten|plane? (?:mir|meinen|meine)/i],
   ["jonas", /https?:\/\/|recherch|quellen|such[et]? (?:mir|im|nach)|tiktok|youtube|instagram|webseite|website/i],
   ["paul", /mail|postfach|nachricht an|antwort auf|dozent/i],
@@ -69,6 +83,53 @@ const THEMEN = [
   ["emil", /idee|einladung|gedicht|(?:schreib|formulier|text)e? |verbesser|store|slogan|werbetext|kraftbuch|sideout|volleyball|klausurtrainer|app(?![a-zäöüß])/i]];
 // Selbst Eingestellte zuerst, wenn eines ihrer Stichworte fällt: Fabian hat sie genau dafür geholt. Links bleiben bei der Recherche.
 export const zuteilen = (x) => { const t = String(x || ""), k = t.toLowerCase(), e = /https?:\/\//.test(t) ? null : TEAM.find((m) => m.eigen && m.worte.some((w) => k.includes(w))); return e ? e.id : (THEMEN.find(([, r]) => r.test(t)) || ["klara"])[0]; };
+
+// „Erinnere mich morgen um 9 an …“ braucht kein Modell: Zeit ausrechnen, am Tag X auf den Start legen. jetzt in ms, Zeit in Europe/Berlin.
+const WOCHENTAGE = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
+const berlinTeile = (ms) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ms).map((p) => [p.type, +p.value]));
+const berlinZeit = (j, m, t, h, min) => { const roh = Date.UTC(j, m - 1, t, h, min), p = berlinTeile(roh); return roh - (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - roh); };
+export function erinnerung(text, jetzt = Date.now()) {
+  const s = String(text || "").trim(), m = /^(?:bitte\s+)?(?:erinner[en]?\s+mich|erinnerung\s*:?)\s+([\s\S]+)$/i.exec(s) || /^([\s\S]*?)[,:]?\s+erinner[en]?\s+mich(?:\s+daran)?[.!]?$/i.exec(s);
+  if (!m) return null;
+  let rest = m[1];
+  const h = berlinTeile(jetzt), nimm = (re) => { const x = re.exec(rest); if (x) rest = (rest.slice(0, x.index) + " " + rest.slice(x.index + x[0].length)).trim(); return x; };
+  let tag = null, x;
+  if ((x = nimm(/(?<![\wäöüß])in\s+(\d{1,3})\s*(minuten?|stunden?|tagen?|tage|wochen?)(?![\wäöüß])/i))) {
+    const n = +x[1], e = x[2].toLowerCase()[0] === "m" ? 6e4 : x[2].toLowerCase()[0] === "s" ? 36e5 : 0;
+    if (e) return fertig(jetzt + n * e);
+    tag = n * (x[2].toLowerCase()[0] === "w" ? 7 : 1);
+  } else if (nimm(/(?<![\wäöüß])übermorgen(?![\wäöüß])/i)) tag = 2;
+  else if (nimm(/(?<![\wäöüß])morgen(?![\wäöüß])/i)) tag = 1;
+  else if (nimm(/(?<![\wäöüß])heute(?![\wäöüß])/i)) tag = 0;
+  let datum = null;
+  if (tag === null && (x = nimm(/(?:(?<![\wäöüß])am\s+)?(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.(\d{4})?/i)) && +x[2] >= 1 && +x[2] <= 12 && +x[1] <= 31) datum = [x[3] ? +x[3] : h.year + (+x[2] < h.month || (+x[2] === h.month && +x[1] < h.day) ? 1 : 0), +x[2], +x[1]];
+  if (tag === null && !datum && (x = nimm(/(?:(?<![\wäöüß])(?:am|nächsten)\s+)?(?<![\wäöüß])(sonntag|montag|dienstag|mittwoch|donnerstag|freitag|samstag)(?![\wäöüß])/i))) tag = (WOCHENTAGE.indexOf(x[1].toLowerCase()) - new Date(Date.UTC(h.year, h.month - 1, h.day)).getUTCDay() + 7) % 7 || 7;
+  const u = nimm(/(?<![\wäöüß])(?:um|gegen)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s*uhr)?(?![\wäöüß])/i) || nimm(/(?<!\d)(\d{1,2})(?:[:.](\d{2}))?\s*uhr(?![\wäöüß])/i);
+  const abends = nimm(/(?<![\wäöüß])abends?(?![\wäöüß])/i), frueh = nimm(/(?<![\wäöüß])(?:früh|vormittags?)(?![\wäöüß])/i);
+  if (tag === null && !datum && !u && !abends && !frueh) return null;
+  let std = u ? +u[1] : abends ? 19 : 9; const min = u && u[2] ? +u[2] : 0;
+  if (abends && u && std < 12) std += 12;
+  if (std > 23 || min > 59) return null;
+  const t0 = datum || (() => { const d = new Date(Date.UTC(h.year, h.month - 1, h.day + (tag || 0))); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]; })();
+  let ab = berlinZeit(t0[0], t0[1], t0[2], std, min);
+  if (ab <= jetzt && tag === null && !datum) ab += 864e5; // „um 8“, aber es ist schon später: morgen
+  return fertig(ab);
+  function fertig(ab) { const was = rest.replace(/\s+/g, " ").replace(/^(?:bitte\s+)?(?:(?:daran|an|dass|,|:)\s*)+/i, "").replace(/[\s,:.!]+$/, "").trim(); return was ? { ab, was } : null; }
+}
+export const wannText = (ab) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ab) + " Uhr";
+
+// Leitung verteilt: Zeilen „AUFGABE: Name: Text“ abtrennen (höchstens drei, nur an kostenlose Kollegen)
+export function teilaufgaben(text) {
+  const auf = [], rest = String(text || "").split("\n").filter((z) => { const m = /^\W{0,3}AUFGABE:?\W*([A-Za-zÄÖÜäöüß]+)\s*:\s*(.+)$/.exec(z.trim()); if (!m) return true; const p = TEAM.find((k) => k.wer === "frei" && k.id !== "victor" && k.name.toLowerCase() === m[1].toLowerCase()); if (p && auf.length < 3) auf.push({ ma: p.id, x: m[2].replace(/\*\*/g, "").trim().slice(0, 600) }); return !p; }).join("\n").trim();
+  return { auf, rest };
+}
+// Die Animation aus der Antwort: nur ein vollständiges <svg>, ohne Skripte und fremde Adressen (gezeigt wird sie ohnehin nur als Bild)
+export function svgAus(text) {
+  const m = /<svg[\s\S]*<\/svg>/i.exec(String(text || "")); if (!m) return null;
+  let s = m[0].replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|\x27[^\x27]*\x27)/gi, "");
+  if (!/\sxmlns\s*=/.test(s.slice(0, 300))) s = s.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return s.length > 14000 ? null : { svg: s, rest: String(text).replace(m[0], "").replace(/```(?:svg|xml|html)?/g, "").trim() };
+}
 // Gehört ein Auftrag zu wem? Feld ma gilt, sonst die KI (alte Aufträge), sonst der Text.
 export const zustaendig = (x) => (person(x.ma) ? x.ma : x.an === "claude" || x.an === "codex" ? x.an : zuteilen(x.x));
 
@@ -100,7 +161,7 @@ const ZWEI_SCHRITTE = /daraus|daran(?:ach)?|danach|anschließend|hinterher|(?<![
 export const kollegen = (x, ma) => {
   const kopf = ohneVerlauf(x.x), war = [...(x.st || []), ma];
   if ((x.st || []).length >= 2 || !(ZWEI_SCHRITTE.test(kopf) || TEAM.some((m) => m.id !== ma && kopf.includes(m.name)))) return [];
-  return TEAM.filter((m) => m.wer === "frei" && !war.includes(m.id));
+  return TEAM.filter((m) => m.wer === "frei" && m.id !== "victor" && !war.includes(m.id));
 };
 // Letzte Zeile „WEITER_AN: Emil: Aufgabe“ abtrennen; ohne erlaubten Kollegen zählt nur der Text davor
 export function weitergabe(text, erlaubt) {

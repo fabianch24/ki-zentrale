@@ -153,7 +153,7 @@ ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status =
   ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
 }
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 44 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 37 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 45 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 45 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
 ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
 const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
@@ -242,7 +242,7 @@ ok(vx.status === 400, "Video-Upload: fremde Ziel-Adresse abgelehnt");
 const vl2 = await ruf("video_ansehen", { liste: true });
 ok(!vl2.isError, "video_ansehen mit liste läuft");
 const ts = await ruf("tagesstart", { voll: true });
-ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
+ok(!ts.isError && /Fristen:/.test(ts.content[0].text) && /Offene Punkte:|Baustellen an den Apps/.test(ts.content[0].text), "tagesstart: Fristen, Punkte, Aufträge");
 ok(!/Uni-Mails/.test(ts.content[0].text), "tagesstart ohne Mail-Zugang: kein Mail-Abschnitt");
 Object.assign(ENV, { UNI_MAIL_BENUTZER: "s1", UNI_MAIL_PASSWORT: "pw" });
 mailNachbau = () => ({ on() {}, async connect() {}, async getMailboxLock() { return { release() {} }; }, async search() { return [5]; }, async *fetch() { yield { uid: 5, envelope: { date: new Date("2026-12-14T10:00:00Z"), subject: "Abgabe verschoben", from: [{ address: "doz@uni-frankfurt.de" }] }, flags: new Set() }; }, async logout() {} });
