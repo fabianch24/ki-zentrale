@@ -1366,7 +1366,7 @@ authM.onAuthStateChanged(auth, zeige);
     const auf = ra.ok ? (vonFirestore({ mapValue: { fields: (await ra.json()).fields || {} } }) || {}).eintraege || {} : {};
     return new Response(JSON.stringify({ erstellt: new Date(jetzt()).toISOString(), netz, auftraege: auf }), { status: 200, headers: kopf });
   }
-  // ETF-Kurs für die Konsole (ab 26.12.2026): nur öffentliche Kurse, feste Adressen, nur Fabian. Geld/Brief von Tradegate, Kerzen (Xetra) von Yahoo.
+  // ETF-Kurs für die Konsole (ab 26.12.2026): nur Kerzen (Xetra über Yahoo), feste Adresse, nur Fabian. Geld/Brief von Tradegate seit 28.12.2026 aus: deren Bedingungen verbieten automatische Abrufe.
   const KURS_RAUM = { "1d": "15m", "3mo": "1d", "1y": "1d" }, kursMerker = new Map();
   async function kursApi(req, url) {
     const t = (/^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "") || [])[1];
@@ -1376,13 +1376,11 @@ authM.onAuthStateChanged(auth, zeige);
     const lade = async (adresse, gilt) => { const m = kursMerker.get(adresse); if (m && jetzt() - m.t < gilt) return m;
       try { const a = await holen(adresse, { headers: { "user-agent": "Mozilla/5.0 (compatible; KI-Zentrale)", accept: "application/json" }, signal: AbortSignal.timeout(9000) }); if (!a.ok) return null;
         const neu = { t: jetzt(), j: await a.json() }; kursMerker.set(adresse, neu); return neu; } catch (e) { return null; } };
-    const [tg, yh] = await Promise.all([lade("https://www.tradegate.de/refresh.php?isin=IE00BK5BQT80", 10000), lade("https://query1.finance.yahoo.com/v8/finance/chart/VWCE.DE?range=" + r + "&interval=" + KURS_RAUM[r] + "&includePrePost=false", 300000)]);
-    const zahl = (x) => { if (typeof x === "number") return x; let s = String(x ?? "").replace(/[^\d.,-]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); return parseFloat(s); };
-    let kurs = null, kerzen = null;
-    if (tg && tg.j) { const k = { bid: zahl(tg.j.bid), ask: zahl(tg.j.ask), high: zahl(tg.j.high), low: zahl(tg.j.low), close: zahl(tg.j.close) }; if (k.bid > 0 && k.ask >= k.bid && k.close > 0) kurs = k; }
+    const yh = await lade("https://query1.finance.yahoo.com/v8/finance/chart/VWCE.DE?range=" + r + "&interval=" + KURS_RAUM[r] + "&includePrePost=false", 300000);
+    let kerzen = null;
     const y = yh && yh.j && yh.j.chart && yh.j.chart.result && yh.j.chart.result[0];
     if (y && y.timestamp) { const q = y.indicators.quote[0]; kerzen = y.timestamp.map((s, i) => [s * 1000, q.open[i], q.high[i], q.low[i], q.close[i]]).filter((k) => k.every((v) => typeof v === "number")); }
-    return json(200, { kurs, alter: kurs ? jetzt() - tg.t : 0, kerzen }, { "cache-control": "no-store" });
+    return json(200, { kerzen }, { "cache-control": "no-store" });
   }
 
   // Dokumente in der Konsole (ab 21.12.2026, seit 22.12. alle .md-Dateien): nur Markdown der Repos, nur Fabian. Lesen holt den Text, Speichern ist ein Commit (Standard: main; .md-Änderungen starten keinen GitHub-Lauf).

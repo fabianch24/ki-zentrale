@@ -92,7 +92,7 @@ const holen = async (url, opt = {}) => {
     if (d.was === "claude-ersetzen") return antwortJson({ ok: true, name: "x", geaendert: "2026-12-08T10:00:00Z", neu: d.neu });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
   }
-  if (url.startsWith("https://www.tradegate.de/")) return antwortJson({ bid: "1.171,34", ask: 1171.4, high: "1.172,00", low: 1170, close: 1169, executions: 5 });
+  if (url.includes("tradegate")) throw new Error("Tradegate wird nicht mehr abgerufen");
   if (url.startsWith("https://query1.finance.yahoo.com/")) return antwortJson({ chart: { result: [{ timestamp: [1, 2], indicators: { quote: [{ open: [1, null], high: [3, 3], low: [1, 1], close: [2, 2] }] } }] } });
   return antwortJson({}, 404);
 };
@@ -217,7 +217,7 @@ const stL = await (await anfrage("/api/selbsttest", { headers: { authorization: 
 const stX = await anfrage("/api/selbsttest?w=repo_aendern", { headers: { authorization: "Bearer id-fabian" } }); ok(stX.status === 400, "Selbsttest: schreibende Werkzeuge werden nie aufgerufen");
 ok((await anfrage("/api/kurs")).status === 401 && (await anfrage("/api/kurs", { headers: { authorization: "Bearer id-fremd" } })).status === 403, "Kurs: nur für Fabian");
 const ku = await (await anfrage("/api/kurs?r=constructor", { headers: { authorization: "Bearer id-fabian" } })).json();
-ok(ku.kurs.bid === 1171.34 && ku.kurs.ask === 1171.4 && ku.kerzen.length === 1 && ku.kerzen[0][0] === 1000, "Kurs: Geld/Brief gelesen, lückenhafte Kerzen weg");
+ok(!("kurs" in ku) && ku.kerzen.length === 1 && ku.kerzen[0][0] === 1000, "Kurs: kein Tradegate-Abruf, lückenhafte Kerzen weg");
 const { rechne, ausLink, schritte } = await import("../konsole/kurs.js");
 ok(schritte(0).length === 6 && schritte(20)[3][1] === "19 Stück verkaufen" && schritte(20)[4][1].includes("20 Stück") && !/\d{3,}/.test(JSON.stringify(schritte(0))), "Kurs: Ablauf ohne persönliche Beträge");
 ok(ausLink("https://x.test/konsole#etf&frei=1000&kauf=100,50&stueck=<b>&fremd=1").kauf === "100,50" && !("stueck" in ausLink("#etf&frei=1&stueck=<b>")) && ausLink("#etf&fremd=1") === null && ausLink("#anderes") === null, "Kurs: Werte aus dem Link, nur Zahlen");
