@@ -58,3 +58,6 @@ Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.
 
 ## Charaktere (28.12.2026)
 Jede Person ist eine erfundene, erwachsene Figur (`CHARAKTERE` in kern/team.mjs: alter, charakter, spruch, frage), gern überzeichnet wie in einer Satire. Gilt nur im Chat (`chatSystem`), Aufträge bleiben sachlich. Anzüglicher Witz ja, Explizites nie; ernst gefragt sagt die Figur, dass sie eine KI ist; geht es Fabian schlecht, lässt sie die Show. Gesprächsmodelle: GPT-OSS steht hinten, weil es freche Fragen steif ablehnt. Nachgesehen wird nur noch bei Fragen zu Fabians Sachen.
+
+## Chefetage (28.12.2026, Fabian: „für jedes Projekt einen Manager und du sollst der CEO sein“)
+Oben Claude (CEO), Victor (Betriebsleiter), Klara (Stabschefin, bei Fabian „Toni“). Je Projekt ein Manager (`proj`, `leitet` in kern/team.mjs): bekommt den Projektstand aus Gedächtnis und Aufträgen und verteilt wie Victor; Teilaufgaben verteilen nicht weiter, Manager starten Claude nie.

@@ -37,7 +37,7 @@ button:active{filter:brightness(.92)}:focus-visible{outline:2px solid var(--acc)
 
 /* ---- Start: was wartet, neuer Auftrag, Team ---- */
 .karte{background:var(--flaeche);border-radius:var(--r2);padding:16px}
-.g-leitung{--abt:var(--leitung)}.g-alltag{--abt:var(--alltag)}.g-wissen{--abt:var(--wissen)}.g-apps{--abt:var(--apps)}
+.g-leitung,.g-manager{--abt:var(--leitung)}.g-alltag{--abt:var(--alltag)}.g-wissen{--abt:var(--wissen)}.g-apps{--abt:var(--apps)}
 .gesicht{flex:none;display:block;border-radius:50%}.g-grund{fill:var(--abt)}.abt .g-grund,.p-kopf .g-grund{fill:#fff;opacity:.72}
 .b-du{display:flex;flex-direction:column;gap:12px}.b-du:empty{display:none}
 .du-karte{background:var(--flaeche);border-radius:var(--r2);padding:14px 14px 16px}.du-karte p{margin:8px 0 0;overflow-wrap:anywhere}
