@@ -5,7 +5,7 @@
 // CLAUDE_START=aus schaltet ab. Felder am Auftrag: cs = Startzeit, cl = Adresse der Sitzung, ch = Hinweis für Fabian.
 const ADRESSE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]+\/fire$/;
 const SITZUNG = /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/;
-const AUTOMATIK = /^(mb|fw|wp|gw|gv)\d/, ALT = 3 * 864e5;
+const AUTOMATIK = /^(mb|fw|wp|gw|gv|bs)\d/, ALT = 3 * 864e5;
 
 export const startBereit = (env) => env("CLAUDE_START") !== "aus" && ADRESSE.test(String(env("CLAUDE_START_URL") || "")) && String(env("CLAUDE_START_TOKEN") || "").trim().length > 20;
 export const grenzeTag = (env) => { const n = Number(env("CLAUDE_STARTS_TAG")); return Number.isInteger(n) && n >= 1 && n <= 50 ? n : 5; };
