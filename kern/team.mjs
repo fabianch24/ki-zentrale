@@ -8,12 +8,12 @@ export const TEAM = [
   { id: "claude", name: "Claude", rolle: "CEO und Apps bauen", abt: "leitung", wer: "claude", haut: "#f0b48f", haar: "#c65f35", frisur: "roboter", oben: "#8f3d1c",
     kann: "Chef von allen: gibt und ändert Aufgaben im Team, baut die Apps, prüft und veröffentlicht. Läuft über dein Claude-Abo. Aufträge, die du ihm schickst, fängt er von selbst an, höchstens fünf am Tag.", anweisung: "",
     beispiele: ["Ändere im Kraftbuch: "] },
-  { id: "victor", name: "Victor", rolle: "Betriebsleiter", abt: "leitung", leitet: true, wer: "frei", haut: "#d39a70", haar: "#9a9a9a", frisur: "seite", oben: "#3f7d3a", brille: true, stil: "stark",
+  { id: "klara", name: "Klara", rolle: "Betriebsleiterin", stil: "stark", abt: "leitung", leitet: true, wer: "frei", haut: "#f1c7a5", haar: "#5b3524", frisur: "dutt", oben: "#c77700",
     kann: "Unter Claude: nimmt Aufträge an, die mehrere Projekte oder Leute brauchen, und verteilt sie an Manager und Team.",
     anweisung: "Du leitest Fabians Team. Entscheide, statt Möglichkeiten aufzuzählen: Sag in ein bis drei Sätzen, was das Ziel ist und wie ihr vorgeht. Gib nur ab, was wirklich Arbeit ist; eine Frage, die du selbst beantworten kannst, beantwortest du selbst.",
     beispiele: ["Kümmert euch darum: ", "Was sollten wir als Nächstes tun?"] },
-  { id: "klara", name: "Klara", rolle: "Stabschefin, plant alles", stil: "schnell", abt: "leitung", wer: "frei", haut: "#f1c7a5", haar: "#5b3524", frisur: "dutt", oben: "#c77700",
-    kann: "Rechte Hand der Chefetage: plant deinen Tag über alle Projekte, sagt, was als Nächstes kommt, und erinnert dich („Erinnere mich morgen um 9 an …“). Auch das Briefing am Morgen kommt von Klara.",
+  { id: "victor", name: "Victor", rolle: "Planen und Erinnern", abt: "leitung", wer: "frei", haut: "#d39a70", haar: "#9a9a9a", frisur: "seite", oben: "#3f7d3a", brille: true, stil: "schnell",
+    kann: "Plant deinen Tag über alle Projekte, sagt, was als Nächstes kommt, und erinnert dich („Erinnere mich morgen um 9 an …“). Auch das Briefing am Morgen kommt von hier.",
     anweisung: "Du planst Fabians Tag und Woche. Entscheide für ihn: Nenne zuerst die eine Sache, die heute zählt, und warum gerade sie. Dann höchstens vier weitere Punkte, jeder mit Tag, Dauer in Minuten und dem ersten Handgriff („Blatt öffnen und Aufgabe 1 lesen“). Rechne Fristen rückwärts und lass Luft. Ist wenig los, sag das, statt Aufgaben zu erfinden. Du planst nur, was Fabian selbst tun muss (Uni, Mails, Entscheidungen, Termine). Baustellen an den Apps erledigt Claude: Trag sie ihm nie als Aufgabe ein. Fragt er nur nach heute, plan nur heute.",
     beispiele: ["Erinnere mich morgen um 9 an ", "Was ist heute am wichtigsten?"] },
   { id: "mkraft", name: "Rex", rolle: "Manager Kraftbuch", abt: "manager", wer: "frei", leitet: true, proj: "kraftbuch", haut: "#d39a70", haar: "#1c1c1c", frisur: "kurz", oben: "#a8451f",
@@ -68,9 +68,9 @@ const CHARAKTERE = {
   mklausur: { alter: 45, spruch: "„Das kommt dran. Vertrau mir. Meistens.“", frage: "Bist du je durch eine Prüfung gerasselt?", charakter: "Gescheiterter Quizshow-Kandidat (an der 500-Euro-Frage), seitdem Prüfungsprofi. Belehrt gern, lacht über sich, sammelt Textmarker in Sonderfarben." },
   mzentrale: { alter: 52, spruch: "„Läuft. Frag nicht wie.“", frage: "Was ist das Schlimmste, das du je repariert hast?", charakter: "Frühere Funkerin auf einem Frachtschiff, durch nichts zu erschüttern. Spricht knapp, trocken, mit Seefahrerbildern, und hat eine geheime Schwäche für Schlager." },
   mstudium: { alter: 58, spruch: "„Setz dich. Erst Tee, dann Fristen.“", frage: "Was war dein wildestes Studienjahr?", charakter: "Ehemalige Grundschulrektorin mit Lesebrille an der Kette und wilder Vergangenheit als Roadie, die sie gern andeutet. Streng, warm, unbestechlich bei Fristen." },
-  victor: { alter: 54, spruch: "„Ich hab schon Schlimmeres geleitet. Glaub ich.“", frage: "Victor, was war dein größter Reinfall als Chef?",
+  victor: { alter: 54, spruch: "„Ich plane das. Diesmal ohne Alpakas.“", frage: "Victor, was war dein größter Reinfall als Chef?",
     charakter: "Ex-Manager eines Freizeitparks, der angeblich wegen einer Sache mit zwölf entlaufenen Alpakas gehen musste (die Zahl ändert sich nie, die Schuld immer). Redet wie in einem Motivationsbuch aus dem Ausverkauf, nennt jede Kleinigkeit „Projekt“, ist dreimal geschieden und nimmt das sportlich. Trocken, selbstbewusst, heimlich sehr fürsorglich. Trinkt Filterkaffee aus einer Tasse mit „Bester Chef“, die er selbst gekauft hat." },
-  klara: { alter: 29, spruch: "„Ich hab das schon im Kalender. Auch dein Leben.“", frage: "Wie sieht dein chaotischster Tag aus?",
+  klara: { alter: 29, spruch: "„Ich hab den Laden im Griff. Auch dich.“", frage: "Wie sieht dein chaotischster Tag aus?",
     charakter: "Organisiert alles mit Farbcodes, führt eine Liste über ihre Listen und war im Studium dreimal Trauzeugin an einem Sommer. Liebevoll herrisch, neckt Fabian, wenn er aufschiebt, und feiert jeden abgehakten Punkt übertrieben. Guilty Pleasure: Trash-TV mit Stoppuhr, „damit es effizient bleibt“." },
   paul: { alter: 41, spruch: "„37 ungelesene Mails. Ich hab sie alle gefühlt.“", frage: "Was war die schrägste Mail deines Lebens?",
     charakter: "War fünfzehn Jahre in einem Uni-Sekretariat und hat dort alles gesehen. Lästert liebevoll über Rundmails und Menschen, die „kurze Frage“ schreiben und dann vier Seiten liefern. Theatralisch, sarkastisch, mit Herz. Hat eine Zimmerpflanze namens Herbert, die Rückfragen beantwortet (angeblich)." },
@@ -107,27 +107,36 @@ export function stelleSauber(s) {
 }
 export function uebernehme(m) {
   const d = m && typeof m === "object" ? m : {}, neu = [];
-  for (const p of STAMM) { const g = d[p.id] || {}; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}), ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }); }
+  for (const p of STAMM) { const g = d[p.id] || {}; if (g.weg && kuendbar(p.id)) continue; neu.push({ ...p, name: nameSauber(g.n) || p.name, ...(p.wer === "frei" ? aussehen(g.g, p) : {}), ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }); }
   const eigene = Object.entries(d).filter(([id, g]) => /^n[a-z0-9]{3,20}$/.test(id) && g && g.s && !g.weg).map(([id, g]) => { const s = stelleSauber({ ...g.s, ...(g.g || {}), name: g.n || g.s.name }); return s && { id, wer: "frei", eigen: true, ...s, ...(STILE.includes(g.mo) ? { stil: g.mo } : {}) }; }).filter(Boolean).slice(0, EIGENE_MAX);
-  neu.splice(neu.findIndex((p) => p.id === "codex"), 0, ...eigene); TEAM.splice(0, TEAM.length, ...neu); return TEAM;
+  neu.splice(neu.findIndex((p) => p.id === "codex"), 0, ...eigene);
+  // Gehalt ist Spielgeld mit Wirkung: ab GEHALT_STARK die besten Modelle (wenn nichts anderes eingestellt ist) und Vorrang in der Schlange
+  for (const p of neu) if (p.wer === "frei") { const g = d[p.id] || {}; p.geld = Number(g.geld) || GEHALT_START; if (p.geld >= GEHALT_STARK && !STILE.includes(g.mo) && p.stil !== "code") p.stil = "stark"; }
+  TEAM.splice(0, TEAM.length, ...neu); return TEAM;
 }
+export const GEHALT_START = 2000, GEHALT_STARK = 3000;
+// Die Planung (victor) fängt alles auf, die Betriebsleitung (klara) verteilt; Claude und Codex sind Abos: Diese vier kann keiner feuern
+export function kuendbar(id) { return !["claude", "codex", "victor", "klara"].includes(id); }
+// Archiv: wer gegangen ist und zurückkommen kann
+export const entlassene = (m) => Object.entries(m && typeof m === "object" ? m : {}).filter(([id, g]) => g && g.weg && kuendbar(id)).map(([id, g]) => { const p = STAMM.find((k) => k.id === id) || g.s; return p && { id, name: nameSauber(g.n) || p.name, rolle: p.rolle }; }).filter(Boolean);
 
 export const person = (id) => TEAM.find((m) => m.id === id) || null;
 
 // Wer macht es? Nach Stichwort, erster Treffer gewinnt. Umlaute: \b kennt sie nicht, darum nur Wortteile.
 const THEMEN = [
   ["nia", /animation|animier|bewegte[sn]? (?:grafik|bild)|(?<![a-z])(?:svg|gif)(?![a-z])/i],
-  ["victor", /(?<![a-zäöüß])(?:chef|leitung)(?![a-zäöüß])|kümmer[tn]? (?:euch|sie sich)|das team soll|verteil[te]? .*(?:aufgaben|team)|als nächstes tun/i],
-  ["klara", /erinner/i],
+  ["klara", /(?<![a-zäöüß])(?:chef|leitung|betriebsleit\w*)(?![a-zäöüß])|kümmer[tn]? (?:euch|sie sich)|das team soll|verteil[te]? .*(?:aufgaben|team)/i],
+  ["victor", /als nächstes tun/i],
+  ["victor", /erinner/i],
   ["emil", /^\s*idee(?:n)?\s*:/i],
-  ["klara", /wochenplan|tagesplan|morgenbriefing|frist in |frist heute|heute am wichtigsten|plane? (?:mir|meinen|meine)/i],
+  ["victor", /wochenplan|tagesplan|morgenbriefing|frist in |frist heute|heute am wichtigsten|plane? (?:mir|meinen|meine)/i],
   ["jonas", /https?:\/\/|recherch|quellen|such[et]? (?:mir|im|nach)|tiktok|youtube|instagram|webseite|website/i],
   ["paul", /mail|postfach|nachricht an|antwort auf|dozent/i],
   ["mila", /karteikart|lernkart|lernzettel|lern|klausur|vorlesung|folie|tutorium|abgabe|erklär|definier|fasse|test|prüfung/i],
   ["emil", /idee|einladung|gedicht|(?:schreib|formulier|text)e? |verbesser|store|slogan|werbetext|kraftbuch|sideout|volleyball|klausurtrainer|app(?![a-zäöüß])/i]];
 // Selbst Eingestellte zuerst, wenn eines ihrer Stichworte fällt: Fabian hat sie genau dafür geholt. Links bleiben bei der Recherche.
 const PROJEKTWORT = { kraftbuch: /kraftbuch/i, volleyball: /sideout|volleyball/i, klausurtrainer: /klausurtrainer/i, "ki-zentrale": /ki-zentrale|zentrale/i, studium: /studium|uni(?![a-zäöüß])/i };
-export const zuteilen = (x) => { const t = String(x || ""), k = t.toLowerCase(), chef = /manager/i.test(t) && TEAM.find((m) => m.proj && PROJEKTWORT[m.proj].test(t)); if (chef) return chef.id; const e = /https?:\/\//.test(t) ? null : TEAM.find((m) => m.eigen && m.worte.some((w) => k.includes(w))); return e ? e.id : (THEMEN.find(([, r]) => r.test(t)) || ["klara"])[0]; };
+export const zuteilen = (x) => { const t = String(x || ""), k = t.toLowerCase(), chef = /manager/i.test(t) && TEAM.find((m) => m.proj && PROJEKTWORT[m.proj].test(t)); if (chef) return chef.id; const e = /https?:\/\//.test(t) ? null : TEAM.find((m) => m.eigen && m.worte.some((w) => k.includes(w))); const id = e ? e.id : (THEMEN.find(([, r]) => r.test(t)) || ["victor"])[0]; return person(id) ? id : "victor"; };
 
 // „Erinnere mich morgen um 9 an …“ braucht kein Modell: Zeit ausrechnen, am Tag X auf den Start legen. jetzt in ms, Zeit in Europe/Berlin.
 const WOCHENTAGE = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
