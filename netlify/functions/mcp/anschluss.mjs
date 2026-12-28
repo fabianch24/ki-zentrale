@@ -1992,7 +1992,7 @@ authM.onAuthStateChanged(auth, zeige);
     }, alle = I.ROLLEN.websuche || [];
     const gruppen = [/^gemini/, /^groq/].map((r) => alle.filter((id) => r.test(id))).filter((l) => l.length);
     const funde = (await Promise.all((gruppen.length ? gruppen : [alle]).map(suche))).filter((f) => f && f.text);
-    const n = funde.length ? { text: funde.length === 2 ? "Suche A:\n" + text(funde[0].text, 2600) + "\n\nSuche B:\n" + text(funde[1].text, 2600) + "\n\nWidersprechen sich A und B, sag das im ersten Satz und nenne, welche Angabe von der offiziellen Seite stammt." : funde[0].text, quellen: [...new Set(funde.flatMap((f) => f.quellen))].slice(0, 5) } : null;
+    const n = funde.length ? { text: funde.length === 2 ? "Suche A:\n" + text(funde[0].text, 2600) + "\n\nSuche B:\n" + text(funde[1].text, 2600) + "\n\nWidersprechen sich A und B, sag das im ersten Satz und nenne, welche Angabe von der offiziellen Seite stammt." : (gruppen.length > 1 ? "Nur eine von zwei Suchen hat geklappt. Findet sie keine Vorgabe, nenn das im ersten Satz ungeprüft.\n" : "") + funde[0].text, quellen: [...new Set(funde.flatMap((f) => f.quellen))].slice(0, 5) } : null;
     if (!n || !n.text) return { text: NETZ_LEER, quellen: [], leer: true };
     return { text: NETZ_NUR + (n.quellen.length ? "" : " (keine Quelle geliefert, also als unsicher kennzeichnen)") + ":\n" + n.text + injektionHinweis(n.text), quellen: n.quellen };
   }
@@ -2020,6 +2020,8 @@ authM.onAuthStateChanged(auth, zeige);
         }
         return json(502, { meldung: "Die Stellenbeschreibung hat nicht geklappt. Versuch es noch einmal." });
       }
+      // Zum Nachprüfen (28.12.2026): was die Internetsuche wirklich liefert, ohne dass ein Modell daraus schreibt
+      if (d.art === "netz") { const n = await netzWissen(frage, jetzt() + 20000); return json(200, { text: n.text, quellen: n.quellen }); }
       const gelernt = await teamLesen(uid, tok), p = person(d.ma); if (!p || p.wer !== "frei") return json(400, { meldung: "Mit " + (p ? p.name : "dieser Person") + " kannst du hier nicht reden." });
       let netz = false; const wissen = [], links = /https:\/\//.test(frage), datei = /^files\/[\w-]{1,100}$/.test(String(d.datei || "")) ? d.datei : "";
       const hole = async (titel, f, max) => { try { const x = String((await f()) || ""); if (x) wissen.push(titel + ":\n" + x.slice(0, max) + injektionHinweis(x)); } catch (e) { /* Zugabe */ } };
