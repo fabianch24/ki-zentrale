@@ -16,8 +16,8 @@ import { erstelleFirebaseVerwaltung, APPS as FIREBASE_APPS } from "./firebase-ve
 import { firebaseSeite } from "./firebase-seite.mjs";
 import { starteClaude } from "./claude-start.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
-import { TEAM, person, zuteilen, zustaendig, anweisungFuer, rueckfrage, ohneVerlauf, kollegen, weitergabe, mitZuarbeit, letzteAufgabe, uebernehme, stelleSauber, nameSauber, erinnerung, wannText, kuendbar, entlassene, EIGENE_MAX, GEHALT_START, teilaufgaben, svgAus, regelDazu, nameFrei, STILE } from "../../../kern/team.mjs";
-import { auftragSystem, chatSystem, bewerbungSystem, stelleSystem, chatTeile, verlaufFuer } from "../../../kern/gespraech.mjs";
+import { TEAM, person, zuteilen, zustaendig, anweisungFuer, rueckfrage, ohneVerlauf, kollegen, weitergabe, mitZuarbeit, letzteAufgabe, uebernehme, stelleSauber, nameSauber, erinnerung, wannText, kuendbar, entlassene, EIGENE_MAX, GEHALT_START, teilaufgaben, svgAus, regelDazu, nameFrei, STILE, BESPRECHUNG, beschluesse, pruefUrteil, prueferFuer } from "../../../kern/team.mjs";
+import { auftragSystem, chatSystem, bewerbungSystem, stelleSystem, berichtSystem, leitungSystem, PRUEF_SYSTEM, chatTeile, verlaufFuer } from "../../../kern/gespraech.mjs";
 
 // Fähigkeiten-Überblick der Konsole (14.12.2026): wird aus WERKZEUGE erzeugt, damit er immer aktuell ist. Gruppe und Satz stehen hier,
 // ein neues Werkzeug ohne Eintrag landet in „Weitere“ mit dem ersten Satz seiner Beschreibung.
@@ -1055,7 +1055,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (arg.stand === "arbeit" && alt.s === "arbeit" && alt.wer && alt.wer !== meinName && jetzt() - (alt.te || alt.t || 0) < 3 * 36e5) return "Auftrag " + id + " hat schon " + alt.wer + " übernommen (vor " + Math.round((jetzt() - (alt.te || alt.t || 0)) / 60000) + " Min.). Nicht doppelt bearbeiten: anderen Auftrag nehmen oder Ergebnis abwarten.";
       const zf = arg.stand === "erledigt" ? await kurzfassung(arg.ergebnis, jetzt() + 12000) : "";
       const optionen = arg.stand === "frage" && Array.isArray(arg.optionen) ? arg.optionen.map((o) => text(o, 60)).filter(Boolean).slice(0, 3) : [];
-      const { op: _op, pr: _pr, ...bleibt } = alt; // alte Antwortknöpfe und Prüfmarke gelten nicht weiter
+      const { op: _op, pr: _pr, gp: _gp, gb: _gb, gm: _gm, bs: _bs, ...bleibt } = alt; // alte Antwortknöpfe und Prüfmarke gelten nicht weiter
       const neu = { ...bleibt, ...(optionen.length ? { op: optionen } : {}), ...(arg.stand === "erledigt" && arg.ansehen !== false ? { pr: true } : {}), s: arg.stand, te: jetzt(), wer: text(arg.wer, 40) || "Claude", ...(text(arg.ergebnis, 4000) ? { e: text(arg.ergebnis, 4000) } : {}), ...(zf ? { z: zf } : {}), ...(text(arg.beleg, 400) ? { b: text(arg.beleg, 400) } : {}), ...(text(arg.uebergabe, 1000) ? { u: text(arg.uebergabe, 1000) } : {}) };
       const r = await holen(u + "?updateMask.fieldPaths=eintraege." + id, { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
         body: JSON.stringify({ fields: { eintraege: { mapValue: { fields: { [id]: zuFirestore(neu) } } } } }), signal: AbortSignal.timeout(8000) });
@@ -2028,6 +2028,33 @@ authM.onAuthStateChanged(auth, zeige);
       return json(200, { ...chatTeile(r.text), von: sag(r) });
     } catch (e) { return json(502, { meldung: "Gerade antwortet kein Modell. Versuch es gleich noch einmal." }); }
   }
+  // Teambesprechung: die Manager berichten gleichzeitig aus ihrem Projektstand, danach zieht Toni das Fazit. Liefert null, wenn kein Manager antwortet.
+  async function besprechung(m, gelernt, A, ende) {
+    const woche = jetzt() - 7 * 864e5, fertig = (p) => Object.values(m).filter((y) => y && !y.weg && y.p === p && y.s === "erledigt" && (y.te || 0) > woche && !BESPRECHUNG.test(y.x || "") && !/^nur eine probe/i.test(y.e || "")).slice(-5).map((y) => "- " + text(ohneVerlauf(y.x), 120)).join("\n");
+    const berichte = (await Promise.all(TEAM.filter((p) => p.proj).map(async (p) => {
+      try { const stand = await projektStand(p.proj, A), f = fertig(p.proj); if (!stand && !f) return null;
+        const r = await I.rolle(I.ROLLEN.team, { system: berichtSystem(p.id, gelernt), nachrichten: [{ rolle: "user", text: "STAND:\n" + stand.slice(0, 4000) + (f ? "\n\nDiese Woche erledigt:\n" + f : "") }], max: 400, temperatur: 0.2 }, { ende: ende - 9000, wer: "besitzer" });
+        return { ma: p.id, x: text(String(r.text).replace(/\*\*/g, ""), 400) }; } catch (e) { return null; }
+    }))).filter(Boolean);
+    if (!berichte.length) return null;
+    const alle = berichte.map((b) => person(b.ma).name + " (" + person(b.ma).proj + "): " + b.x).join("\n\n");
+    let t = { fazit: "", liste: [] };
+    try { const r = await I.rolle(I.ROLLEN.stark, { system: leitungSystem(gelernt, tagDe(jetzt())), nachrichten: [{ rolle: "user", text: "BERICHTE:\n" + alle }], max: 600, temperatur: 0.2 }, { ende, wer: "besitzer" }); t = beschluesse(r.text); } catch (e) { /* dann nur die Berichte */ }
+    const e = [t.fazit, alle, t.liste.length ? "Beschlüsse:\n" + t.liste.map((b) => "- " + person(b.ma).name + ": " + b.x).join("\n") : ""].filter(Boolean).join("\n\n");
+    return { e: text(e, 4000), z: t.fazit || "", bs: { b: berichte, k: t.liste, f: t.fazit } };
+  }
+  // Gegenprüfung vor der Abgabe: eine zweite Person liest mit; bei einem Mangel bessert die erste einmal nach. Ohne Zeit oder Urteil bleibt das Ergebnis ungeprüft.
+  async function gegenpruefen(ma, auftrag, kon, ergebnis, nachbessern, ende) {
+    if (jetzt() > ende - 7000) return { text: ergebnis };
+    try {
+      const r = await I.rolle(I.ROLLEN.team, { system: PRUEF_SYSTEM, nachrichten: [{ rolle: "user", text: "AUFTRAG:\n" + text(auftrag, 2000) + (kon ? "\n\nHINTERGRUND:\n" + kon.slice(0, 3500) : "") + "\n\nERGEBNIS:\n" + text(ergebnis, 4000) }], max: 200, temperatur: 0 }, { ende, wer: "besitzer" }), u = pruefUrteil(r.text);
+      if (!u) return { text: ergebnis };
+      if (u.ok) return { text: ergebnis, gp: prueferFuer(ma) };
+      if (jetzt() > ende - 9000) return { text: ergebnis, gp: prueferFuer(ma), gm: u.mangel };
+      const neu = await nachbessern(u.mangel);
+      return neu ? { text: neu, gp: prueferFuer(ma), gb: true } : { text: ergebnis, gp: prueferFuer(ma), gm: u.mangel };
+    } catch (e) { return { text: ergebnis }; }
+  }
   // sofort: 50 Sekunden (Netlify erlaubt 60), geplanter Takt: 25 (erlaubt 30). Übergaben laufen im selben Durchgang weiter.
   async function arbeiter(dauer = 25000, info = {}) {
     if (!speicher) return "kein Speicher";
@@ -2098,6 +2125,7 @@ authM.onAuthStateChanged(auth, zeige);
         }
         if (new Date(tagDe(jetzt())).getUTCDay() === 1) {
           await neuerAuftrag("wp" + heuteTag.replace(/-/g, ""), { x: "Wochenplan für die nächsten 7 Tage (automatisch, montags)", an: "gemini", s: "offen", t: jetzt(), p: "studium" });
+          await neuerAuftrag("bs" + heuteTag.replace(/-/g, ""), { x: "Teambesprechung (automatisch, montags)", an: "gemini", ma: "klara", s: "offen", t: jetzt(), p: "ki-zentrale" });
           // Wöchentliche Sicherung (kostenlos, im privaten Netlify-Speicher, 4 Plätze im Wechsel; Abruf der aktuellen Daten: Konsole › Sicherung laden)
           try { if (speicher && (await speicher.lies("sicherung-letzte")) !== heuteTag) { await speicher.schreib("sicherung-" + (Math.floor(jetzt() / (7 * 864e5)) % 4), JSON.stringify({ erstellt: heuteTag, netz, auftraege: m })); await speicher.schreib("sicherung-letzte", heuteTag); wacht++; } } catch (e) { /* nächster Lauf */ }
           const L = netzLose(netz), name = (id) => (netz.knoten[id] || {}).n || id, gruppen = new Map();
@@ -2147,7 +2175,7 @@ authM.onAuthStateChanged(auth, zeige);
         await schreibe(id, { s: "erledigt", wer: "Gemini", ma: "emil", an: "gemini", e: "Gesammelt. Die Idee steht im Gedächtnis unter Ideen: " + idee, b: "gedaechtnis_merken", te: jetzt() }); x.s = "erledigt"; erinnert++; } catch (e) { /* dann als normaler Auftrag */ }
     }
     // Was Fabian selbst geschickt hat, kommt vor der Automatik
-    const auto = (id) => /^(mb|fw|wp|gw|gv)\d/.test(id), schlange = Object.entries(m).filter(([, y]) => y && !y.weg && !y.ab && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => auto(p[0]) - auto(q[0]) || ((person(q[1].ma) || {}).geld || 0) - ((person(p[1].ma) || {}).geld || 0) || (p[1].t || 0) - (q[1].t || 0));
+    const auto = (id) => /^(mb|fw|wp|gw|gv|bs)\d/.test(id), schlange = Object.entries(m).filter(([, y]) => y && !y.weg && !y.ab && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => auto(p[0]) - auto(q[0]) || ((person(q[1].ma) || {}).geld || 0) - ((person(p[1].ma) || {}).geld || 0) || (p[1].t || 0) - (q[1].t || 0));
     const anClaude = [];
     while (schlange.length) {
       const [id, x] = schlange.shift();
@@ -2160,6 +2188,12 @@ authM.onAuthStateChanged(auth, zeige);
       if (!(await schreibe(id, { s: "arbeit", wer: "Gemini", ma: frei }))) continue;
       // Ansehen soll Fabian nur, was er selbst in Auftrag gegeben hat, nicht jede Automatik
       const pr = !x.rh && !/^(mb|fw|wp|gw|gv)\d/.test(id);
+      if (BESPRECHUNG.test(String(x.x || ""))) { // braucht sechs Modellaufrufe: nur mit genug Zeit anfangen, sonst im nächsten Lauf
+        const b = jetzt() < ende - 17000 ? await besprechung(m, gelernt, A, ende) : null;
+        if (b) { await schreibe(id, { s: "erledigt", wer: "Gemini", ...b, b: "Berichte der Projektmanager aus Übergaben und Gedächtnis", pr, te: jetzt() }); getan++; await handyMelden("Besprechung ist fertig", b.z); }
+        else await schreibe(id, { s: "offen", f: (x.f || 0) + 1, ...((x.f || 0) >= 3 ? { s: "erledigt", pr, te: jetzt(), e: "Die Besprechung hat nicht geklappt. Setz sie später noch einmal an.", b: "abgebrochen" } : {}) });
+        continue;
+      }
       if (/^wochenplan\b/i.test(String(x.x || ""))) { // Vorlage „Wochenplan“: das Werkzeug wochenplan beantwortet den Auftrag
         try { const pl = await werkzeug("wochenplan", { tage: Number((/(\d{1,2})\s*Tage/i.exec(x.x) || [])[1]) || 7 }, A); await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(pl, 4000), b: "Wochenplan aus Fristen, Aufträgen und Mails", pr, te: jetzt() }); getan++; await handyMelden("Wochenplan liegt bereit", ""); }
         catch (e) { await schreibe(id, { s: "offen", f: (x.f || 0) + 1, e: "Wochenplan fehlgeschlagen: " + meldung(e) }); }
@@ -2201,9 +2235,13 @@ authM.onAuthStateChanged(auth, zeige);
           if (t.auf.length) r.text = (t.rest || "Ich habe das verteilt.") + (verteilt.length ? "\n\nVerteilt:\n" + verteilt.join("\n") : ""); }
         const wg = person(frei).leitet || frei === "nia" ? null : weitergabe(r.text, team); if (wg) r.text = wg.rest || r.text;
         if (wg && wg.an) { const neu = { s: "offen", an: "gemini", ma: wg.an, wer: "", st: [...(x.st || []), frei], x: mitZuarbeit(x.x, frei, wg.rest, wg.an, wg.aufgabe), r: person(frei).name + " hat an " + person(wg.an).name + " übergeben", e: "", vd: "", nd: "", vf: 0, f: 0 }; await schreibe(id, neu); getan++; schlange.unshift([id, { ...x, ...neu }]); continue; }
+        // Nur, was Fabian selbst ansieht und länger ist; Mails (paul), Zeichnungen und Verteiltes bleiben außen vor
+        let g = {}; if (pr && !svg && !chefin && frei !== "paul" && !x.vm && String(r.text).length > 200) {
+          g = await gegenpruefen(frei, x.x, kon, r.text, async (mangel) => { const n = await I.rolle(I.ROLLEN[stil], { system: auftragSystem(frei, gelernt, x, []), nachrichten: [{ rolle: "user", text: text(x.x, 8000) + (kon ? "\n\n[Hintergrund:]\n" + kon.slice(0, 6000) : "") + "\n\n[Dein erster Entwurf:]\n" + text(r.text, 4000) + "\n\n[Die Gegenprüfung fand:] " + mangel + "\nLiefere das ganze Ergebnis verbessert, ohne die Prüfung zu erwähnen." }], max: 1800, temperatur: 0.3 }, { ende, wer: "besitzer" }); return String(n.text || "").trim(); }, ende);
+          r.text = g.text; }
         if (quellen.length) r.text = String(r.text).trim() + "\n\nQuellen:\n" + quellen.join("\n");
         const zk = svg ? "" : await kurzfassung(r.text, ende);
-        await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), z: zk || "", op: [], vd: "", nd: "", pr, ...(svg ? { svg } : {}), b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++; await handyMelden("Auftrag erledigt (Gemini)", text(x.x, 80));
+        await schreibe(id, { s: "erledigt", wer: "Gemini", e: text(r.text, 4000), z: zk || "", op: [], vd: "", nd: "", pr, ...(svg ? { svg } : {}), gp: g.gp || "", gb: g.gb === true, gm: g.gm || "", b: "Antwort von " + (I.MODELLE[r.id] ? I.MODELLE[r.id].name : r.id), te: jetzt() }); getan++; await handyMelden("Auftrag erledigt (Gemini)", text(x.x, 80));
       } catch (e) { { const f = (x.f || 0) + 1; await schreibe(id, { s: "offen", f, e: "Gemini konnte nicht antworten: " + meldung(e), ...(f >= 3 ? { an: "claude", ma: "claude", r: "Gemini ist dreimal gescheitert, jetzt für Claude" } : {}) }); } }
     }
     for (const id of anClaude) if (m[id]) m[id].an = "claude";
