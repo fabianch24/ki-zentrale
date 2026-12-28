@@ -1,4 +1,4 @@
-/* ETF-Kurs (ab 26.12.2026, Fabian): Live-Kurs (Tradegate), Kerzen (Xetra über Yahoo), Stückzahl-Rechner und Regel-Monitor. Keine Orders, keine Signale.
+/* ETF-Kurs (ab 26.12.2026, Fabian): Kerzen (Xetra über Yahoo, verzögert), Stückzahl-Rechner mit Kurs von Hand und Regel-Monitor. Keine Orders, keine Signale.
    Die Eingaben (Freibetrag, Kaufkurs …) sind privat und liegen NUR auf diesem Gerät (localStorage), nie im Code, im Repo oder in der Datenbank. */
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const f = (x, d = 2) => x.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }), euro = (x) => f(x) + " €";
@@ -41,7 +41,7 @@ export function ausLink(text) {
 export function zeigeKurs(box, { idToken, werte: neu }) {
   let S = {}; try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* leer */ }
   const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* egal */ } };
-  let q = null, qZeit = 0, kerzen = null, raum = "1d", fehler = "", zu = false, laeuft = false, uhr = 0;
+  let kerzen = null, raum = "1d", fehler = "", zu = false, laeuft = false, uhr = 0;
   const karte = (titel, cls) => { const k = el("section", "", "karte " + (cls || "")); if (titel) k.append(el("h2", titel)); box.append(k); return k; };
   // Übernahme aus dem Link: erst zeigen, dann auf Tippen speichern. Die App vom Home-Bildschirm hat einen eigenen Speicher, dort hilft die Zwischenablage.
   const felder = new Map(), angebot = el("section", "", "karte etf-angebot"); box.append(angebot);
@@ -51,8 +51,8 @@ export function zeigeKurs(box, { idToken, werte: neu }) {
   else if (!FELDER.some(([id]) => S[id]) && navigator.clipboard && navigator.clipboard.readText) { const b = el("button", "Werte aus kopiertem Link holen", "", { type: "button" }), hinweis = el("p", "", "leise");
     b.onclick = async () => { let w = null; try { w = ausLink(await navigator.clipboard.readText()); } catch (e) { /* abgelehnt */ } if (w) biete(w); else hinweis.textContent = "In der Zwischenablage ist kein Werte-Link."; }; angebot.append(b, hinweis); }
   else angebot.hidden = true;
-  const kopf = karte("", "etf-kopf"), preis = el("p", "–", "etf-preis"), stand = el("p", "Kurs wird geladen …", "leise"), werte = el("dl", "", "etf-werte");
-  kopf.append(el("h2", "Vanguard FTSE All-World (VWCE)"), preis, stand, werte);
+  const kopf = karte("", "etf-kopf"), preis = el("p", "–", "etf-preis"), stand = el("p", "Kurs wird geladen …", "leise");
+  kopf.append(el("h2", "Vanguard FTSE All-World (VWCE)"), preis, stand);
   const chart = karte("", "etf-chart"), seg = el("div", "", "segment"), bild = el("div", "", "etf-bild"), unter = el("p", "", "leise"); chart.append(seg, bild, unter);
   for (const [r, n] of ZEIT) { const b = el("button", n, r === raum ? "an" : "", { type: "button", "aria-pressed": String(r === raum) }); b.onclick = () => { raum = r; kerzen = null; for (const x of seg.children) { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", String(x === b)); } zeichne(); hole(); }; seg.append(b); }
   const erg = karte("Stückzahl", "etf-erg"), zahlN = el("p", "–", "etf-preis"), satz = el("p"), achtung = el("p", "", "warn"), mehr = el("p", "", "leise"), form = el("div", "", "etf-form"), handBox = el("div", "", "etf-hand"); erg.append(handBox, zahlN, satz, achtung, mehr, form); for (const e of [zahlN, achtung]) e.setAttribute("aria-live", "polite");
@@ -68,35 +68,30 @@ export function zeigeKurs(box, { idToken, werte: neu }) {
 
   const eintrag = (ms) => new Date(ms).toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " Uhr";
   function rechner() {
-    const hand = zahl(S.hand), frisch = q && Date.now() - qZeit < 90000, kurs = hand > 0 ? hand : q ? q.bid : NaN;
+    const hand = zahl(S.hand), kurs = hand > 0 ? hand : NaN;
     const r = rechne({ kurs, frei: zahl(S.frei), kauf: zahl(S.kauf), stueck: zahl(S.stueck), vp: zahl(S.vp || "0"), abstand: zahl(S.abstand || "0") });
     zahlN.textContent = r ? r.n + " Stück" : "–";
-    satz.textContent = !r ? "Trag unten Freibetrag, Kaufkurs und Stück ein." : !r.n ? "Kein Stück passt in den freien Betrag." : r.voll ? "Die ganze erste Charge passt hinein. Für spätere Käufe extra rechnen." : "Gilt bis zu einem Kurs von " + euro(r.bis) + ".";
-    mehr.textContent = r && r.n ? "Gerechnet mit " + euro(kurs) + (hand > 0 ? " (dein Kurs" + (S.handZeit ? ", eingetragen " + eintrag(S.handZeit) : "") + ")" : " (" + (frisch && offen(450, 1320) ? "Tradegate, live" : "letzter Tradegate-Kurs") + ", nur zur Orientierung: es zählt der Kurs in deiner Broker-App)") + ": Gewinn " + euro(r.gewinn) + ", davon zählen " + euro(r.zaehlt) + "." : "";
+    satz.textContent = !(hand > 0) ? "Trag oben den Verkaufskurs aus deiner Broker-App ein." : !r ? "Trag unten Freibetrag, Kaufkurs und Stück ein." : !r.n ? "Kein Stück passt in den freien Betrag." : r.voll ? "Die ganze erste Charge passt hinein. Für spätere Käufe extra rechnen." : "Gilt bis zu einem Kurs von " + euro(r.bis) + ".";
+    mehr.textContent = r && r.n ? "Gerechnet mit " + euro(kurs) + " (dein Kurs" + (S.handZeit ? ", eingetragen " + eintrag(S.handZeit) : "") + ")" + ": Gewinn " + euro(r.gewinn) + ", davon zählen " + euro(r.zaehlt) + "." : "";
     // Leere Felder nicht still mit 0 rechnen, alten Kurs von Hand nicht übersehen (Fabian, 27.12.2026: 49 statt 48 Stück).
-    const leer = [["abstand", "Sicherheitsabstand"], ["vp", "Vorabpauschale"]].filter(([id]) => !String(S[id] || "").trim()), ab = hand > 0 && frisch && offen(450, 1320) ? hand - q.bid : 0, w = [];
+    const leer = [["abstand", "Sicherheitsabstand"], ["vp", "Vorabpauschale"]].filter(([id]) => !String(S[id] || "").trim()), w = [];
     for (const [id] of FELDER) felder.get(id).classList.toggle("fehlt", !String(S[id] || "").trim());
     if (r && leer.length) w.push(leer.map((x) => x[1]).join(" und ") + (leer.length > 1 ? " sind leer und zählen" : " ist leer und zählt") + " als 0 €. Bitte unten eintragen, sonst kann die Stückzahl zu hoch sein.");
-    if (Math.abs(ab) > 0.3) w.push("Dein Kurs von Hand liegt " + euro(Math.abs(ab)) + (ab > 0 ? " über" : " unter") + " dem Tradegate-Kurs. Ist er noch aktuell?");
     if (hand > 0 && offen(450, 1320) && !(Date.now() - S.handZeit < 9e5)) w.push("Dein Kurs von Hand ist älter als 15 Minuten. Bitte neu ablesen.");
     achtung.textContent = w.join(" "); achtung.hidden = !w.length;
     for (const [id, titel, text] of schritte(r ? r.n : 0)) { const h = haken.get(id); if (h.b.textContent !== titel) h.b.textContent = titel; if (!h.s.textContent) h.s.textContent = text; }
-    const sp = q ? q.ask - q.bid : NaN, u = berlin(), z = (ok, t) => el("li", t, ok === true ? "ok" : ok === false ? "no" : "");
+    const u = berlin(), z = (ok, t) => el("li", t, ok === true ? "ok" : ok === false ? "no" : "");
     regeln.replaceChildren(
       z(offen(540, 1050), "Xetra offen (9:00 bis 17:30 Uhr)"),
       z(!u.we && ((u.m >= 600 && u.m < 660) || (u.m >= 945 && u.m < 1020)), "Zeitfenster 10 bis 11 Uhr, Ersatz 15:45 bis 17 Uhr"),
-      z(frisch && offen(450, 1320) ? sp <= 0.2 + 1e-9 : null, "Spread höchstens 0,20 €" + (q ? ", gerade " + euro(sp) : "")),
+      z(null, "Spread in der Broker-App höchstens 0,20 €"),
       z(hand > 0 ? true : null, "Verkaufskurs aus der Broker-App eingetragen"),
       z(r ? r.n > 0 : null, r && r.n ? r.n + " Stück bleiben im Freibetrag" : "Stückzahl noch offen"));
   }
   function kopfzeile() {
-    const frisch = q && Date.now() - qZeit < 90000;
-    if (q) {
-      const d = q.bid - q.close;
-      preis.replaceChildren(el("span", euro(q.bid)), el("small", (d >= 0 ? "+" : "−") + f(Math.abs(d / q.close * 100)) + " %", d >= 0 ? "gut" : "warn"));
-      werte.replaceChildren(...[["Geld (Verkauf)", euro(q.bid)], ["Brief (Kauf)", euro(q.ask)], ["Spread", euro(q.ask - q.bid)], ["Tageshoch", euro(q.high)], ["Tagestief", euro(q.low)], ["Vortag", euro(q.close)]].map(([a, b]) => { const z = el("div"); z.append(el("dt", a), el("dd", b)); return z; }));
-    }
-    stand.textContent = fehler ? fehler + (q ? " Angezeigt wird der letzte Stand." : "") : !q ? "Kurs wird geladen …" : (offen(450, 1320) && frisch ? "Live" : offen(450, 1320) ? "Veraltet" : "Börse zu, letzter Kurs") + " · Tradegate, abgerufen " + new Date(qZeit).toLocaleTimeString("de-DE") + " Uhr. Für die Order zählt nur der Kurs in deiner Broker-App.";
+    const k = kerzen && kerzen[kerzen.length - 1];
+    preis.textContent = k ? euro(k[4]) : "–";
+    stand.textContent = fehler || (k ? "Letzter Xetra-Kurs über Yahoo, etwa 15 Minuten verzögert. Für die Order zählt nur der Kurs in deiner Broker-App." : kerzen ? "Gerade kein Kurs verfügbar." : "Kurs wird geladen …");
     stand.classList.toggle("warn", !!fehler);
   }
   function zeichne() {
@@ -118,14 +113,13 @@ export function zeigeKurs(box, { idToken, werte: neu }) {
     try {
       const a = await fetch("/api/kurs?r=" + r, { headers: { authorization: "Bearer " + await idToken() }, signal: AbortSignal.timeout(20000) }), j = await a.json();
       if (!a.ok) throw new Error(j.meldung || "Kurs nicht erreichbar.");
-      if (j.kurs) { q = j.kurs; qZeit = Date.now() - (j.alter || 0); }
-      fehler = j.kurs ? "" : "Live-Kurs gerade nicht erreichbar.";
+      fehler = j.kerzen ? "" : "Kurs gerade nicht erreichbar.";
       if (r === raum && j.kerzen) kerzen = j.kerzen; else if (r === raum && !kerzen) kerzen = [];
     } catch (e) { fehler = "Kurs nicht erreichbar, ich versuche es weiter."; }
     laeuft = false; if (zu) return; kopfzeile(); zeichne(); rechner(); if (r !== raum) hole();
   }
   let n = 0;
-  const takt = () => { if (document.hidden) return; n++; kopfzeile(); rechner(); if (n % (offen(450, 1320) ? 20 : 300) === 0) hole(); };
+  const takt = () => { if (document.hidden) return; n++; kopfzeile(); rechner(); if (n % 300 === 0) hole(); };
   const sichtbar = () => { if (!document.hidden) hole(); };
   uhr = setInterval(takt, 1000); document.addEventListener("visibilitychange", sichtbar); window.addEventListener("resize", zeichne);
   rechner(); zeichne(); hole();
