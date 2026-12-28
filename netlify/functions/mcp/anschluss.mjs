@@ -16,7 +16,7 @@ import { erstelleFirebaseVerwaltung, APPS as FIREBASE_APPS } from "./firebase-ve
 import { firebaseSeite } from "./firebase-seite.mjs";
 import { starteClaude } from "./claude-start.mjs";
 import { suche, stellenName, netzSauber, Fehler } from "../../../kern/kern.mjs";
-import { TEAM, person, zuteilen, zustaendig, anweisungFuer, rueckfrage, ohneVerlauf, kollegen, weitergabe, mitZuarbeit, letzteAufgabe, uebernehme, stelleSauber, nameSauber, erinnerung, wannText, teilaufgaben, svgAus, regelDazu, nameFrei, STILE } from "../../../kern/team.mjs";
+import { TEAM, person, zuteilen, zustaendig, anweisungFuer, rueckfrage, ohneVerlauf, kollegen, weitergabe, mitZuarbeit, letzteAufgabe, uebernehme, stelleSauber, nameSauber, erinnerung, wannText, kuendbar, entlassene, EIGENE_MAX, GEHALT_START, teilaufgaben, svgAus, regelDazu, nameFrei, STILE } from "../../../kern/team.mjs";
 import { auftragSystem, chatSystem, bewerbungSystem, stelleSystem, chatTeile, verlaufFuer } from "../../../kern/gespraech.mjs";
 
 // Fähigkeiten-Überblick der Konsole (14.12.2026): wird aus WERKZEUGE erzeugt, damit er immer aktuell ist. Gruppe und Satz stehen hier,
@@ -236,8 +236,8 @@ WERKZEUGE.push({ name: "auftrag_neu", title: "Neuen Auftrag ins Auftragsbrett le
   description: "Legt einen Auftrag ins Konsolen-Auftragsbrett (z. B. Folgearbeit für eine andere KI oder Massenarbeit). an: auto (Standard; Texte gehen an Gemini kostenlos, Code/Repo-Arbeit an Claude), claude, codex, gemini, egal. Kostenlose Aufträge beantwortet der Server innerhalb weniger Minuten selbst.",
   inputSchema: { type: "object", properties: { text: { type: "string" }, an: { type: "string", enum: ["auto", "claude", "codex", "gemini", "egal"] }, projekt: { type: "string", enum: ["klausurtrainer", "kraftbuch", "ki-zentrale", "studium"] }, mitarbeiter: { type: "string", description: "Optional, wer aus dem Team: " + TEAM.map((m) => m.id + " = " + m.rolle).join(", ") + "; dazu selbst Eingestellte (Name)." }, rhythmus: { type: "string", enum: ["taeglich", "woechentlich"], description: "Wiederholt den Auftrag nach jeder Erledigung." } }, required: ["text"] } });
 WERKZEUGE.push({ name: "mitarbeiter", title: "KI-Team nutzen und anpassen",
-  description: "Fabians KI-Team auf kostenlosen Modellen. Texte, Recherche, Planung, Entwürfe zuerst hierher geben statt selbst schreiben. aktion: liste; fragen (ma, text: sofortige Antwort, speichert nichts); regel (ma, text: gilt ab jetzt immer); aendern (ma, name, anweisung oder stil = team|stark|schnell|code). Längeres als Auftrag: auftrag_neu mit mitarbeiter.",
-  inputSchema: { type: "object", properties: { aktion: { type: "string", enum: ["liste", "fragen", "regel", "aendern"] }, ma: { type: "string" }, text: { type: "string" }, name: { type: "string" }, anweisung: { type: "string" }, stil: { type: "string", enum: STILE } }, required: ["aktion"] } });
+  description: "Fabians KI-Team auf kostenlosen Modellen. Texte, Recherche, Planung, Entwürfe zuerst hierher geben statt selbst schreiben. Claude ist der Chef (CEO). aktion: liste; fragen (ma, text: sofortige Antwort, speichert nichts); einstellen (name, rolle, anweisung, grund; dazu charakter, spruch, kann, abt); gehalt (ma, betrag in Spielgeld, grund; ab 3000 bessere Modelle und Vorrang); feuern (ma, grund; ins Archiv, nie gelöscht); zurueck (ma, grund); regel (ma, text: gilt ab jetzt immer); aendern (ma, name, anweisung oder stil = team|stark|schnell|code). Längeres als Auftrag: auftrag_neu mit mitarbeiter.",
+  inputSchema: { type: "object", properties: { aktion: { type: "string", enum: ["liste", "fragen", "regel", "aendern", "einstellen", "gehalt", "feuern", "zurueck"] }, rolle: { type: "string" }, grund: { type: "string", description: "Warum; Fabian liest das in der Konsole." }, betrag: { type: "integer", minimum: 500, maximum: 10000 }, charakter: { type: "string" }, spruch: { type: "string" }, kann: { type: "string" }, abt: { type: "string" }, auf_wunsch: { type: "boolean", description: "true nur, wenn Fabian selbst das Feuern eines von ihm Eingestellten verlangt hat." }, ma: { type: "string" }, text: { type: "string" }, name: { type: "string" }, anweisung: { type: "string" }, stil: { type: "string", enum: STILE } }, required: ["aktion"] } });
 // Ab 11.12.2026 (Fabian: Nutzung der KIs in der Konsole sehen): Abo-Kontingente lassen sich von außen nicht abfragen, darum melden die KIs ihren Stand selbst (nutzer/<uid>/daten/nutzung, ki.<name> = { p, h, t }).
 WERKZEUGE.push({ name: "tagesstart", title: "Tagesstart: Fristen, offene Punkte, Aufträge",
   description: "Ein Aufruf für den Sitzungsbeginn: nächste Fristen mit Countdown (Gedächtnisknoten termin mit Datum), offene Punkte (Knoten frage/aufgabe, je Projekt) und offene Konsolen-Aufträge. Statt Übergaben und Listen einzeln zu lesen.",
@@ -987,10 +987,37 @@ authM.onAuthStateChanged(auth, zeige);
     }
     if (name === "mitarbeiter") {
       const tok = await firebaseIdToken(a.rt), gelernt = await teamLesen(a.uid, tok);
-      if (arg.aktion === "liste") return TEAM.filter((p) => p.wer === "frei").map((p) => p.id + " · " + p.name + " · " + p.rolle + " · Modelle: " + (p.stil || "team") + (((gelernt[p.id] || {}).r || []).length ? " · Regeln: " + gelernt[p.id].r.map((r) => r.x).join(" | ") : "") + "\n  " + p.kann).join("\n");
+      if (arg.aktion === "liste") return TEAM.filter((p) => p.wer === "frei").map((p) => p.id + " · " + p.name + " · " + p.rolle + " · Gehalt " + p.geld + " · Modelle: " + (p.stil || "team") + (((gelernt[p.id] || {}).r || []).length ? " · Regeln: " + gelernt[p.id].r.map((r) => r.x).join(" | ") : "") + "\n  " + p.kann).join("\n") + (entlassene(gelernt).length ? "\nArchiv: " + entlassene(gelernt).map((e) => e.id + " (" + e.name + ", " + e.rolle + ")").join(", ") : "");
+      // Chefsachen: alles mit Grund, Fabian sieht es in der Konsole (daten/team chef)
+      const speichern = async (id, felder, was) => {
+        const log = was ? [{ t: jetzt(), was, warum: text(arg.grund, 200) }, ...(await chefLog(a.uid, tok))].slice(0, 20) : null;
+        const masken = [...Object.keys(felder).map((k) => "m." + id + "." + k), ...(log ? ["chef"] : [])];
+        const r = await holen(netzUrl(a.uid, "team") + "?" + masken.map((k) => "updateMask.fieldPaths=" + k).join("&"), { method: "PATCH", headers: { authorization: "Bearer " + tok, "content-type": "application/json" },
+          body: JSON.stringify({ fields: { m: { mapValue: { fields: { [id]: zuFirestore(felder) } } }, ...(log ? { chef: zuFirestore(log) } : {}) } }), signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error("Nicht gespeichert (Firestore " + r.status + ").");
+      };
+      if (["einstellen", "gehalt", "feuern", "zurueck"].includes(arg.aktion) && !text(arg.grund, 200)) throw new Error("grund fehlt: Fabian will sehen, warum.");
+      if (arg.aktion === "einstellen") {
+        const s = stelleSauber(arg); if (!s) throw new Error("name, rolle und anweisung sind nötig.");
+        if (!nameFrei(s.name, "")) throw new Error("Name schon vergeben.");
+        if (TEAM.filter((m) => m.eigen).length >= EIGENE_MAX) throw new Error("Höchstens " + EIGENE_MAX + " Eingestellte; erst jemanden feuern.");
+        const id = "n" + jetzt().toString(36) + Math.random().toString(36).slice(2, 4);
+        await speichern(id, { s: { ...s, von: "claude", t: jetzt() }, geld: GEHALT_START }, s.name + " eingestellt (" + s.rolle + ")");
+        return s.name + " ist eingestellt, Kennung " + id + ".";
+      }
+      if (arg.aktion === "zurueck") {
+        const e = entlassene(gelernt).find((x) => x.id === arg.ma || x.name === nameSauber(arg.ma)); if (!e) throw new Error("Nicht im Archiv. aktion liste zeigt es.");
+        await speichern(e.id, { weg: false }, e.name + " zurückgeholt"); return e.name + " ist wieder da.";
+      }
       const p = person(arg.ma) || TEAM.find((m) => m.name === nameSauber(arg.ma));
       if (!p || p.wer !== "frei") throw new Error("ma unbekannt. aktion liste zeigt das Team.");
       if (arg.aktion === "fragen") { const q = text(arg.text, 3000); if (!q) throw new Error("text fehlt"); const [status, j] = await redeAntwort({ art: "chat", ma: p.id, verlauf: [{ r: "f", x: q }] }, a.uid, tok, a); return status === 200 ? p.name + " (" + j.von + "):\n" + j.text + (j.auftrag ? "\nVorschlag für einen Auftrag: " + j.auftrag : "") : j.meldung; }
+      if (arg.aktion === "gehalt") { const b = Number(arg.betrag); if (!Number.isInteger(b) || b < 500 || b > 10000) throw new Error("betrag zwischen 500 und 10000"); await speichern(p.id, { geld: b }, p.name + ": Gehalt " + p.geld + " → " + b); return p.name + " bekommt jetzt " + b + "."; }
+      if (arg.aktion === "feuern") {
+        if (!kuendbar(p.id)) throw new Error(p.name + " kann man nicht feuern.");
+        if (p.eigen && ((gelernt[p.id] || {}).s || {}).von !== "claude" && arg.auf_wunsch !== true) throw new Error(p.name + " hat Fabian selbst eingestellt. Nur auf seinen Wunsch (auf_wunsch: true).");
+        await speichern(p.id, { weg: true }, p.name + " gefeuert"); return p.name + " ist im Archiv (zurueck holt sie oder ihn wieder).";
+      }
       const felder = {};
       if (arg.aktion === "regel") { if (!text(arg.text, 300)) throw new Error("text fehlt"); felder.r = regelDazu((gelernt[p.id] || {}).r, arg.text, jetzt()); }
       else if (arg.aktion === "aendern") {
@@ -1894,6 +1921,9 @@ authM.onAuthStateChanged(auth, zeige);
     return z;
   }
   // Team (ab 27.12.2026): Was Fabian den Mitarbeitern beigebracht hat, liegt in daten/team. Fehlt es, gelten die Anweisungen aus kern/team.mjs.
+  async function chefLog(uid, tok) {
+    try { const r = await holen(netzUrl(uid, "team"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(5000) }); const l = r.ok ? (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).chef : null; return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
   async function teamLesen(uid, tok) {
     try { const r = await holen(netzUrl(uid, "team"), { headers: { authorization: "Bearer " + tok }, signal: AbortSignal.timeout(5000) }); if (!r.ok) return {}; const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).m || {}; uebernehme(m); return m; } catch (e) { return {}; }
   }
@@ -1918,7 +1948,7 @@ authM.onAuthStateChanged(auth, zeige);
   async function nachsehen(ma, x, A, ende, merkeVideo) {
     const frage = text(letzteAufgabe(x.x) || ohneVerlauf(x.x), 300), teile = [];
     const hole = async (titel, f, max) => { if (jetzt() > ende - 11000) return; try { const t = String(await f()); teile.push(titel + ":\n" + t.slice(0, max) + injektionHinweis(t)); } catch (e) { teile.push(titel + ": nicht lesbar (" + meldung(e) + ")"); } };
-    if (ma === "klara") await hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 5000);
+    if (ma === "victor") await hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 5000);
     if (ma === "mila") await hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage, anzahl: 5 }, A), 6000);
     if (ma === "paul") {
       if (!mailDa(env)) teile.push("Uni-Postfach: nicht eingerichtet");
@@ -1980,7 +2010,7 @@ authM.onAuthStateChanged(auth, zeige);
         // Plaudern braucht kein Nachsehen: sonst dauert es lange, und die Figur redet über Projektstände
         const sorge = /beschissen|überfordert|(schaff|pack)[^.!?]{0,30}nicht|nicht mehr|traurig|einsam|angst|heul/i.test(frage); // dann nichts nachschlagen, nur zuhören
         const lang = !sorge && frage.length > 25 && /frist|abgabe|klausur|prüfung|projekt|stand|entschieden|gemerkt|zuletzt|gestern|vorlesung|studium|uni|kraftbuch|sideout|klausurtrainer|zentrale/i.test(frage), holer = [];
-        if (p.id === "klara" && !sorge && /\b(heute|morgen|woche\b|frist|termin|plan|wichtig|ansteh|steht an|zu tun|mail)/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
+        if (p.id === "victor" && !sorge && /\b(heute|morgen|woche\b|frist|termin|plan|wichtig|ansteh|steht an|zu tun|mail)/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
         if (p.id === "paul" && mailDa(env) && /mail|post|schreib|antwort|neu|dozent|frist|wichtig/i.test(frage)) holer.push(hole("Neueste Uni-Mails", () => mailSuchen({ tage: zeitraum(frage), anzahl: 25 }, env, imap), 3500));
         if (p.id === "mila" && (lang || /erklär|was ist|unterschied/i.test(frage))) holer.push(hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage.slice(0, 300), anzahl: 4 }, A), 5000));
         if (p.proj && !sorge && /stand|nächste|offen|läuft|plan|projekt|fertig|neu|problem|frist/i.test(frage)) holer.push(hole("Stand des Projekts (nur was hier steht, gilt)", () => projektStand(p.proj, A), 4500));
@@ -2103,7 +2133,7 @@ authM.onAuthStateChanged(auth, zeige);
     for (const [id, x] of Object.entries(m)) {
       if (!x || x.weg || (x.s || "offen") !== "offen" || !/^[a-z][a-z0-9]{3,30}$/.test(id) || (x.an !== "auto" && x.an !== "gemini" && !x.ab)) continue;
       let ab = x.ab || 0, was = x.was || "";
-      if (!ab) { const er = erinnerung(x.x, x.t || jetzt()); if (!er) continue; ab = er.ab; was = er.was; await schreibe(id, { ab, was, an: "gemini", ma: "klara" }); Object.assign(x, { ab, was, an: "gemini", ma: "klara" }); }
+      if (!ab) { const er = erinnerung(x.x, x.t || jetzt()); if (!er) continue; ab = er.ab; was = er.was; await schreibe(id, { ab, was, an: "gemini", ma: "victor" }); Object.assign(x, { ab, was, an: "gemini", ma: "victor" }); }
       if (ab <= jetzt()) { await schreibe(id, { s: "erledigt", wer: "Server", e: "Erinnerung: " + was, b: "Erinnerung für " + wannText(ab), pr: true, te: jetzt() }); x.s = "erledigt"; erinnert++; await handyMelden("Erinnerung", text(was, 80)); }
     }
     // Ideen (28.12.2026): „Idee: …“ landet ohne Modell im Gedächtnis (Typ idee), Emil bestätigt es
@@ -2115,7 +2145,7 @@ authM.onAuthStateChanged(auth, zeige);
         await schreibe(id, { s: "erledigt", wer: "Gemini", ma: "emil", an: "gemini", e: "Gesammelt. Die Idee steht im Gedächtnis unter Ideen: " + idee, b: "gedaechtnis_merken", te: jetzt() }); x.s = "erledigt"; erinnert++; } catch (e) { /* dann als normaler Auftrag */ }
     }
     // Was Fabian selbst geschickt hat, kommt vor der Automatik
-    const auto = (id) => /^(mb|fw|wp|gw|gv)\d/.test(id), schlange = Object.entries(m).filter(([, y]) => y && !y.weg && !y.ab && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => auto(p[0]) - auto(q[0]) || (p[1].t || 0) - (q[1].t || 0));
+    const auto = (id) => /^(mb|fw|wp|gw|gv)\d/.test(id), schlange = Object.entries(m).filter(([, y]) => y && !y.weg && !y.ab && (y.s || "offen") === "offen" && (y.an === "gemini" || y.an === "auto")).sort((p, q) => auto(p[0]) - auto(q[0]) || ((person(q[1].ma) || {}).geld || 0) - ((person(p[1].ma) || {}).geld || 0) || (p[1].t || 0) - (q[1].t || 0));
     const anClaude = [];
     while (schlange.length) {
       const [id, x] = schlange.shift();
@@ -2124,7 +2154,7 @@ authM.onAuthStateChanged(auth, zeige);
       if (jetzt() > ende - 14000 || getan >= 4) break;
       // Zeichnen braucht Zeit: im kurzen Takt nur anfangen, wenn noch fast alles übrig ist
       if (person(zustaendig(x)).stil === "code" && jetzt() > ende - 20000) continue;
-      const ma = zustaendig(x), frei = person(ma).wer === "frei" ? ma : "klara";
+      const ma = zustaendig(x), frei = person(ma).wer === "frei" ? ma : "victor";
       if (!(await schreibe(id, { s: "arbeit", wer: "Gemini", ma: frei }))) continue;
       // Ansehen soll Fabian nur, was er selbst in Auftrag gegeben hat, nicht jede Automatik
       const pr = !x.rh && !/^(mb|fw|wp|gw|gv)\d/.test(id);

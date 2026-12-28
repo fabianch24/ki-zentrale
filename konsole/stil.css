@@ -245,3 +245,4 @@ body:has(.chat):not(:has(.ui-decke)) .ed-undo{top:calc(60px + env(safe-area-inse
 .abt .kopf .kopf-bild{grid-row:1/span 4;align-self:center}.abt .kopf .gesicht{width:60px;height:60px}.abt .kopf b{margin:0;font-size:var(--s3)}
 .kopf-spruch{font-style:italic;color:#3b3f48}.p-spruch{font-style:italic}
 @media (max-width:699px){.b-team .koepfe{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:10px -12px 0;padding:0 12px}.b-team .kopf{width:84px;flex:none}}
+.chef-log{background:#fff;border-radius:var(--r2);padding:14px}.chef-log ul{list-style:none;padding:0;margin:8px 0 0}.chef-log li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:8px 0;border-top:1px solid #e6e7ea}.chef-log li span{color:#4a4f59}.chef-log li:first-child{border-top:0}

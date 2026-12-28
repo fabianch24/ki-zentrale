@@ -102,7 +102,7 @@ await Promise.all([["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet
   pruefe(n, /Wochenplan/.test(await ein.inputValue()), "Vorlage füllt das Feld");
   await p.getByRole("button", { name: /^Optionen/ }).click(); await p.locator(".ui-blatt").getByLabel("Projekt").selectOption("kraftbuch"); await bild("optionen"); await p.locator(".ui-zu").click();
   await p.getByRole("button", { name: "Senden", exact: true }).click(); await warte();
-  pruefe(n, Object.values((await st()).auftraege.eintraege).some((a) => /Wochenplan für/.test(a.x) && a.an === "gemini" && a.ma === "klara" && a.p === "kraftbuch"), "Auftrag mit Optionen an Klara gesendet");
+  pruefe(n, Object.values((await st()).auftraege.eintraege).some((a) => /Wochenplan für/.test(a.x) && a.an === "gemini" && a.ma === "victor" && a.p === "kraftbuch"), "Auftrag mit Optionen an Klara gesendet");
 
   // Team: Frage per Knopf beantworten, Ergebnis nachbessern (mit Lernen), annehmen, Seite je Person
   await p.locator(".du-karte", { hasText: "Jonas fragt" }).getByRole("button", { name: "Müller 2022" }).click(); await warte(600);
