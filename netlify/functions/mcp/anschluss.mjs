@@ -861,7 +861,7 @@ authM.onAuthStateChanged(auth, zeige);
       } catch (e) {
         if (!(e instanceof Fehler) || e.code === "keinmodell") throw e;
         r = await I.rolle(["gemini-lite", "groq-gpt", "cf-gpt"], anfrage(arg), { ende, wer: "besitzer", ohne: gewuenscht ? [gewuenscht] : [] });
-        ersatz = "\n(Ersatz: " + (gewuenscht ? I.MODELLE[gewuenscht].name : "das erste Modell") + " war nicht rechtzeitig verfügbar.)";
+        ersatz = "\n(Ersatz: " + (gewuenscht ? I.MODELLE[gewuenscht].name : "das erste Modell") + " hat nicht geantwortet: " + e.code + (e.http ? ", HTTP " + e.http : "") + (e.text ? ", " + String(e.text).slice(0, 200) : "") + ".)";
       }
       if (!arg.pruefen) return r.text + herkunft(r) + ersatz;
       // Gegenprobe (ab 13.12.2026): ein Modell aus einer anderen Familie prüft die Antwort und nennt nur Fehler, Lücken und Ungenaues.
