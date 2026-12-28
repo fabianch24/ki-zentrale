@@ -438,6 +438,7 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   const pdf = Buffer.from("%PDF-1.7 Testdatei");
   ok(/nicht\. Zum Anlegen/.test((await wz({ pfad: "Test/Probe.pdf", hochladen: true })).f) && /gibt es schon/.test((await wz({ pfad: "Leitfaden.md", hochladen: true, neu: true })).f) && /Dateiart/.test((await wz({ pfad: "Test/x.exe", hochladen: true, neu: true })).f), "hochladen: fehlende, vorhandene und fremde Dateiart");
   const neu = await link({ pfad: "Test/Probe.pdf", hochladen: true, neu: true });
+  ok((await H.bearbeite(new Request(O + "/api/hochladen", { method: "PUT", headers: { "x-einmal": neu, "content-type": "application/x-www-form-urlencoded" }, body: pdf }))).status === 415, "Als Formular gesendet: abgelehnt, der Link bleibt gültig");
   ok(!!neu && ![...lager.keys(), ...lager.values()].some((x) => x.includes(neu)), "hochladen: Link ausgestellt, nur der Fingerabdruck gespeichert");
   ok((await put("0".repeat(64), pdf)).status === 401 && (await put("", pdf)).status === 401, "hochladen: ohne gültigen Link nichts");
   ok((await put(neu, Buffer.from("MZ kein PDF"))).status === 415, "hochladen: falscher Inhalt abgelehnt");
