@@ -1,5 +1,5 @@
 /* Gedächtnisnetz in der Konsole (ab 11.12.2026, umgezogen aus dem Klausurtrainer, dort entfernt).
-   Liest nutzer/<uid>/daten/ki-gedaechtnis (Knoten, Kanten) live, zeigt es als drehbares 3D-Netz mit Suche, Pfad und „Vergessen“.
+   Liest nutzer/<uid>/daten/ki-gedaechtnis (Knoten, Kanten) live, zeigt es als Karte mit einem Kreis je Projekt (Suche, Pfad, „Vergessen“).
    Gepflegt wird das Netz von den Werkzeugen gedaechtnis_* der KI-Zentrale (alle Projekte, alle KIs), nicht von dieser Seite.
    Dateien: Quelle konsole/netz.js, bauen.py kopiert sie nach website/konsole-netz.js. Keine fremde Bibliothek. */
 import { knotenFormular, knotenSpeichern, knotenLoeschen, kanteAnlegen, kanteLoeschen, findeKnoten, schreibeNetz } from "/konsole-edit.js";
@@ -7,7 +7,7 @@ import { menue, ebene } from "/konsole-ui.js";
 const TYP = { person: "Person", ort: "Ort", organisation: "Organisation", projekt: "Projekt", fach: "Fach", vorlesung: "Vorlesung", literatur: "Literatur", konzept: "Begriff",
   vorliebe: "Vorliebe", ziel: "Ziel", termin: "Termin", aufgabe: "Aufgabe", ordner: "Ordner", datei: "Datei", regel: "Regel", ding: "Sonstiges", entscheidung: "Entscheidung", idee: "Idee", fakt: "Fakt", lektion: "Lektion", frage: "Frage", fehler: "Fehler", werkzeug: "Werkzeug", quelle: "Quelle" };
 const ARBEIT = new Set(["ordner", "datei"]), NABE = new Set(["projekt", "organisation", "ort", "person", "aufgabe"]);
-const PROJ = { klausurtrainer: ["Klausurtrainer", "#ffba5c"], kraftbuch: ["Kraftbuch", "#7be3b5"], "ki-zentrale": ["KI-Zentrale", "#d9f95c"], volleyball: ["Sideout", "#6fb8ff"], studium: ["Studium", "#ff6b4a"], privat: ["Privat", "#c9a2ff"], allgemein: ["Allgemein", "#b7a58c"] };
+const PROJ = { klausurtrainer: ["Klausurtrainer", "#b86b00"], kraftbuch: ["Kraftbuch", "#14784f"], "ki-zentrale": ["KI-Zentrale", "#6b4fc4"], volleyball: ["Sideout", "#2364c4"], studium: ["Studium", "#c2402a"], privat: ["Privat", "#a23b82"], allgemein: ["Allgemein", "#69707d"] };
 const norm = (x) => "-" + String(x || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 
@@ -29,38 +29,29 @@ function farben(N, ids, kanten) { // Farbe = Projekt (Feld p); Knoten ohne p erb
     for (const [id, x] of d) abstand.set(id, [...(abstand.get(id) || []), [projektVon(N.knoten[f]), x]]); }
   for (const id of ids) { const own = projektVon(N.knoten[id]); if (own) { zu.set(id, own); continue; } const l = (abstand.get(id) || []).sort((a, b) => a[1] - b[1]); if (l.length && (l.length === 1 || l[0][1] < l[1][1] || l[0][0] === l[1][0])) zu.set(id, l[0][0]); }
   const benutzt = [...new Set([...zu.values()])];
-  return { projekt: zu, faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#f7efe2" : "#a8957c") };
+  return { projekt: zu, faecher: benutzt, farbe: new Map(benutzt.map((q) => [q, PROJ[q][1]])), name: (q) => PROJ[q][0], von: (id) => (zu.has(id) ? PROJ[zu.get(id)][1] : id === "fabian" ? "#16181d" : PROJ.allgemein[1]) };
 }
-function anordnen3(ids, kanten) { // Fruchterman-Reingold in drei Dimensionen
-  const n = ids.length, pos = new Map(), k = 2.4 / Math.cbrt(Math.max(1, n)), gold = Math.PI * (3 - Math.sqrt(5));
-  ids.forEach((id, i) => { const y = 1 - (2 * (i + 0.5)) / Math.max(1, n), r = Math.sqrt(Math.max(0, 1 - y * y)), w = gold * i; pos.set(id, { x: Math.cos(w) * r, y, z: Math.sin(w) * r }); });
-  let temp = 0.3;
-  for (let it = 0; it < 220; it++) {
-    const d = new Map(ids.map((id) => [id, { x: 0, y: 0, z: 0 }]));
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const a = pos.get(ids[i]), b = pos.get(ids[j]); let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-      const dist = Math.max(0.01, Math.hypot(dx, dy, dz)), f = (k * k) / dist; dx /= dist; dy /= dist; dz /= dist;
-      const p = d.get(ids[i]), q = d.get(ids[j]); p.x += dx * f; p.y += dy * f; p.z += dz * f; q.x -= dx * f; q.y -= dy * f; q.z -= dz * f;
-    }
-    for (const e of kanten) {
-      const a = pos.get(e.von), b = pos.get(e.zu); let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-      const dist = Math.max(0.01, Math.hypot(dx, dy, dz)), f = (dist * dist) / k; dx /= dist; dy /= dist; dz /= dist;
-      const p = d.get(e.von), q = d.get(e.zu); p.x -= dx * f; p.y -= dy * f; p.z -= dz * f; q.x += dx * f; q.y += dy * f; q.z += dz * f;
-    }
-    for (const id of ids) { const p = pos.get(id), v = d.get(id), len = Math.max(0.0001, Math.hypot(v.x, v.y, v.z)), m = Math.min(len, temp) / len; p.x += v.x * m; p.y += v.y * m; p.z += v.z * m; }
-    temp *= 0.965;
+const PUNKT = 26, GOLD = Math.PI * (3 - Math.sqrt(5)); // Abstand zweier Punkte in Kartenmaßen
+// Ein Kreis je Projekt, die Punkte darin spiralförmig (wichtigste in der Mitte), die Kreise ohne Überlappung gepackt. hoch = Höhe/Breite der Fläche.
+export function anordnen(ids, gruppeVon, hoch) {
+  const g = new Map(); for (const id of ids) { const q = gruppeVon(id); if (!g.has(q)) g.set(q, []); g.get(q).push(id); }
+  const kreise = [...g].map(([q, l]) => ({ q, l, r: PUNKT * 0.6 * Math.sqrt(l.length) + 24 })).sort((a, b) => b.r - a.r), fertig = [], pos = new Map(), h = Math.max(0.6, Math.min(1.8, hoch || 1));
+  for (const k of kreise) {
+    let best = null;
+    if (!fertig.length) best = { x: 0, y: 0 };
+    else for (const f of fertig) for (let w = 0; w < 48; w++) { const a = (w / 48) * 2 * Math.PI, x = f.x + Math.cos(a) * (f.r + k.r + 18), y = f.y + Math.sin(a) * (f.r + k.r + 18);
+      if (fertig.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + k.r + 16)) continue;
+      const d = Math.hypot(x * h, y); if (!best || d < best.d) best = { x, y, d }; }
+    k.x = best.x; k.y = best.y; fertig.push(k);
+    k.l.forEach((id, i) => { const r = i ? PUNKT * 0.6 * Math.sqrt(i + 0.4) : 0, a = i * GOLD; pos.set(id, { x: k.x + Math.cos(a) * r, y: k.y + Math.sin(a) * r + 6 }); });
   }
-  const mitte = { x: 0, y: 0, z: 0 }; for (const p of pos.values()) { mitte.x += p.x / n; mitte.y += p.y / n; mitte.z += p.z / n; }
-  const radien = []; for (const p of pos.values()) { p.x -= mitte.x; p.y -= mitte.y; p.z -= mitte.z; radien.push(Math.hypot(p.x, p.y, p.z)); }
-  radien.sort((a, b) => a - b);
-  const mass = Math.max(0.0001, radien[Math.floor((radien.length - 1) * 0.85)]);
-  for (const p of pos.values()) { const r = Math.hypot(p.x, p.y, p.z) / mass, f = r > 1.15 ? 1.15 / r : 1; p.x *= f / mass; p.y *= f / mass; p.z *= f / mass; }
-  return pos;
+  const rand = fertig.length ? { l: Math.min(...fertig.map((k) => k.x - k.r)), r: Math.max(...fertig.map((k) => k.x + k.r)), o: Math.min(...fertig.map((k) => k.y - k.r)), u: Math.max(...fertig.map((k) => k.y + k.r)) } : { l: -1, r: 1, o: -1, u: 1 };
+  return { pos, kreise: fertig, rand };
 }
 
 export function zeigeNetz(box, { fs, db, uid }) {
   const ref = fs.doc(db, "nutzer", uid, "daten", "ki-gedaechtnis");
-  const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", bearb: null, blick: { yaw: 0.6, pitch: -0.3 }, lage: null, ruhe: 0 };
+  const Z = { N: { knoten: {}, kanten: [] }, sel: null, pfad: [], ordner: false, suche: "", bearb: null, blick: { zoom: 1, px: 0, py: 0 }, lage: null };
   Z.ordner = true; // ab 14.12.2026 (Fabian): Ordner und Dateien immer sichtbar, kein Schalter
   const wurzel = el("section", "", "netz-buehne"); box.append(wurzel);
   const kopf = el("div"), rahmen = el("div"), info = el("div"), chips = el("div", "", "chips"), detail = el("div"), suchfeld = el("input", "", "", { type: "search", placeholder: "Im Gedächtnis suchen …" });
@@ -69,7 +60,7 @@ export function zeigeNetz(box, { fs, db, uid }) {
   suchfeld.placeholder = "Suche im Gedächtnis …"; suchfeld.setAttribute("aria-label", "Im Gedächtnis suchen");
   oben.append(suchfeld, info, treffer); karte.append(kopf, detail);
   wurzel.append(rahmen, oben, zoomer, karte);
-  for (const [t, n, f] of [["+", "Näher", 1.35], ["−", "Weiter weg", 1 / 1.35], ["⟲", "Ansicht zurücksetzen", 0]]) { const b = el("button", t, "", { "aria-label": n }); b.type = "button"; b.onclick = () => { const bl = Z.blick; if (f) bl.zoom = Math.max(0.4, Math.min(8, (bl.zoom || 1) * f)); else { bl.zoom = 1; bl.px = 0; bl.py = 0; } Z.ruhe = Date.now() + 5000; if (Z.male) Z.male(); }; zoomer.append(b); }
+  for (const [t, n, f] of [["+", "Näher", 1.35], ["−", "Weiter weg", 1 / 1.35], ["⟲", "Ansicht zurücksetzen", 0]]) { const b = el("button", t, "", { "aria-label": n }); b.type = "button"; b.onclick = () => { const bl = Z.blick; if (f) bl.zoom = Math.max(0.4, Math.min(8, (bl.zoom || 1) * f)); else { bl.zoom = 1; bl.px = 0; bl.py = 0; } if (Z.male) Z.male(); }; zoomer.append(b); }
   suchfeld.oninput = () => { Z.suche = suchfeld.value; liste(); };
   const waehle = (id, weiter) => { if (!id) { Z.sel = null; Z.pfad = []; } else { const i = Z.pfad.indexOf(id); Z.pfad = !weiter ? [id] : i >= 0 ? Z.pfad.slice(0, i + 1) : [...Z.pfad, id].slice(-8); Z.sel = id; } zeichneAlles(); };
   const knopfFuer = (id, cls) => { const b = el("button", Z.N.knoten[id].n, cls || "chip" + (id === Z.sel ? " an" : "")); b.type = "button"; b.onclick = () => waehle(id === Z.sel ? null : id, false); return b; };
@@ -105,9 +96,8 @@ export function zeigeNetz(box, { fs, db, uid }) {
     const kanten = N.kanten.filter((e) => drin.has(e.von) && drin.has(e.zu)), F = farben(N, ids, kanten);
     Z.b = wurzel.clientWidth; Z.h = wurzel.clientHeight;
     const B = Math.max(280, wurzel.clientWidth || 640), H = Math.max(280, wurzel.clientHeight || 460), sel = Z.sel && N.knoten[Z.sel] ? Z.sel : null;
-    const virt = []; for (const id of ids) { const q = F.projekt.get(id); if (q && q !== id && drin.has(q)) virt.push({ von: id, zu: q }); }
-    rahmen.append(netz3(ids, kanten, F.von, grad, sel, new Set([...Object.keys(PROJ).filter((q) => drin.has(q)), ...ids.slice(0, B < 500 ? 8 : 16), ...(sel ? [sel] : [])]), B, H, virt));
     if (F.faecher.length) { const l = el("div", "", "netz-faecher"); for (const f of F.faecher) { const c = el("button", F.name(f), "netz-fach" + (sel === f ? " an" : "")); c.type = "button"; const i = el("i"); i.style.background = F.farbe.get(f); c.prepend(i); c.disabled = !N.knoten[f]; c.onclick = () => waehle(sel === f ? null : f, false); l.append(c); } info.append(l); }
+    rahmen.append(karte2(ids, kanten, F, grad, sel, B, H));
     if (sel) {
       const k = N.knoten[sel], bez = N.kanten.filter((e) => (e.von === sel || e.zu === sel) && e.k !== "INFERRED"); // geschlossene (abgeleitete) Verbindungen in der Detailansicht ausgeblendet
       { const x = el("button", "Fertig", "ui-zu"); x.type = "button"; x.onclick = () => { Z.bearb = Z.form = null; waehle(null); }; detail.append(x); }
@@ -134,63 +124,47 @@ export function zeigeNetz(box, { fs, db, uid }) {
     }
         liste();
   }
-  function netz3(ids, kanten, farbe, grad, sel, beschriftet, B, H, virt) {
-    const N = Z.N, sig = (virt || []).length + "|" + ids.join(",") + "|" + kanten.map((e) => e.von + ">" + e.zu).join(","), blick = Z.blick, dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, pos: anordnen3(ids, [...kanten, ...(virt || [])]) };
-    const pos = Z.lage.pos, c = el("canvas", "", "", { role: "img", "aria-label": "Netz mit " + ids.length + " Knoten, drehbar" });
+  function karte2(ids, kanten, F, grad, sel, B, H) {
+    const N = Z.N, blick = Z.blick, dpr = Math.min(2, window.devicePixelRatio || 1), gruppeVon = (id) => F.projekt.get(id) || "allgemein";
+    // Oben liegen Suchfeld und Filter über der Karte, unten die Zoom-Knöpfe
+    const OBEN = oben.offsetHeight ? oben.offsetHeight + 16 : 104, UNTEN = 52, FH = Math.max(160, H - OBEN - UNTEN);
+    const sig = ids.map((id) => id + ":" + gruppeVon(id)).join(",") + "|" + Math.round(FH / B * 5);
+    if (!Z.lage || Z.lage.sig !== sig) Z.lage = { sig, ...anordnen(ids, gruppeVon, FH / B) };
+    const L = Z.lage, pos = L.pos, mass = Math.min((B - 16) / (L.rand.r - L.rand.l), FH / (L.rand.u - L.rand.o), 1.7), cx = (L.rand.l + L.rand.r) / 2, cy = (L.rand.o + L.rand.u) / 2;
+    const c = el("canvas", "", "", { role: "img", "aria-label": "Gedächtniskarte mit " + ids.length + " Einträgen, ein Kreis je Projekt" });
     c.width = Math.round(B * dpr); c.height = Math.round(H * dpr); c.style.cssText = "width:100%;height:100%;touch-action:pan-y";
     const pfad = Z.pfad.filter((id) => N.knoten[id]), pk = new Set(); for (let i = 1; i < pfad.length; i++) { pk.add(pfad[i - 1] + ">" + pfad[i]); pk.add(pfad[i] + ">" + pfad[i - 1]); }
     const nb = new Set(); if (sel) for (const e of kanten) { if (e.von === sel) nb.add(e.zu); if (e.zu === sel) nb.add(e.von); }
-    const T = { linie: "rgba(244,224,188,.34)", blau: "#ffba5c", tinte: "#f7efe2", papier: "#0b0907" };
     let proj = new Map();
-    blick.zoom = blick.zoom || 1; blick.px = blick.px || 0; blick.py = blick.py || 0;
-    const bgC = document.createElement("canvas"); bgC.width = Math.round(B * dpr); bgC.height = Math.round(H * dpr);
-    { const g2 = bgC.getContext("2d"); g2.scale(dpr, dpr); let z = 7; const zuf = () => { z = (z * 16807) % 2147483647; return z / 2147483647; };
-      for (let i = 0; i < 90; i++) { g2.fillStyle = "rgba(255,214,150," + (0.08 + zuf() * 0.3).toFixed(2) + ")"; g2.beginPath(); g2.arc(zuf() * B, zuf() * H, 0.5 + zuf(), 0, 7); g2.fill(); } }
-    const sprites = new Map(), glow = (farbe) => { let sp = sprites.get(farbe); if (!sp) { sp = document.createElement("canvas"); sp.width = sp.height = 64; const g = sp.getContext("2d"), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, farbe); r.addColorStop(0.35, farbe + "55"); r.addColorStop(1, farbe + "00"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); sprites.set(farbe, sp); } return sp; };
-    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const zeichne = () => {
-      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.clearRect(0, 0, B, H);
-      ctx.drawImage(bgC, 0, 0, B, H);
-      const zt = still ? 0 : Date.now() / 1000, cy = Math.cos(blick.yaw), sy = Math.sin(blick.yaw), cp = Math.cos(blick.pitch), sp = Math.sin(blick.pitch), R = Math.min(B * 0.4, H * (B > 700 ? 0.31 : 0.32)) * blick.zoom, D = 3.4, mx = B / 2 + blick.px, my = H / 2 + blick.py + (B > 700 ? -H * 0.06 : 44); proj = new Map();
-      const abb = (p) => { const x1 = p.x * cy + p.z * sy, z1 = -p.x * sy + p.z * cy, y2 = p.y * cp - z1 * sp, z2 = p.y * sp + z1 * cp, f = D / (D - z2); return { x: mx + x1 * R * f, y: my + y2 * R * f, f, z: z2, r: 0 }; };
-      for (const id of ids) proj.set(id, abb(pos.get(id)));
-      const tiefe = (z) => Math.min(1, Math.max(0, (z + 1) / 2));
-      // holografische Ringe (Tiefenwirkung)
-      ctx.lineWidth = 1; for (const [r0, ebene, al] of [[0.62, 0, 0.14], [1.0, 0, 0.1], [0.8, 1, 0.1]]) { ctx.strokeStyle = "rgba(255,186,92," + al + ")"; ctx.setLineDash(ebene ? [3, 6] : []); ctx.beginPath(); for (let k = 0; k <= 72; k++) { const w = (k / 72) * 2 * Math.PI, q = abb(ebene ? { x: 0, y: Math.cos(w) * r0, z: Math.sin(w) * r0 } : { x: Math.cos(w) * r0, y: 0, z: Math.sin(w) * r0 }); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); } ctx.stroke(); } ctx.setLineDash([]);
-      let ei = 0;
-      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), auf = pk.has(e.von + ">" + e.zu), an = auf || (sel && (e.von === sel || e.zu === sel)), t = tiefe((a.z + b.z) / 2);
-        ctx.globalAlpha = an ? 1 : 0.22 + 0.4 * t; ctx.strokeStyle = an ? T.blau : T.linie; ctx.lineWidth = (auf ? 2.6 : an ? 1.9 : 1) + Math.min(1.5, Math.log2(e.z || 1) * 0.4);
-        ctx.setLineDash(e.k !== "EXTRACTED" ? [4, 5] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
-        // Datenstrom: Lichtpunkt wandert entlang der Verbindung
-        if (!still && (ei < 160 || an)) { const u = (zt * (an ? 0.5 : 0.22) + ((ei * 0.6180339) % 1)) % 1, gx = a.x + (b.x - a.x) * u, gy = a.y + (b.y - a.y) * u, gr = (an ? 11 : 7) * (0.6 + t * 0.6); ctx.globalAlpha = (an ? 1 : 0.35 + 0.5 * t); ctx.drawImage(glow("#ffba5c"), gx - gr, gy - gr, gr * 2, gr * 2); }
-        ei++; }
+      const ctx = c.getContext("2d"); if (!ctx) return; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, B, H); ctx.globalAlpha = 1;
+      const m = mass * blick.zoom, mx = B / 2 + blick.px, my = OBEN + FH / 2 + blick.py, abb = (p) => ({ x: mx + (p.x - cx) * m, y: my + (p.y - cy) * m });
+      proj = new Map();
+      for (const id of ids) { const q = abb(pos.get(id)); q.r = Math.max(2.5, Math.min(11, 4 + (grad[id] || 0) * 0.55) * Math.min(1.5, Math.max(0.55, m))); proj.set(id, q); }
+      for (const k of L.kreise) { const q = abb(k), farbe = PROJ[k.q] ? PROJ[k.q][1] : PROJ.allgemein[1]; ctx.beginPath(); ctx.arc(q.x, q.y, k.r * m, 0, 7); ctx.fillStyle = farbe + "14"; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = farbe + "33"; ctx.stroke(); }
+      // Linien: ohne Auswahl nur ganz zart innerhalb eines Kreises, sonst die der Auswahl und des Weges
+      for (const e of kanten) { const a = proj.get(e.von), b = proj.get(e.zu), an = pk.has(e.von + ">" + e.zu) || (sel && (e.von === sel || e.zu === sel)); if (!an && (sel || gruppeVon(e.von) !== gruppeVon(e.zu))) continue;
+        ctx.strokeStyle = an ? "#16181d" : (F.farbe.get(gruppeVon(e.von)) || PROJ.allgemein[1]) + "2b"; ctx.lineWidth = an ? 1.6 : 1; ctx.setLineDash(an && e.k !== "EXTRACTED" ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       ctx.setLineDash([]);
-      let ni = 0;
-      for (const id of [...ids].sort((a, b) => proj.get(a).z - proj.get(b).z)) { const q = proj.get(id), puls = still ? 1 : 1 + 0.06 * Math.sin(zt * 2.2 + ni++); q.r = (5 + Math.min(9, (grad[id] || 0) * 1.3)) * q.f * Math.sqrt(blick.zoom) * puls;
-        const fc = farbe(id), hex = /^#[0-9a-f]{6}$/i.test(fc); ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.4 + 0.6 * tiefe(q.z);
-        if (hex) { const gr = q.r * (id === sel ? 5 : 3.4); ctx.drawImage(glow(fc), q.x - gr, q.y - gr, gr * 2, gr * 2); }
-        ctx.fillStyle = fc; ctx.globalAlpha *= 0.28; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.fill();
-        ctx.globalAlpha = id === sel || nb.has(id) ? 1 : 0.5 + 0.5 * tiefe(q.z); ctx.lineWidth = id === sel ? 2.6 : 1.6; ctx.strokeStyle = id === sel ? "#ffffff" : fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); ctx.stroke();
-        ctx.fillStyle = "#fff6e8"; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.4, q.r * 0.34), 0, 2 * Math.PI); ctx.fill();
-        if (id === sel) { const ph = (Date.now() % 2000) / 2000; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 1.5; ctx.strokeStyle = fc; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 4 + ph * 18, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; } }
-      ctx.globalAlpha = 1; ctx.font = "600 12px 'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace"; ctx.textAlign = "center"; ctx.lineJoin = "round";
-      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3), belegt = [], ZOOMNAH = blick.zoom > 1.8;
-      // Namen nicht hinter Suchfeld, Filtern und Karten setzen, die über dem Netz liegen
-      { const cr = c.getBoundingClientRect(); for (const o of document.querySelectorAll(".marke, .netz-oben>*, .netz-zoom, .b-fragen, .b-neu, .b-auf, .b-akt, .b-kis")) { const r = o.getBoundingClientRect(); if (r.width && r.height) belegt.push({ l: r.left - cr.left, r: r.right - cr.left, o: r.top - cr.top, u: r.bottom - cr.top }); } }
-      for (const id of ids.filter((i) => i === sel || pfad.includes(i) || nb.has(i) || beschriftet.has(i) || (ZOOMNAH && proj.get(i).z > -0.2)).sort((a, b) => rang(a) - rang(b) || proj.get(b).z - proj.get(a).z)) {
-        const q = proj.get(id), name = N.knoten[id].n, t = name.length > 22 ? name.slice(0, 21) + "…" : name, w = ctx.measureText(t).width;
-        const x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, q.x)), y = Math.max(14, q.y - q.r - 6), bx = { l: x - w / 2 - 2, r: x + w / 2 + 2, o: y - 11, u: y + 3 };
-        if (id !== sel && belegt.some((b) => bx.l < b.r && bx.r > b.l && bx.o < b.u && bx.u > b.o)) continue; belegt.push(bx);
-        ctx.lineWidth = 3; ctx.strokeStyle = "#0b0907"; ctx.strokeText(t, x, y); ctx.fillStyle = T.tinte; ctx.fillText(t, x, y); }
-      ctx.textAlign = "left";
+      for (const id of ids) { const q = proj.get(id); ctx.globalAlpha = sel && id !== sel && !nb.has(id) ? 0.25 : 1; ctx.fillStyle = F.von(id); ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = "#fff"; ctx.stroke(); if (id === sel) { ctx.lineWidth = 2.5; ctx.strokeStyle = "#16181d"; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 3, 0, 7); ctx.stroke(); } }
+      ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+      const belegt = [], frei = (x) => !belegt.some((b) => x.l < b.r && x.r > b.l && x.o < b.u && x.u > b.o);
+      const schild = (t, x, y, schrift, farbe, muss) => { ctx.font = schrift; const w = ctx.measureText(t).width; x = Math.min(B - w / 2 - 4, Math.max(w / 2 + 4, x)); const bx = { l: x - w / 2 - 4, r: x + w / 2 + 4, o: y - 9, u: y + 9 };
+        if (!muss && !frei(bx)) return false; belegt.push(bx); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.strokeText(t, x, y); ctx.fillStyle = farbe; ctx.fillText(t, x, y); return true; };
+      for (const k of L.kreise) { const q = abb(k); schild(PROJ[k.q] ? PROJ[k.q][0] : "Allgemein", q.x, q.y - k.r * m + 11, "700 13px system-ui,sans-serif", PROJ[k.q] ? PROJ[k.q][1] : PROJ.allgemein[1], true); }
+      const rang = (id) => (id === sel ? 0 : pfad.includes(id) ? 1 : nb.has(id) ? 2 : 3);
+      const wer = [...ids].filter((id) => id !== gruppeVon(id) && (rang(id) < 3 || (!sel && (blick.zoom > 1.6 || (grad[id] || 0) > 3)))).sort((a, b) => rang(a) - rang(b) || (grad[b] || 0) - (grad[a] || 0));
+      let n = 0; const hoechstens = blick.zoom > 1.6 ? 60 : B < 500 ? 8 : 22;
+      for (const id of wer) { if (n >= hoechstens && rang(id) === 3) break; const q = proj.get(id), name = N.knoten[id].n, t = name.length > 24 ? name.slice(0, 23) + "…" : name; if (q.x < 0 || q.x > B || q.y < 0 || q.y > H) continue;
+        if (schild(t, q.x, q.y + q.r + 9, "500 12px system-ui,sans-serif", "#16181d", id === sel)) n++; }
     };
-    const ruhe = () => { Z.ruhe = Date.now() + 5000; };
+    const ruhe = () => {};
     let zug = null;
     const lokal = (ev) => { const r = c.getBoundingClientRect(); return { x: ((ev.clientX - r.left) * B) / r.width, y: ((ev.clientY - r.top) * H) / r.height }; };
-    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, yaw: blick.yaw, pitch: blick.pitch, px: blick.px, py: blick.py, weit: false, schieb: ev.shiftKey || ev.button === 1 || ev.button === 2 }; try { c.setPointerCapture(ev.pointerId); } catch (e) { /* egal */ } ruhe(); });
+    c.addEventListener("pointerdown", (ev) => { zug = { x: ev.clientX, y: ev.clientY, px: blick.px, py: blick.py, weit: false }; try { c.setPointerCapture(ev.pointerId); } catch (e) { /* egal */ } ruhe(); });
     c.addEventListener("pointermove", (ev) => { if (!zug) return; const dx = ev.clientX - zug.x, dy = ev.clientY - zug.y; if (Math.abs(dx) + Math.abs(dy) > 5) zug.weit = true;
-      if (zug.schieb) { blick.px = zug.px + dx; blick.py = zug.py + dy; } else { blick.yaw = zug.yaw + dx * 0.01; if (ev.pointerType === "mouse") blick.pitch = Math.max(-1.3, Math.min(1.3, zug.pitch + dy * 0.01)); } ruhe(); zeichne(); });
+      blick.px = zug.px + dx; if (ev.pointerType === "mouse" || blick.zoom > 1) blick.py = zug.py + dy; zeichne(); });
     c.addEventListener("pointercancel", () => { zug = null; });
     const treffe = (ev) => { const m = lokal(ev); let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - m.x, q.y - m.y); if (d < Math.max(20, q.r + 8) && d < bd) { bd = d; best = id; } } return best; };
     const punktMenue = (id, x, y) => { const k = N.knoten[id]; if (!k) return; menue({ titel: k.n, x, y, aktionen: [{ t: "Öffnen", f: () => waehle(id, false) }, { t: "Bearbeiten", f: () => { Z.bearb = id; Z.form = null; waehle(id, false); } },
@@ -202,21 +176,18 @@ export function zeigeNetz(box, { fs, db, uid }) {
     c.addEventListener("pointermove", (ev) => { if (zug && zug.weit) langAb(); });
     for (const art of ["pointerup", "pointercancel"]) c.addEventListener(art, langAb);
     c.addEventListener("wheel", (ev) => { ev.preventDefault(); const z0 = blick.zoom, z1 = Math.max(0.4, Math.min(8, z0 * Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0016)))), m = lokal(ev), k = z1 / z0;
-      blick.px = (m.x - B / 2) - (m.x - B / 2 - blick.px) * k; blick.py = (m.y - H / 2) - (m.y - H / 2 - blick.py) * k; blick.zoom = z1; ruhe(); zeichne(); }, { passive: false });
+      blick.px = (m.x - B / 2) - (m.x - B / 2 - blick.px) * k; blick.py = (m.y - OBEN - FH / 2) - (m.y - OBEN - FH / 2 - blick.py) * k; blick.zoom = z1; ruhe(); zeichne(); }, { passive: false });
     // Zwei Finger am Handy: auf- und zuziehen zoomt um die Mitte der Finger
     let kneif = null;
     const paar = (ev) => { const [a, b] = ev.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, ...lokal({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }) }; };
     c.addEventListener("touchstart", (ev) => { if (ev.touches.length !== 2) return; zug = null; langAb(); kneif = { ...paar(ev), zoom: blick.zoom, px: blick.px, py: blick.py }; ruhe(); }, { passive: true });
     c.addEventListener("touchmove", (ev) => { if (!kneif || ev.touches.length !== 2) return; ev.preventDefault(); const p = paar(ev), z = Math.max(0.4, Math.min(8, (kneif.zoom * p.d) / kneif.d)), k = z / kneif.zoom;
-      blick.px = p.x - B / 2 - (kneif.x - B / 2 - kneif.px) * k; blick.py = p.y - H / 2 - (kneif.y - H / 2 - kneif.py) * k; blick.zoom = z; ruhe(); zeichne(); }, { passive: false });
+      blick.px = p.x - B / 2 - (kneif.x - B / 2 - kneif.px) * k; blick.py = p.y - OBEN - FH / 2 - (kneif.y - OBEN - FH / 2 - kneif.py) * k; blick.zoom = z; ruhe(); zeichne(); }, { passive: false });
     for (const art of ["touchend", "touchcancel"]) c.addEventListener(art, (ev) => { if (ev.touches.length < 2) kneif = null; });
     c.addEventListener("dblclick", () => { blick.zoom = 1; blick.px = 0; blick.py = 0; ruhe(); zeichne(); });
     c.addEventListener("pointerup", (ev) => { const war = zug; zug = null; if (!war || war.weit) return; const m = lokal(ev), x = m.x, y = m.y;
       let best = null, bd = 1e9; for (const [id, q] of proj) { const d = Math.hypot(q.x - x, q.y - y); if (d < Math.max(16, q.r + 6) && d < bd) { bd = d; best = id; } } waehle(best === Z.sel ? null : best, false); });
     Z.male = zeichne; zeichne();
-    let letzte = 0, sichtbar = true; if (window.IntersectionObserver) new IntersectionObserver((e) => { sichtbar = e[0].isIntersecting; }).observe(c);
-    const schritt = (zt) => { if (!c.isConnected) return; if (!still && !zug && sichtbar && zt - letzte > 33 && document.visibilityState === "visible") { letzte = zt; if (Date.now() > Z.ruhe && blick.zoom < 1.15 && !sel) blick.yaw += 0.004; zeichne(); } requestAnimationFrame(schritt); };
-    requestAnimationFrame(schritt);
     return c;
   }
   const ab = fs.onSnapshot(ref, (d) => { const x = d.exists() ? d.data() : {}; Z.N = { knoten: x.knoten || {}, kanten: Array.isArray(x.kanten) ? x.kanten : [], t: x.t || 0 }; zeichneAlles(); },

@@ -6,7 +6,7 @@ import { zeigeGedaechtnis, merke, sage, netzUnterschied, netzZurueck, auftragSch
 import { zeigeDoku } from "/konsole-doku.js";
 import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart, ziehen } from "/konsole-ui.js";
-import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX } from "/konsole-team.js";
+import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX, wannText } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -169,6 +169,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const sitzung = (x) => x.an === "claude" && /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/.test(x.cl || "") ? el("a", "In Claude zusehen", "claude-sitzung", { href: x.cl, target: "_blank", rel: "noopener" }) : null;
   const claudeStart = (id) => { const t = "Arbeite " + (id ? "den Auftrag " + id : "meine offenen Aufträge") + " aus der KI-Zentrale ab: auftraege_lesen (fuer: claude), mit auftrag_melden übernehmen und am Ende mit Ergebnis und Beleg erledigt melden.";
     return el("a", "In Claude starten", "claude-start", { href: "https://claude.ai/new?q=" + encodeURIComponent(t), target: "_blank", rel: "noopener" }); };
+  // Animation von Nia: als Bild (data-Adresse), darin läuft nie ein Skript
+  const animation = (x) => { const u = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(x.svg); return [el("img", "", "anim", { src: u, alt: erste(ohneVerlauf(x.x)) }), el("a", "Als Datei speichern", "claude-sitzung", { href: u, download: "animation.svg" })]; };
   const oeffneAuftrag = (id) => { const x = D.auf.find((a) => a.id === id); if (!x) return;
     const b = blatt({ titel: "Auftrag", mehr: () => aktionen(x)().filter((a) => a.t !== "Öffnen").map((a) => ({ ...a, f: () => { b.schliesse(); a.f(); } })) }), k = b.koerper;
     k.append(el("p", [STAND[x.s || "offen"], (erledigtVon(x) ? "für " : "") + person(zustaendig(x)).name + (zuarbeit(x) ? " " + zuarbeit(x) : ""), x.p ? projektName(x.p) : "", x.rh ? "wiederholt" : "", zeit(x.t)].filter(Boolean).join(", "), "leise"), el("p", ohneVerlauf(x.x), "voll"));
@@ -176,6 +178,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (verlauf(x.x)) { const d = el("details", "", "verlauf"); d.append(el("summary", "Bisheriger Verlauf"), el("p", verlauf(x.x), "voll")); k.append(d); }
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
     if (x.e) k.append(el("h5", x.s === "frage" ? "Frage" : "Ergebnis"), el("p", x.e, "voll"));
+    if (x.svg) k.append(...animation(x));
+    if (x.ab && x.s !== "erledigt") k.append(el("p", "Erinnert dich " + wannText(x.ab) + " hier auf dem Start.", "leise"));
     if (x.s === "erledigt") k.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise"));
     if (x.s === "erledigt" && x.e) { const z = el("div", "", "wahlen"); if (zuPruefen(x)) z.append(knopf("Passt so", () => { b.schliesse(); annehmen(x); }, "ak")); z.append(knopf("Nachbessern", () => { b.schliesse(); nachbessern(x); }), knopf("Weitergeben", () => { b.schliesse(); weitergeben(x); })); k.append(z); }
     for (const t of [x.r, x.v && x.s === "offen" ? "Vorarbeit liegt bereit" : "", x.f ? "Versuche: " + x.f : "", (x.s || "offen") === "offen" && x.an === "codex" ? "Wartet: Sag in einem Chat mit Codex „Aufträge abarbeiten“." : ""]) if (t) k.append(el("p", t, "leise"));
@@ -186,7 +190,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   };
   const geschlossen = (x) => { const w = erledigtVon(x); return !w ? "" : w === "Fabian" ? "Von dir abgehakt" : "Erledigt von " + w + ", nicht von " + person(zustaendig(x)).name; };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
-    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [person(zustaendig(x)).name, x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : zuPruefen(x) ? "Ergebnis ansehen" : "", erledigtVon(x) === "Fabian" ? "von dir abgehakt" : erledigtVon(x) ? "erledigt von " + erledigtVon(x) : "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
+    t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [person(zustaendig(x)).name, x.ab && x.s !== "erledigt" ? "am " + wannText(x.ab) : x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : zuPruefen(x) ? "Ergebnis ansehen" : "", erledigtVon(x) === "Fabian" ? "von dir abgehakt" : erledigtVon(x) ? "erledigt von " + erledigtVon(x) : "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
     li.append(gesicht(person(zustaendig(x)), 32), t, mehrKnopf("Auftrag", aktionen(x))); return halten(li, "Auftrag", aktionen(x)); };
 
   /* ---- Start: Rückfragen, neuer Auftrag, KIs, was gerade läuft ---- */
@@ -223,13 +227,13 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const duKarte = (x) => { const p = person(zustaendig(x)), k = el("article", "", "du-karte g-" + p.abt), kopf = el("div", "", "du-kopf"), frage = x.s === "frage";
     kopf.append(gesicht(p, 44), el("h3", frage ? p.name + " fragt" : erledigtVon(x) ? erledigtVon(x) + " hat es erledigt" : p.name + " ist fertig"), mehrKnopf("Auftrag", aktionen(x)));
     if (frage) k.append(kopf, el("p", String(x.e || x.x || "").slice(0, 400)), el("p", "Zu: " + erste(ohneVerlauf(x.x)), "leise du-zu"), antwortFeld(x));
-    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, t, z); }
+    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, ...(x.svg ? [animation(x)[0]] : []), t, z); }
     return halten(k, "Auftrag", aktionen(x)); };
   const klartext = (t) => String(t || "").replace(/^#+\s*/gm, "").replace(/\*\*|__|`/g, "").replace(/^\s*[*-]\s+/gm, "• ").trim();
   const warten = (alle) => alle.filter((x) => spalte(x) === "du").sort((a, b) => (a.s === "frage" ? 0 : 1) - (b.s === "frage" ? 0 : 1) || (b.te || b.t || 0) - (a.te || a.t || 0));
   // Was jemand gerade wirklich tut, nur aus den Aufträgen abgeleitet
-  const lageVon = (p) => { const l = D.auf.filter((x) => zustaendig(x) === p.id), zahl = (s) => l.filter((x) => spalte(x) === s).length, fr = l.filter((x) => x.s === "frage").length, du = zahl("du"), offen = zahl("offen"), woche = l.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > Date.now() - WOCHE).length;
-    return fr ? ["frage", "hat eine Frage"] : zahl("arbeit") ? ["arbeit", "arbeitet gerade"] : du ? ["du", du === 1 ? "Ergebnis für dich" : du + " Ergebnisse für dich"] : offen ? ["offen", p.wer === "frei" ? offen + " in der Schlange" : "wartet auf deinen Start"] : woche ? ["ruhe", woche + " erledigt diese Woche"] : ["ruhe", "frei"]; };
+  const lageVon = (p) => { const l = D.auf.filter((x) => zustaendig(x) === p.id), zahl = (s) => l.filter((x) => spalte(x) === s).length, fr = l.filter((x) => x.s === "frage").length, du = zahl("du"), offen = l.filter((x) => spalte(x) === "offen" && !x.ab).length, merkt = l.filter((x) => x.ab && x.s !== "erledigt").length, woche = l.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > Date.now() - WOCHE).length;
+    return fr ? ["frage", "hat eine Frage"] : zahl("arbeit") ? ["arbeit", "arbeitet gerade"] : du ? ["du", du === 1 ? "Ergebnis für dich" : du + " Ergebnisse für dich"] : offen ? ["offen", p.wer === "frei" ? offen + " in der Schlange" : "wartet auf deinen Start"] : merkt ? ["ruhe", merkt === 1 ? "1 Erinnerung gemerkt" : merkt + " Erinnerungen gemerkt"] : woche ? ["ruhe", woche + " erledigt diese Woche"] : ["ruhe", "frei"]; };
   const kopfKnopf = (p, gross) => { const [art, t] = lageVon(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t }), bild = el("span", "", "kopf-bild"); bild.append(gesicht(p, gross ? 76 : 60)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
     b.append(bild, el("b", p.name), el("span", p.rolle, "kopf-rolle")); if (gross) b.append(el("span", t, "kopf-lage")); return b; };
   ansichten.start = () => {
