@@ -68,6 +68,8 @@ const MODELLE = {
   "cf-gemma": { anbieter: "cloudflare", name: "Gemma 4 (Cloudflare)", familie: "Google (offen)", kandidaten: ["@cf/google/gemma-4-26b-a4b-it"], finde: /gemma-4/, denkt: 1500 },
   "or-glm": { anbieter: "openrouter", name: "GLM 5.3", familie: "Z.ai (offen)", kandidaten: ["z-ai/glm-5.3:free"], finde: /^z-ai\/glm[\w.-]*:free$/, denkt: 2000 },
   "or-nemotron": { anbieter: "openrouter", name: "Nemotron 3.5", familie: "Nvidia (offen)", kandidaten: ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], finde: /nemotron[\w.-]*(?:ultra|lightning)[\w.-]*:free$/, denkt: 2000 },
+  "or-gemma": { anbieter: "openrouter", name: "Gemma 4 31B", familie: "Google (offen)", kandidaten: ["google/gemma-4-31b-it:free"], finde: /^google\/gemma-4[\w.-]*31b[\w.-]*:free$/, denkt: 1500 },
+  "or-intellect": { anbieter: "openrouter", name: "Intellect 4", familie: "Prime Intellect (offen)", kandidaten: ["prime-intellect/intellect-4:free"], finde: /^prime-intellect\/intellect[\w.-]*:free$/, denkt: 2000 },
   mistral: { anbieter: "mistral", name: "Mistral Large", familie: "Mistral", kandidaten: ["mistral-large-latest", "mistral-medium-latest"], finde: /^mistral-(large|medium)/ },
   "mistral-klein": { anbieter: "mistral", name: "Mistral Small", familie: "Mistral", kandidaten: ["mistral-small-latest"], finde: /^mistral-small/ },
   eigen: { anbieter: "eigen", name: "Eigenes Modell", familie: "Eigen", kandidatenAus: "EIGEN_MODELL", kandidaten: [], finde: /./ },
@@ -569,6 +571,8 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       body = { model: modell, messages: [...(anfrage.system ? [{ role: "system", content: anfrage.system }] : []), ...nachrichten.map((n) => ({ role: n.rolle, content: n.text }))], [a.maxFeld || "max_tokens"]: max, ...(extra || {}) };
       if (!a.ohneTemperatur) body.temperature = anfrage.temperatur ?? 0.4;
       if (anfrage.websuche) { body.tools = [{ type: "browser_search" }]; body.tool_choice = "required"; }
+      // Datenschutz (Fabian, 28.12.2026): OpenRouter nur zu Anbietern, die nicht mit Eingaben trainieren; „offen“ nur für ausdrücklich Unverfängliches
+      if (m.anbieter === "openrouter") body.provider = { data_collection: anfrage.offen === true ? "allow" : "deny" };
     }
     let r;
     try { r = await holen(url, { method: "POST", headers: kopf, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) }); }
@@ -587,6 +591,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid|invalid[ _]api[ _]key|incorrect api key/i.test(text)) throw new Fehler(502, "schluessel");
       if (probe && r.status === 400) throw new Fehler(502, "zusatz", { http: 400, text: text.replace(/\s+/g, " ").slice(0, 200) });
       if (mitExtra && r.status === 400 && /reasoning|thinking|unknown|unsupported|unrecognized|invalid/i.test(text)) { ohneExtra.add(id); return sende(id, modell, anfrage, ms); }
+      if (m.anbieter === "openrouter" && /data policy|data_collection/i.test(text)) throw new Fehler(502, "daten", { http: r.status, text: "Dieses Modell trainiert mit Eingaben und bekommt nur Unverfängliches (oeffentlich: true)." });
       if (r.status === 404 || (r.status === 400 && /model|decommission|not found|does not exist|not supported|deprecated/i.test(text))) throw new Fehler(502, "modell", { http: r.status, text: text.replace(/\s+/g, " ").slice(0, 200) });
       throw new Fehler(502, "ausfall", { http: r.status });
     }
