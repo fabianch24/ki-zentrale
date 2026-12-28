@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **28.12.2026 Recherche:** bei zwei Suchen läuft die zweite mit englischer Suchanfrage (`aufEnglisch`), weil deutsche Regelfragen teils falsch beantwortet wurden. `/api/hochladen` lehnt Formular-Sendungen ab (Binärdateien kamen verändert an); der Einmal-Link nennt den richtigen content-type.
 - **28.12.2026 (Fabian):** Reiter „Büro“ mit Schreibtischen, Teambesprechung (auch montags von selbst) und Gegenprüfung vor der Abgabe. Einzelheiten am Ende von doku/ki-team.md.
 - **28.12.2026 (Fabian):** Gedächtnis hell als Karte (ein Kreis je Projekt), Kopf höher (iPhone verwischte die Überschrift), neue Mitarbeiter Victor und Nia, Erinnern und Ideen, Werkzeug `mitarbeiter`, mehr Gratis-Modelle. Einzelheiten: doku/ki-team.md Punkte 18 und 19.
 - **Claude startet von selbst (28.12.2026, Fabian):** Aufträge, die er selbst an Claude schickt, startet der Server über eine geplante Claude-Aufgabe mit Startadresse („KI-Zentrale: Auftrag an Claude“, Projekt Koordinator, jeder Lauf ist dort ein eigener Thread), über sein Abo, ohne Server und ohne API-Guthaben, höchstens fünf am Tag. Regeln, Variablen und Fallen: doku/ki-team.md, Punkt 18; Code netlify/functions/mcp/claude-start.mjs. `auftraege_lesen` kennt jetzt `kennung` (ein Auftrag mit vollem Text und Herkunft).
@@ -82,7 +83,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 
 ## Offen
 - Fabians Meinung zum KI-Team (27.12.). Helles Aussehen: am 28.12. bestätigt („Sieht gut aus“, Auftrag amy7aq6q33a).
-- Recherche (Jonas) antwortet auf deutsche Regelfragen teils falsch (28.12.: Google Play verlangt bei neuen privaten Konten 12 Tester über 14 Tage, Jonas behauptet „keine“; englisch gefragt stimmt es). Idee: Suchfrage englisch stellen und die offizielle Seite mit web_lesen lesen.
+- Am echten iPhone nicht geprüft (Anmeldung in der Home-Bildschirm-App).
 
 ## Testanleitung (16.12.2026)
 - Live, ein Klick: Konsole › rechte Spalte „Was die KIs können“ › Knopf „Selbsttest“. Der Server ruft jedes lesende Werkzeug einmal mit einer Mini-Aufgabe auf (Zugang aus dem gemerkten Ausweis; vorher einmal Claude/Codex benutzen) und zeigt ✓/✗ mit Dauer und Länge. Schreibende Werkzeuge werden nie aufgerufen. Fehlerzeilen kopieren und Claude zeigen.
