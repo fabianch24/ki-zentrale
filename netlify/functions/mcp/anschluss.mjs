@@ -1971,13 +1971,14 @@ authM.onAuthStateChanged(auth, zeige);
       else if (A && links) await hole("Inhalt des Links", async () => { const u = /https:\/\/[^\s)<>"']{6,300}/.exec(frage)[0]; return IST_VIDEO.test(u) ? videoAnsehen({ url: u, schnell: true, frage: "Worum geht es, was wird gezeigt, was wird behauptet? " + frage }, ende - 8000) : webLesen({ url: u, frage: frage.slice(0, 400) }, jetzt() + 20000); }, 6000);
       else if (A) {
         // Plaudern braucht kein Nachsehen: sonst dauert es lange, und die Figur redet über Projektstände
-        const lang = frage.length > 25 && /frist|abgabe|klausur|prüfung|projekt|stand|entschieden|gemerkt|zuletzt|gestern|vorlesung|studium|uni|kraftbuch|sideout|klausurtrainer|zentrale/i.test(frage), holer = [];
-        if (p.id === "klara" && /heute|morgen|woche|frist|termin|plan|wichtig|ansteh|zu tun|mail/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
+        const sorge = /beschissen|überfordert|(schaff|pack)[^.!?]{0,30}nicht|nicht mehr|traurig|einsam|angst|heul/i.test(frage); // dann nichts nachschlagen, nur zuhören
+        const lang = !sorge && frage.length > 25 && /frist|abgabe|klausur|prüfung|projekt|stand|entschieden|gemerkt|zuletzt|gestern|vorlesung|studium|uni|kraftbuch|sideout|klausurtrainer|zentrale/i.test(frage), holer = [];
+        if (p.id === "klara" && !sorge && /\b(heute|morgen|woche\b|frist|termin|plan|wichtig|ansteh|steht an|zu tun|mail)/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
         if (p.id === "paul" && mailDa(env) && /mail|post|schreib|antwort|neu|dozent|frist|wichtig/i.test(frage)) holer.push(hole("Neueste Uni-Mails", () => mailSuchen({ tage: zeitraum(frage), anzahl: 25 }, env, imap), 3500));
         if (p.id === "mila" && (lang || /erklär|was ist|unterschied/i.test(frage))) holer.push(hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage.slice(0, 300), anzahl: 4 }, A), 5000));
         if (PROJEKTBEZUG.test(frage)) holer.push(hole("Aus der Projekt-Doku", () => werkzeug("projekt_suchen", { suche: frage.slice(0, 200), anzahl: 3 }, A), 2500));
         if (lang && p.id !== "paul") holer.push(hole("Aus dem Gedächtnis", () => werkzeug("gedaechtnis_suchen", { suche: frage.slice(0, 200), anzahl: 4 }, A), 1200));
-        if (p.web && (/such|recherch|aktuell|preis|kostet|kosten|neu(?:e|es|er|este)|vergleich|gibt es|internet|finde|wie viel|welche/i.test(frage))) holer.push(hole("Internetsuche", async () => { const s = await netzWissen(frage, jetzt() + 20000); netz = true; return s.text + (s.quellen.length ? "\nQuellen:\n" + s.quellen.join("\n") : ""); }, 6000));
+        if (!sorge && p.web && (/such|recherch|aktuell|preis|kostet|kosten|neu(?:e|es|er|este)|vergleich|gibt es|internet|finde|wie viel|welche/i.test(frage))) holer.push(hole("Internetsuche", async () => { const s = await netzWissen(frage, jetzt() + 20000); netz = true; return s.text + (s.quellen.length ? "\nQuellen:\n" + s.quellen.join("\n") : ""); }, 6000));
         await Promise.all(holer);
       }
       const nachgesehen = wissen.length > 0; // dann zählt Genauigkeit mehr als Tempo: das stärkere Modell (Flash-Lite erfindet aus Hintergrund gern etwas dazu)
@@ -2153,7 +2154,8 @@ authM.onAuthStateChanged(auth, zeige);
         // Die Leitung verteilt: höchstens drei neue Aufträge an kostenlose Kollegen (die verteilen nicht weiter)
         let verteilt = [];
         if (frei === "victor") { const t = teilaufgaben(r.text); let nr = 0;
-          for (const t1 of t.auf) { const nid = "a" + jetzt().toString(36) + (nr++) + Math.random().toString(36).slice(2, 4), neu = { x: t1.x, an: "gemini", ma: t1.ma, s: "offen", t: jetzt() + nr, vm: id, ...(x.p ? { p: x.p } : {}) };
+          for (const t1 of t.auf) { const nid = "a" + jetzt().toString(36) + (nr++) + Math.random().toString(36).slice(2, 4), // wer0: nicht von Fabian selbst, darf Claude nie von selbst starten (claude-start.mjs)
+            neu = { x: t1.x, an: "gemini", ma: t1.ma, s: "offen", t: jetzt() + nr, vm: id, wer0: person(frei).name, ...(x.p ? { p: x.p } : {}) };
             if (await schreibe(nid, neu)) { m[nid] = neu; schlange.push([nid, neu]); verteilt.push("- " + person(t1.ma).name + ": " + t1.x); } }
           if (t.auf.length) r.text = (t.rest || "Ich habe das verteilt.") + (verteilt.length ? "\n\nVerteilt:\n" + verteilt.join("\n") : ""); }
         const wg = frei === "victor" || frei === "nia" ? null : weitergabe(r.text, team); if (wg) r.text = wg.rest || r.text;
