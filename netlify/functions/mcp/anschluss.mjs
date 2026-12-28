@@ -78,6 +78,8 @@ const WERKZEUGE = [
       aufgabe: { type: "string", description: "Aufgabe samt Material (das Modell kennt das Gespräch nicht)." },
       system: { type: "string", description: "Optionale Rollenanweisung." },
       staerke: { type: "string", enum: ["schnell", "gruendlich"], description: "schnell (Standard) oder gruendlich (stärkeres Modell, dauert länger)." },
+      art: { type: "string", enum: ["code", "lang", "deutsch"], description: "Optional: wählt das passende Modell (Code, sehr langes Material, gutes Deutsch), mit Ausweichen bei Ausfall oder Grenze." },
+      oeffentlich: { type: "boolean", description: "Nur für Unverfängliches (öffentlicher Code, keine Mails, nichts Privates): erlaubt auch Gratis-Modelle, die mit Eingaben trainieren." },
       modell: { type: "string", description: "Optional: Kennung aus ki_modelle, z. B. groq-gpt oder gemini-flash." },
       max_tokens: { type: "integer", minimum: 100, maximum: 8000, description: "Längste Antwort in Tokens (Standard 1500)." },
       pruefen: { type: "boolean", description: "Zweites Modell prüft die Antwort und meldet nur Fehler." } }, required: ["aufgabe"] } },
@@ -840,7 +842,7 @@ authM.onAuthStateChanged(auth, zeige);
   }
   async function werkzeug(name, arg, a) {
     const ende = jetzt() + 24000, anfrage = (x) => ({ system: text(x.system, 4000) || "Du arbeitest Claude zu. Antworte genau, knapp und auf Deutsch, wenn die Aufgabe nicht anders verlangt. Erfinde nichts.",
-      nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
+      nachrichten: [{ rolle: "user", text: text(x.aufgabe, 60000) }], offen: x.oeffentlich === true, max: Math.min(Math.max(Number(x.max_tokens) || 1500, 100), 8000), temperatur: 0.4 });
     if (name === "ki_frage") {
       // Umweg für Sitzungen, deren Werkzeugliste veraltet ist (neue Werkzeuge erscheinen erst nach Neuverbinden):
       // aufgabe = 'werkzeug <name> {json}' ruft das Werkzeug <name> mit diesen Argumenten auf.
@@ -857,7 +859,7 @@ authM.onAuthStateChanged(auth, zeige);
       let r, ersatz = "";
       try {
         r = gewuenscht ? await I.frageModell(gewuenscht, anfrage(arg), frist)
-          : await I.rolle(arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende: frist, wer: "besitzer" });
+          : await I.rolle(["code", "lang", "deutsch"].includes(arg.art) ? I.ROLLEN[arg.art] : arg.staerke === "gruendlich" ? I.ROLLEN.schwer : I.ROLLEN.allgemein, { ...anfrage(arg), ...(arg.staerke === "gruendlich" ? { denken: "mittel" } : {}) }, { ende: frist, wer: "besitzer" });
       } catch (e) {
         if (!(e instanceof Fehler) || e.code === "keinmodell") throw e;
         r = await I.rolle(["gemini-lite", "groq-gpt", "cf-gpt"], anfrage(arg), { ende, wer: "besitzer", ohne: gewuenscht ? [gewuenscht] : [] });
