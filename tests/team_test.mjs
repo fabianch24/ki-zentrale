@@ -1,7 +1,7 @@
 // KI-Team (ab 27.12.2026): Zuteilung, Spalten, Anweisung mit Gelerntem, Rückfrage mit Knöpfen, Nachsehen je Person, langes Video, Karteikarten. Ohne Netz und ohne echte Modelle.
 Date.now = () => Date.UTC(2026, 11, 16, 1, 0, 0); // 2 Uhr nachts in Frankfurt: noch kein Morgenbriefing
 import { erstelleAnschluss, vonFirestore, zuFirestore, youtubeTeile } from "../netlify/functions/mcp/anschluss.mjs";
-import { TEAM, ABTEILUNGEN, zuteilen, zustaendig, spalte, regelDazu, anweisungFuer, rueckfrage, kollegen, weitergabe, letzteAufgabe, ohneVerlauf, mitZuarbeit, uebernehme, stelleSauber, nameSauber, nameFrei, entlassene, kuendbar, erledigtVon, person, erinnerung, wannText, teilaufgaben, svgAus } from "../kern/team.mjs";
+import { TEAM, ABTEILUNGEN, zuteilen, zustaendig, spalte, regelDazu, anweisungFuer, rueckfrage, kollegen, weitergabe, letzteAufgabe, ohneVerlauf, mitZuarbeit, uebernehme, stelleSauber, nameSauber, nameFrei, entlassene, kuendbar, erledigtVon, person, erinnerung, wannText, teilaufgaben, svgAus, BESPRECHUNG, beschluesse, pruefUrteil, prueferFuer } from "../kern/team.mjs";
 import { chatTeile, verlaufFuer, auftragSystem } from "../kern/gespraech.mjs";
 let n = 0, fehler = 0; const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER " + t); } };
 const faelle = { victor: ["Wochenplan für die nächsten 7 Tage", "Morgenbriefing 2026-12-27 (automatisch)", "Frist in 2 Tagen (2027-01-13): Abgabe 5. Checkliste, welche Unterlagen helfen?", "Was ist heute am wichtigsten?", "irgendwas"], paul: ["Fasse meine neuen Uni-Mails zusammen", "Schreib eine Antwort auf diese Nachricht"], mila: ["Karteikarten zum Thema Morphem", "Erkläre mir einfach: Epik", "Fasse die Vorlesung 3 zusammen"], jonas: ["Lohnt sich das? https://vm.tiktok.com/abc", "Recherchiere Preise"], emil: ["Fünf Verbesserungen für das Kraftbuch", "Store-Text für Sideout"] };
@@ -97,4 +97,8 @@ ok(erledigtVon({ x: "Test", an: "codex", ma: "codex", s: "erledigt", wer: "Claud
   const [s1, j1] = await frag({ art: "chat", ma: "mila", verlauf: v }); ok(s1 === 200 && j1.text === "Hi!" && gesehen.some((g) => /Du bist Mila/.test(g.system) && /Immer mit Reim/.test(g.system)), "Gespräch mit Mila samt gelernter Regel");
   const [, j2] = await frag({ art: "stelle", name: "Lotte", verlauf: v }); ok(j2.stelle && j2.stelle.name === "Lotte" && j2.stelle.rolle === "Kochhilfe", "aus dem Gespräch wird eine Stelle"); }
 { ok(youtubeTeile('x"shortDescription":"Zeile \\"a\\"\\nb"').text === 'Zeile "a"\nb', "YouTube-Beschreibung gelesen"); }
+{ const b = beschluesse("**FAZIT:** Erst die Abgabe.\n- BESCHLUSS: Mila: Lernzettel schreiben.\nBESCHLUSS: Claude: Fehler beheben.\nBESCHLUSS: Nobody: nichts.\nBESCHLUSS: Emil: A\nBESCHLUSS: Jonas: B");
+  ok(b.fazit === "Erst die Abgabe." && b.liste.map((x) => x.ma).join() === "mila,claude,emil", "Besprechung: Fazit und höchstens drei Beschlüsse an echte Personen");
+  ok(pruefUrteil("OK.").ok === true && pruefUrteil("MANGEL: Das Datum ist erfunden.").mangel === "Das Datum ist erfunden." && pruefUrteil("Ich finde das gut") === null && prueferFuer("klara") === "victor", "Gegenprüfung: Urteil nur bei OK oder MANGEL");
+  ok(BESPRECHUNG.test("Teambesprechung (automatisch, montags)") && zuteilen("Teambesprechung") === "klara", "Teambesprechung geht an Toni"); }
 console.log(fehler ? fehler + " von " + n + " Prüfungen fehlgeschlagen" : "Team: alle " + n + " Prüfungen bestanden."); process.exit(fehler ? 1 : 0);

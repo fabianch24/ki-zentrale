@@ -69,3 +69,9 @@ Claude als Chef (MCP-Werkzeug `mitarbeiter`): einstellen, gehalt, feuern, zuruec
 - OpenRouter (`or-…`) bekommt nur Anbieter ohne Training (`provider.data_collection: deny`). Nur `ki_frage` mit `oeffentlich: true` erlaubt Training; dann gehen auch Nemotron und Intellect.
 - `ki_frage art`: code, lang, deutsch (Listen in kern.mjs ROLLEN). 50 OpenRouter-Anfragen am Tag, 20 je Minute.
 - Probe 28.12.: GLM 5.3 meist gedrosselt, Gemma 4 gutes, knappes Deutsch (auch mal `limit`), Nemotron und Intellect mit Sperre nicht erreichbar.
+
+## Büro wie im Unternehmen (28.12.2026, Fabian: „wie in einem echten Unternehmen, mit allem Drum und Dran“)
+- Reiter „Büro“ (vorher Team): Tafel mit echten Zahlen, Räume je Abteilung, je Person ein Schreibtisch, dessen Bildschirm nur Text aus echten Aufträgen zeigt. Besprechungsraum, „Heute erledigt“, „Mitarbeiter der Woche“ (ab drei Aufträgen in sieben Tagen, ohne Gleichstand).
+- **Teambesprechung** (`BESPRECHUNG` in team.mjs, `besprechung` in anschluss.mjs): Die Projektmanager berichten gleichzeitig aus Übergabe und Gedächtnis, Toni zieht das Fazit und schlägt höchstens drei Beschlüsse vor. Angelegt wird erst mit „Als Auftrag geben“. Montags von selbst.
+- **Gegenprüfung** (`gegenpruefen`): Längere Ergebnisse auf Fabians Aufträge liest eine zweite Person (Toni, bei Toni Victor). Bei „MANGEL:“ wird einmal nachgebessert. Feld `gp`/`gb`/`gm`; ohne Zeit oder klares Urteil bleibt es ohne Vermerk. Nicht bei Mails, Zeichnungen, Verteiltem.
+- Recherche 28.12.2026: [hermes-virtual-office](https://github.com/JuniorXcoder/hermes-virtual-office) (Räume, Besprechungen mit Protokoll, Prüfer), [my-virtual-office](https://github.com/eliautobot/my-virtual-office) (Bildschirme zeigen die Arbeit, Tageszeitung, am Handy), [pixel-agents](https://github.com/pablodelucca/pixel-agents) (Sprechblase, wenn jemand wartet). Übernommen: Bildschirm, Besprechung mit Protokoll, Prüfung von außen. Nicht: 3D, herumlaufende Figuren, erfundene Pausen.

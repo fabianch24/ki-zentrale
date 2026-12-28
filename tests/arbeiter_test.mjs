@@ -93,4 +93,13 @@ ok(/^Ich habe die Pausenuhr im Kraftbuch vergrößert und getestet\.$/.test(doc.
   ok(rest === 300 && summe === 200 && !prot.t.d20261001, "Protokoll: auf 300 Zeilen gekürzt, 200 in Tagessummen gezählt, alte Tage entfernt (" + rest + "/" + summe + ")");
   const b = protokollBericht(prot.e, 7, Date.now(), prot.t);
   ok(/: 500 Aufrufe, 50 Fehler/.test(b) && /Je Projekt: kraftbuch 500/.test(b), "Rückblick zählt gekürzte Zeilen mit: " + b.split("\n")[0]); }
+{ // Teambesprechung und Gegenprüfung (28.12.2026)
+  doc = { eintraege: { b1abc: { x: "Teambesprechung", an: "gemini", ma: "klara", s: "offen", t: 1 }, g1abc: { x: "Schreib eine lange Erklärung zur Silbe", an: "gemini", ma: "emil", s: "offen", t: 2 } } };
+  let urteile = 0;
+  const z2 = { intern: { ...zentrale.intern, ROLLEN: { allgemein: 1, team: 2, stark: 3, chat: 4, code: 5 }, rolle: async (r, an) => /berichtest in der Teambesprechung/.test(an.system) ? { text: "Offen ist X. Nächster Schritt: Y." } : /leitest die Teambesprechung/.test(an.system) ? { text: "FAZIT: X zuerst.\nBESCHLUSS: Mila: Erkläre X." } : /Du prüfst das Ergebnis/.test(an.system) ? (urteile++, { text: "MANGEL: Das Beispiel fehlt." }) : /Die Gegenprüfung fand/.test(an.nachrichten[0].text) ? { text: "Verbessert, mit Beispiel. " + "a".repeat(220) } : /Fasse das Ergebnis/.test(an.system) ? { text: "Kurz." } : { text: "Erster Entwurf. " + "b".repeat(220) } } };
+  const B = erstelleAnschluss({ env: (k) => (k === "MORGENBRIEFING" || k === "WAECHTER" ? "aus" : "x"), holen, zentrale: z2, material: {}, projekt: {}, firebase: FIREBASE, speicher });
+  blobs.arbeiterlauf = "0"; await B.arbeiter(50000);
+  const b = doc.eintraege.b1abc, g = doc.eintraege.g1abc;
+  ok(b.s === "erledigt" && b.bs.b.length >= 1 && b.bs.f === "X zuerst." && b.bs.k[0].ma === "mila" && /Beschlüsse/.test(b.e) && b.pr === true, "Teambesprechung: Berichte, Fazit und Beschlüsse gespeichert " + JSON.stringify(b).slice(0, 200));
+  ok(g.s === "erledigt" && /^Verbessert/.test(g.e) && g.gp === "klara" && g.gb === true && urteile === 1, "Gegenprüfung: Mangel führt zu einer Nachbesserung " + JSON.stringify(g).slice(0, 200)); }
 console.log(fehler ? `Arbeiter: ${fehler} von ${n} fehlgeschlagen.` : `Arbeiter: alle ${n} Prüfungen bestanden.`); process.exit(fehler ? 1 : 0);

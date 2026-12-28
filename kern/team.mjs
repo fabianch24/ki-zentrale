@@ -125,7 +125,7 @@ export const person = (id) => TEAM.find((m) => m.id === id) || null;
 // Wer macht es? Nach Stichwort, erster Treffer gewinnt. Umlaute: \b kennt sie nicht, darum nur Wortteile.
 const THEMEN = [
   ["nia", /animation|animier|bewegte[sn]? (?:grafik|bild)|(?<![a-z])(?:svg|gif)(?![a-z])/i],
-  ["klara", /(?<![a-zäöüß])(?:chef|leitung|betriebsleit\w*)(?![a-zäöüß])|kümmer[tn]? (?:euch|sie sich)|das team soll|verteil[te]? .*(?:aufgaben|team)/i],
+  ["klara", /teambesprechung|(?<![a-zäöüß])(?:chef|leitung|betriebsleit\w*)(?![a-zäöüß])|kümmer[tn]? (?:euch|sie sich)|das team soll|verteil[te]? .*(?:aufgaben|team)/i],
   ["victor", /als nächstes tun/i],
   ["victor", /erinner/i],
   ["emil", /^\s*idee(?:n)?\s*:/i],
@@ -177,6 +177,20 @@ export function teilaufgaben(text) {
   const auf = [], rest = String(text || "").split("\n").filter((z) => { const m = /^\W{0,3}AUFGABE:?\W*([A-Za-zÄÖÜäöüß]+)\s*:\s*(.+)$/.exec(z.trim()); if (!m) return true; const p = TEAM.find((k) => k.wer === "frei" && !k.leitet && k.name.toLowerCase() === m[1].toLowerCase()); if (p && auf.length < 3) auf.push({ ma: p.id, x: m[2].replace(/\*\*/g, "").trim().slice(0, 600) }); return !p; }).join("\n").trim();
   return { auf, rest };
 }
+// Teambesprechung (28.12.2026, Fabian: Büro wie ein echtes Unternehmen): Jeder Manager berichtet aus seinem Projektstand, Toni zieht das Fazit.
+// Aus „FAZIT: …“ und höchstens drei „BESCHLUSS: Name: Auftrag“ werden Knöpfe; angelegt wird nichts von selbst.
+export const BESPRECHUNG = /^\s*teambesprechung/i;
+export function beschluesse(text) {
+  const z = String(text || "").split("\n").map((l) => l.replace(/\*\*/g, "").trim()), f = z.map((l) => /^\W{0,3}FAZIT:\s*(.+)$/i.exec(l)).find(Boolean), liste = [];
+  for (const l of z) { const m = /^\W{0,3}BESCHLUSS:?\W*([A-Za-zÄÖÜäöüß]+)\s*:\s*(.+)$/i.exec(l), p = m && TEAM.find((k) => k.name.toLowerCase() === m[1].toLowerCase()); if (p && liste.length < 3) liste.push({ ma: p.id, x: m[2].trim().slice(0, 300) }); }
+  return { fazit: f ? f[1].trim().slice(0, 400) : "", liste };
+}
+// Gegenprüfung vor der Abgabe: „OK“ oder „MANGEL: …“. Alles andere ist kein Urteil, dann gilt das Ergebnis als ungeprüft.
+export function pruefUrteil(text) {
+  const t = String(text || "").replace(/\*\*/g, "").trim(), m = /^\W{0,3}MANGEL:\s*([\s\S]{5,})$/i.exec(t);
+  return m ? { ok: false, mangel: m[1].replace(/\s+/g, " ").slice(0, 400) } : /^\W{0,3}OK(?![a-zäöüß])/i.test(t) ? { ok: true } : null;
+}
+export const prueferFuer = (ma) => (ma === "klara" ? "victor" : "klara");
 // Die Animation aus der Antwort: nur ein vollständiges <svg>, ohne Skripte und fremde Adressen (gezeigt wird sie ohnehin nur als Bild)
 export function svgAus(text) {
   const m = /<svg[\s\S]*<\/svg>/i.exec(String(text || "")); if (!m) return null;

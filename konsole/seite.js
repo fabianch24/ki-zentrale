@@ -6,7 +6,7 @@ import { zeigeGedaechtnis, merke, sage, netzUnterschied, netzZurueck, auftragSch
 import { zeigeDoku } from "/konsole-doku.js";
 import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart, ziehen } from "/konsole-ui.js";
-import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, kuendbar, entlassene, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX, wannText } from "/konsole-team.js";
+import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, kuendbar, entlassene, BESPRECHUNG, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX, wannText } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
 const el = (tag, txt, cls, attr) => { const e = document.createElement(tag); if (txt != null && txt !== "") e.textContent = txt; if (cls) e.className = cls; if (attr) for (const k in attr) e.setAttribute(k, attr[k]); return e; };
 const PROJEKTE = [{ id: "klausurtrainer", name: "Klausurtrainer" }, { id: "kraftbuch", name: "Kraftbuch" }, { id: "ki-zentrale", name: "KI-Zentrale" }, { id: "volleyball", name: "Sideout" }, { id: "studium", name: "Studium" }];
@@ -16,7 +16,7 @@ const WOCHE = 7 * 864e5;
 const zeit = (t) => new Date(t || 0).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const vor = (t) => { const m = Math.round((Date.now() - t) / 60000); return !t ? "nie" : m < 1 ? "gerade eben" : m < 60 ? "vor " + m + " Min." : m < 1440 ? "vor " + Math.round(m / 60) + " Std." : "vor " + Math.round(m / 1440) + " Tagen"; };
 
-const ANSICHTEN = [["start", "Start"], ["team", "Team"], ["auf", "Aufträge"], ["netz", "Gedächtnis"], ["hintergrund", "Aktivität"]];
+const ANSICHTEN = [["start", "Start"], ["team", "Büro"], ["auf", "Aufträge"], ["netz", "Gedächtnis"], ["hintergrund", "Aktivität"]];
 const VORL = [["Wochenplan", "Wochenplan für die nächsten 7 Tage", "victor", ""], ["Mails zusammenfassen", "Fasse meine neuen Uni-Mails zusammen und nenne Fristen.", "paul", "studium"], ["Frist vorbereiten", "Bereite diese Frist vor (Checkliste und passende Unterlagen): ", "victor", "studium"], ["Einfach erklären", "Erkläre mir einfach: ", "mila", "studium"], ["Video oder Seite prüfen", "Lohnt sich das für mich? https://", "jonas", ""], ["Lernzettel aus Video", "Lernzettel aus diesem Video: https://", "claude", "studium"], ["Abgabe prüfen", "Prüfe meine Abgabe gegen Aufgabenblatt und Abgabe-Hinweise (Fach und Aufgabe: ): fehlt etwas, stimmt die Form?", "claude", "studium"], ["Code ändern", "Ändere im Repo (klausurtrainer, kraftbuch, volleyball oder ki-zentrale): ", "claude", ""]];
 const projektName = (id) => (PROJEKTE.find((p) => p.id === id) || {}).name || id;
 const kiName = (w) => (KIS.find((k) => k[0] === w) || [0, w === "ki" ? "Unbekannt" : w])[1];
@@ -177,7 +177,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (erledigtVon(x)) k.append(el("p", geschlossen(x), "kurz"));
     if (verlauf(x.x)) { const d = el("details", "", "verlauf"); d.append(el("summary", "Bisheriger Verlauf"), el("p", verlauf(x.x), "voll")); k.append(d); }
     if (x.z) k.append(el("p", "Kurz: " + x.z, "kurz"));
-    if (x.e) k.append(el("h5", x.s === "frage" ? "Frage" : "Ergebnis"), el("p", x.e, "voll"));
+    if (x.bs) k.append(el("h5", "Protokoll"), protokollTeile(x));
+    else if (x.e) k.append(el("h5", x.s === "frage" ? "Frage" : "Ergebnis"), el("p", x.e, "voll"));
+    if (x.s === "erledigt" && pruefText(x)) k.append(el("p", pruefText(x), x.gm ? "warn" : "kurz"));
     if (x.svg) k.append(...animation(x));
     if (x.ab && x.s !== "erledigt") k.append(el("p", "Erinnert dich " + wannText(x.ab) + " hier auf dem Start.", "leise"));
     if (x.s === "erledigt") k.append(el("p", x.b ? "Beleg: " + x.b : "ohne Beleg", "leise"));
@@ -188,6 +190,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (wartetClaude(x)) k.append(claudeStart(x.id), el("p", "Claude öffnet sich mit fertigem Text. Dort nur noch senden.", "leise"));
     if (x.s === "frage") k.append(antwortFeld(x, b.schliesse));
   };
+  const pruefText = (x) => { const p = x.gp && person(x.gp); return !p ? "" : x.gm ? p.name + " hat noch etwas gefunden: " + x.gm : x.gb ? p.name + " hat gegengelesen, danach wurde nachgebessert." : p.name + " hat gegengelesen."; };
   const geschlossen = (x) => { const w = erledigtVon(x); return !w ? "" : w === "Fabian" ? "Von dir abgehakt" : "Erledigt von " + w + ", nicht von " + person(zustaendig(x)).name; };
   const auftragZeile = (x) => { const li = el("li", "", "eintrag st-" + (x.s || "offen")), t = el("button", "", "eintrag-text"); t.type = "button"; t.onclick = () => oeffneAuftrag(x.id);
     t.append(el("span", erste(x.z && x.s === "erledigt" ? x.z : x.x), "eintrag-titel"), el("span", [person(zustaendig(x)).name, x.ab && x.s !== "erledigt" ? "am " + wannText(x.ab) : x.s === "frage" ? "Frage an dich" : x.s === "arbeit" ? "in Arbeit" : zuPruefen(x) ? "Ergebnis ansehen" : "", erledigtVon(x) === "Fabian" ? "von dir abgehakt" : erledigtVon(x) ? "erledigt von " + erledigtVon(x) : "", x.p ? projektName(x.p) : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta"));
@@ -227,15 +230,15 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const duKarte = (x) => { const p = person(zustaendig(x)), k = el("article", "", "du-karte g-" + p.abt), kopf = el("div", "", "du-kopf"), frage = x.s === "frage";
     kopf.append(gesicht(p, 44), el("h3", frage ? p.name + " fragt" : erledigtVon(x) ? erledigtVon(x) + " hat es erledigt" : p.name + " ist fertig"), mehrKnopf("Auftrag", aktionen(x)));
     if (frage) k.append(kopf, el("p", String(x.e || x.x || "").slice(0, 400)), el("p", "Zu: " + erste(ohneVerlauf(x.x)), "leise du-zu"), antwortFeld(x));
-    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, ...(x.svg ? [animation(x)[0]] : []), t, z); }
+    else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, ...(x.svg ? [animation(x)[0]] : []), t, ...(pruefText(x) ? [el("p", pruefText(x), "leise")] : []), z); }
     return halten(k, "Auftrag", aktionen(x)); };
   const klartext = (t) => String(t || "").replace(/^#+\s*/gm, "").replace(/\*\*|__|`/g, "").replace(/^\s*[*-]\s+/gm, "• ").trim();
   const warten = (alle) => alle.filter((x) => spalte(x) === "du").sort((a, b) => (a.s === "frage" ? 0 : 1) - (b.s === "frage" ? 0 : 1) || (b.te || b.t || 0) - (a.te || a.t || 0));
   // Was jemand gerade wirklich tut, nur aus den Aufträgen abgeleitet
   const lageVon = (p) => { const l = D.auf.filter((x) => zustaendig(x) === p.id), zahl = (s) => l.filter((x) => spalte(x) === s).length, fr = l.filter((x) => x.s === "frage").length, du = zahl("du"), offen = l.filter((x) => spalte(x) === "offen" && !x.ab).length, merkt = l.filter((x) => x.ab && x.s !== "erledigt").length, woche = l.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > Date.now() - WOCHE).length;
     return fr ? ["frage", "hat eine Frage"] : zahl("arbeit") ? ["arbeit", "arbeitet gerade"] : du ? ["du", du === 1 ? "Ergebnis für dich" : du + " Ergebnisse für dich"] : offen ? ["offen", p.wer === "frei" ? offen + " in der Schlange" : "wartet auf deinen Start"] : merkt ? ["ruhe", merkt === 1 ? "1 Erinnerung gemerkt" : merkt + " Erinnerungen gemerkt"] : woche ? ["ruhe", woche + " erledigt diese Woche"] : ["ruhe", "frei"]; };
-  const kopfKnopf = (p, gross) => { const [art, t] = lageVon(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t }), bild = el("span", "", "kopf-bild"); bild.append(gesicht(p, gross ? 76 : 60)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
-    b.append(bild, el("b", p.name), el("span", p.rolle, "kopf-rolle")); if (gross) b.append(...(p.spruch ? [el("span", p.spruch, "kopf-spruch")] : []), el("span", t, "kopf-lage")); return b; };
+  const kopfKnopf = (p) => { const [art, t] = lageVon(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t }), bild = el("span", "", "kopf-bild"); bild.append(gesicht(p, 60)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
+    b.append(bild, el("b", p.name), el("span", p.rolle, "kopf-rolle")); return b; };
   ansichten.start = () => {
     const h = new Date().getHours(), w = warten(D.auf), cl = D.auf.filter(wartetClaude), n = w.length;
     gruss.textContent = (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend") + ", Fabian";
@@ -248,11 +251,54 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     const reihe = el("div", "", "koepfe"); reihe.append(...TEAM.map((p) => kopfKnopf(p))); teamBox.replaceChildren(el("h2", "Dein Team"), reihe);
   };
 
-  /* ---- Team: Abteilungen, dahinter je Person eine Seite mit Brett und Anweisung ---- */
+  /* ---- Büro (28.12.2026, Fabian: wie in einem echten Unternehmen): Räume je Abteilung, je Person ein Schreibtisch, Besprechung und Tagesverlauf.
+     Alles stammt aus echten Aufträgen; auf dem Bildschirm steht nie etwas Erfundenes. ---- */
+  const probe = (x) => /^nur eine probe/i.test(x.e || "");
+  const erledigtSeit = (t) => D.auf.filter((x) => x.s === "erledigt" && !probe(x) && !/^(mb|wp|gw|gv)\d/.test(x.id) && (x.te || x.t || 0) > t);
+  const besteDerWoche = () => { const n = new Map(); for (const x of erledigtSeit(Date.now() - WOCHE)) { const id = zustaendig(x); if (person(id) && id !== "claude" && id !== "codex") n.set(id, (n.get(id) || 0) + 1); }
+    const [a, b] = [...n].sort((x, y) => y[1] - x[1]); return a && a[1] >= 3 && (!b || b[1] < a[1]) ? a[0] : ""; };
+  // Was gerade auf dem Bildschirm steht: laufende Arbeit, sonst Frage, Wartendes, zuletzt Erledigtes
+  const schirm = (p) => { const l = D.auf.filter((x) => zustaendig(x) === p.id && !probe(x)), kurz = (x) => erste(ohneVerlauf(x.x)), neu = (a, b) => (b.te || b.t || 0) - (a.te || a.t || 0);
+    const arbeit = l.find((x) => x.s === "arbeit"), frage = l.find((x) => x.s === "frage"), offen = l.filter((x) => spalte(x) === "offen" && !x.ab).sort(neu)[0], fertig = l.filter((x) => x.s === "erledigt").sort(neu)[0];
+    if (arbeit) return ["an", kurz(arbeit)]; if (frage) return ["frage", String(frage.e || kurz(frage))]; if (offen) return ["wartet", kurz(offen)];
+    if (fertig) return ["aus", "Zuletzt: " + kurz(fertig)];
+    const t = p.wer === "frei" ? 0 : kiStand(p.wer).t; return ["aus", t ? "Zuletzt hier " + vor(t) : "Noch nichts zu tun"]; };
+  const tisch = (p, beste) => { const [art, t] = lageVon(p), [an, was] = schirm(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t + (beste ? ", Mitarbeiter der Woche" : "") }), schirmEl = el("span", "", "schirm s-" + an), bild = el("span", "", "kopf-bild");
+    schirmEl.append(el("span", was, "schirm-text")); bild.append(gesicht(p, 56)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
+    b.append(schirmEl, bild, el("b", p.name), el("span", p.rolle, "kopf-rolle"), el("span", t, "kopf-lage"), ...(beste ? [el("span", "Mitarbeiter der Woche", "beste")] : [])); return b; };
+  // Protokoll einer Besprechung: wer was gesagt hat, darunter die Beschlüsse zum Losschicken
+  const schonGegeben = (t) => D.auf.some((x) => ohneVerlauf(x.x) === t);
+  const gibBeschluss = async (b, k) => { const p = person(b.ma); if (!p) return; k.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: b.x, an: p.wer === "frei" ? "gemini" : p.wer, ma: p.id, s: "offen", t: Date.now() } } }, { merge: true }); k.textContent = "Ist unterwegs"; if (p.wer !== "codex") sofort(); }
+    catch (e) { k.disabled = false; sage("Nicht gespeichert: " + (e.code || e.message)); } };
+  const protokollTeile = (x) => { const box = el("div", "", "protokoll"), bs = x.bs || {}, zeileVon = (id, t, extra) => { const p = person(id); if (!p) return null; const z = el("div", "", "wort g-" + p.abt), w = el("div", "", "wort-text"); w.append(el("b", p.name), el("p", t), ...(extra || [])); z.append(gesicht(p, 36), w); return z; };
+    box.append(...(bs.b || []).map((b) => zeileVon(b.ma, b.x)).filter(Boolean));
+    if (bs.f) { const z = zeileVon("klara", bs.f); if (z) { z.classList.add("fazit"); box.append(z); } }
+    for (const b of bs.k || []) { const da = schonGegeben(b.x), k = knopf(da ? "Ist unterwegs" : "Als Auftrag geben", () => gibBeschluss(b, k), "bar-knopf"); k.disabled = da; const p = person(b.ma); if (p) { const z = el("div", "", "beschluss"); z.append(el("p", p.name + ": " + b.x), k); box.append(z); } }
+    return box; };
+  const besprich = async (k) => { k.disabled = true; const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+    try { await fs.setDoc(ref("auftraege"), { eintraege: { [id]: { x: "Teambesprechung", an: "gemini", ma: "klara", s: "offen", t: Date.now() } } }, { merge: true }); sage("Die Manager kommen zusammen. Das dauert etwa eine halbe Minute."); sofort(); }
+    catch (e) { k.disabled = false; sage("Nicht gespeichert: " + (e.code || e.message)); } };
+  let sitzungOffen = false;
+  const raumBesprechung = () => { const r = el("section", "", "abt g-manager besprechung"), alle = D.auf.filter((x) => BESPRECHUNG.test(x.x || "")), laeuft = alle.find((x) => (x.s || "offen") === "offen" || x.s === "arbeit"), letzte = alle.filter((x) => x.s === "erledigt" && x.bs).sort((a, b) => (b.te || 0) - (a.te || 0))[0];
+    r.append(el("h2", "Besprechung"));
+    if (laeuft) { const reihe = el("div", "", "runde"); reihe.append(...TEAM.filter((p) => p.proj || p.id === "klara").map((p) => gesicht(p, 40))); r.append(reihe, el("p", "Läuft gerade. Die Manager tragen vor.", "kopf-lage")); return r; }
+    if (letzte) { const d = el("details", "", "verlauf"), sm = el("summary", "Protokoll, " + vor(letzte.te)); d.open = sitzungOffen; d.ontoggle = () => { sitzungOffen = d.open; }; d.append(sm, protokollTeile(letzte)); r.append(el("p", letzte.bs.f || "Die Berichte liegen im Protokoll.", "fazit-satz"), d); }
+    else r.append(el("p", "Jeder Manager sagt, wo sein Projekt steht. " + (person("klara") || {}).name + " zieht das Fazit."));
+    const k = knopf("Besprechung ansetzen", () => besprich(k), "ak"); r.append(k); return r; };
+  const tagesverlauf = () => { const t0 = new Date().setHours(0, 0, 0, 0), l = erledigtSeit(t0).filter((x) => person(zustaendig(x))).sort((a, b) => (b.te || 0) - (a.te || 0)).slice(0, 6); if (!l.length) return [];
+    const s = el("section", "", "karte heute"), ul = el("ul", "", "liste");
+    ul.append(...l.map((x) => { const li = el("li", "", "eintrag"), b = knopf("", () => oeffneAuftrag(x.id), "eintrag-text"), g = x.gp && person(x.gp); b.append(el("span", erste(x.z || ohneVerlauf(x.x)), "eintrag-titel"), el("span", [person(zustaendig(x)).name + (zuarbeit(x) ? " " + zuarbeit(x) : ""), g ? "gegengelesen von " + g.name : "", vor(x.te || x.t)].filter(Boolean).join(", "), "eintrag-meta")); li.append(gesicht(person(zustaendig(x)), 32), b); return li; }));
+    s.append(el("h2", "Heute erledigt"), ul); return [s]; };
+  const tafel = () => { const t = el("div", "", "tafel"), feld = (n, was, stand) => { const b = knopf("", () => { if (!stand) return; BF.stand = stand; BF.ma = ""; wechsle("auf"); }, "tafel-feld"); b.append(el("b", String(n)), el("span", was)); return b; };
+    t.append(feld(erledigtSeit(new Date().setHours(0, 0, 0, 0)).length, "heute erledigt", "erledigt"), feld(D.auf.filter((x) => x.s !== "erledigt" && spalte(x) !== "du" && !x.ab).length, "in Arbeit", "offen"), feld(D.auf.filter((x) => spalte(x) === "du").length, "bei dir", "du")); return t; };
   ansichten.team = (c) => {
-    c.replaceChildren(el("p", "Du entscheidest. Dein Team erledigt.", "leitsatz"), knopf("+ Jemanden einstellen", () => einstellen(), "breit neu-stelle"), ...ABTEILUNGEN.map(([id, name]) => { const a = el("section", "", "abt g-" + id), r = el("div", "", "koepfe"); r.append(...TEAM.filter((p) => p.abt === id).map((p) => kopfKnopf(p, true))); a.append(el("h2", name), r); return a; }),
-      ...chefTeile(),
-      el("p", "Die gezeichneten Menschen sind Rollen, die kostenlose KIs auf dem Server übernehmen, auch wenn dein PC aus ist. Sie lesen, schreiben und antworten im Chat, verschicken nichts und irren sich manchmal. Oben steht die Chefetage, darunter je Projekt ein Manager. Claude und Codex laufen über deine Abos.", "leise"));
+    const beste = besteDerWoche();
+    c.replaceChildren(tafel(), ...ABTEILUNGEN.map(([id, name]) => { const a = el("section", "", "abt g-" + id), r = el("div", "", "koepfe"); r.append(...TEAM.filter((p) => p.abt === id).map((p) => tisch(p, p.id === beste))); a.style.setProperty("--n", String(Math.min(6, r.childElementCount))); a.append(el("h2", name), r); return a; }),
+      raumBesprechung(), ...tagesverlauf(), knopf("+ Jemanden einstellen", () => einstellen(), "breit neu-stelle"), ...chefTeile(),
+      el("p", "Die gezeichneten Menschen sind Rollen, die kostenlose KIs auf dem Server übernehmen, auch wenn dein PC aus ist. Sie lesen, schreiben und antworten im Chat, verschicken nichts und irren sich manchmal. Claude und Codex laufen über deine Abos.", "leise"));
+    // Die Besprechung steht direkt unter der Chefetage: Dort passiert etwas
+    const sitzung = c.querySelector(".besprechung"), chef = c.querySelector(".g-leitung"); if (sitzung && chef) chef.after(sitzung);
   };
   // Was der Chef (Claude) getan hat und warum, dazu das Archiv: nichts geht verloren
   const chefTeile = () => { const teile = [], log = Array.isArray(D.chef) ? D.chef.slice(0, 5) : [], weg = entlassene(D.team);
