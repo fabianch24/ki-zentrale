@@ -587,7 +587,7 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid|invalid[ _]api[ _]key|incorrect api key/i.test(text)) throw new Fehler(502, "schluessel");
       if (probe && r.status === 400) throw new Fehler(502, "zusatz", { http: 400, text: text.replace(/\s+/g, " ").slice(0, 200) });
       if (mitExtra && r.status === 400 && /reasoning|thinking|unknown|unsupported|unrecognized|invalid/i.test(text)) { ohneExtra.add(id); return sende(id, modell, anfrage, ms); }
-      if (r.status === 404 || (r.status === 400 && /model|decommission|not found|does not exist|not supported|deprecated/i.test(text))) throw new Fehler(502, "modell");
+      if (r.status === 404 || (r.status === 400 && /model|decommission|not found|does not exist|not supported|deprecated/i.test(text))) throw new Fehler(502, "modell", { http: r.status, text: text.replace(/\s+/g, " ").slice(0, 200) });
       throw new Fehler(502, "ausfall", { http: r.status });
     }
     const j = await r.json().catch(() => null);
@@ -641,12 +641,13 @@ export function erstelle({ env, fetch: holen, material, projekt = null, plugins 
       gut[id] = modell;
       return { ...r, id, modell, ms: jetzt() - start };
     };
+    let warum = null;
     for (const modell of liste) {
       try { return await versuche(modell); }
-      catch (e) { if (e.code !== "modell") throw e; tot.add(id + "|" + modell); delete gut[id]; }
+      catch (e) { if (e.code !== "modell") throw e; warum = e; tot.add(id + "|" + modell); delete gut[id]; }
     }
     const gefunden = neuestes(await modellListe(a), MODELLE[id].finde);
-    if (!gefunden || tot.has(id + "|" + gefunden)) throw new Fehler(502, "modell");
+    if (!gefunden || tot.has(id + "|" + gefunden)) throw warum || new Fehler(502, "modell");
     return versuche(gefunden);
   }
   // Fragt für eine Rolle das erste Modell, das antwortet. nichtFamilie: der Prüfer soll aus einer anderen Familie kommen als der Verfasser.
