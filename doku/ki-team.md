@@ -62,4 +62,10 @@ Jede Person ist eine erfundene, erwachsene Figur (`CHARAKTERE` in kern/team.mjs:
 ## Chefetage (28.12.2026, Fabian: „für jedes Projekt einen Manager und du sollst der CEO sein“)
 Oben Claude (CEO), Klara (bei Fabian „Toni“, Betriebsleiterin, verteilt), Victor (Planen und Erinnern). Je Projekt ein Manager (`proj`, `leitet` in kern/team.mjs): bekommt den Projektstand aus Gedächtnis und Aufträgen und verteilt wie Victor; Teilaufgaben verteilen nicht weiter, Manager starten Claude nie.
 
-Claude als Chef (MCP-Werkzeug `mitarbeiter`): einstellen, gehalt, feuern, zurueck, immer mit Grund; Fabian sieht „Vom Chef“ und „Archiv“ auf der Team-Seite. Gehalt ist Spielgeld: ab 3000 stärkere Modelle und Vorrang. Gefeuert heißt `weg`, nie gelöscht. Claude, Codex, Toni und Victor sind nicht kündbar; von Fabian Eingestellte nur auf seinen Wunsch.
+Claude als Chef (MCP-Werkzeug `mitarbeiter`): einstellen, gehalt, feuern, zurueck, immer mit Grund; Fabian sieht „Vom Chef“ und „Archiv“ auf der Team-Seite. Gehalt ist Spielgeld: ab 3000 Vorrang. Gefeuert heißt `weg`, nie gelöscht. Claude, Codex, Toni und Victor sind nicht kündbar; von Fabian Eingestellte nur auf seinen Wunsch.
+
+## OpenRouter und Modellwahl (28.12.2026)
+- Aufträge nehmen immer die Liste `stark` (Zeichnen: `code`), egal welcher `stil`; Chat bleibt bei den schnellen.
+- OpenRouter (`or-…`) bekommt nur Anbieter ohne Training (`provider.data_collection: deny`). Nur `ki_frage` mit `oeffentlich: true` erlaubt Training; dann gehen auch Nemotron und Intellect.
+- `ki_frage art`: code, lang, deutsch (Listen in kern.mjs ROLLEN). 50 OpenRouter-Anfragen am Tag, 20 je Minute.
+- Probe 28.12.: GLM 5.3 meist gedrosselt, Gemma 4 gutes, knappes Deutsch (auch mal `limit`), Nemotron und Intellect mit Sperre nicht erreichbar.

@@ -95,9 +95,12 @@ const ROLLEN = {
   // GPT-OSS zuletzt: Es lehnt freche Fragen an die Figuren steif ab („nicht relevant für unsere Arbeit“, 28.12.2026)
   chat: ["gemini-lite", "gemini-flash", "cf-gemma", "groq-qwen", "mistral", "cf-llama", "cf-nemotron", "groq-gpt", "cf-gpt", "cerebras-gpt", "eigen"],
   // Je nach Mitarbeiter (Feld stil in team.mjs): stark = beste Texte und Entscheidungen, code = Zeichnen (SVG), schnell = kurze Planung
-  stark: ["gemini-flash", "or-glm", "cf-nemotron", "or-nemotron", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
+  stark: ["gemini-flash", "or-glm", "cf-nemotron", "groq-gpt", "cf-gpt", "gemini-lite", "cerebras-gpt", "groq-qwen", "mistral", "eigen", "gemma"],
   code: ["gemini-flash", "or-glm", "cf-glm", "groq-qwen", "cf-nemotron", "groq-gpt", "gemini-lite", "cf-gpt", "mistral", "eigen"],
   schnell: ["gemini-lite", "groq-gpt", "cf-glm", "cf-gpt", "gemini-flash", "groq-qwen", "cf-gemma", "cerebras-gpt", "mistral", "eigen", "gemma"],
+  // ki_frage mit art (28.12.2026): sehr langes Material bzw. gutes Deutsch
+  lang: ["gemini-flash", "or-glm", "or-nemotron", "cf-nemotron", "gemini-lite", "cf-gpt", "groq-gpt", "mistral", "eigen"],
+  deutsch: ["gemini-flash", "or-gemma", "gemini-lite", "mistral", "or-glm", "cf-gemma", "groq-gpt", "cf-gpt", "eigen"],
   websuche: ["groq-gpt", "gemini-lite", "groq-fix", "gemini-flash"], // eingebaute Suche: Groq „browser_search“, Gemini „google_search“
   werkzeuge: ["openai", "groq-gpt", "cerebras-gpt", "groq-qwen", "mistral", "eigen"], // Function Calling (OpenAI-Format)
 };
