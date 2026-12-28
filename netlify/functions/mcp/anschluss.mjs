@@ -1970,7 +1970,8 @@ authM.onAuthStateChanged(auth, zeige);
       // Nachgesehen wird nur, was zur Nachricht passt, sonst dauert jede Antwort so lange wie ein Auftrag
       else if (A && links) await hole("Inhalt des Links", async () => { const u = /https:\/\/[^\s)<>"']{6,300}/.exec(frage)[0]; return IST_VIDEO.test(u) ? videoAnsehen({ url: u, schnell: true, frage: "Worum geht es, was wird gezeigt, was wird behauptet? " + frage }, ende - 8000) : webLesen({ url: u, frage: frage.slice(0, 400) }, jetzt() + 20000); }, 6000);
       else if (A) {
-        const lang = frage.length > 25 && !/was (?:kannst|machst|bist) du|wer bist du|wie geht/i.test(frage), holer = [];
+        // Plaudern braucht kein Nachsehen: sonst dauert es lange, und die Figur redet über Projektstände
+        const lang = frage.length > 25 && /frist|abgabe|klausur|prüfung|projekt|stand|entschieden|gemerkt|zuletzt|gestern|vorlesung|studium|uni|kraftbuch|sideout|klausurtrainer|zentrale/i.test(frage), holer = [];
         if (p.id === "klara" && /heute|morgen|woche|frist|termin|plan|wichtig|ansteh|zu tun|mail/i.test(frage)) holer.push(hole("Fristen, offene Punkte, Mails", () => werkzeug("tagesstart", { voll: true }, A), 4500));
         if (p.id === "paul" && mailDa(env) && /mail|post|schreib|antwort|neu|dozent|frist|wichtig/i.test(frage)) holer.push(hole("Neueste Uni-Mails", () => mailSuchen({ tage: zeitraum(frage), anzahl: 25 }, env, imap), 3500));
         if (p.id === "mila" && (lang || /erklär|was ist|unterschied/i.test(frage))) holer.push(hole("Stellen aus Fabians Unterlagen", () => werkzeug("unterlagen_suchen", { suche: frage.slice(0, 300), anzahl: 4 }, A), 5000));
@@ -1982,7 +1983,7 @@ authM.onAuthStateChanged(auth, zeige);
       const nachgesehen = wissen.length > 0; // dann zählt Genauigkeit mehr als Tempo: das stärkere Modell (Flash-Lite erfindet aus Hintergrund gern etwas dazu)
       if (text(d.stand, 1500)) wissen.push("Deine letzten Aufträge:\n" + text(d.stand, 1500));
       if (wissen.length) v[v.length - 1].text = frage + (netz ? "\n\n[Hintergrund:]\n" : "\n\n[Hintergrund, nur nutzen, wenn es passt:]\n") + wissen.join("\n\n");
-      const r = await I.rolle(nachgesehen || p.stil === "stark" || p.stil === "code" ? I.ROLLEN[p.stil === "code" || p.stil === "stark" ? p.stil : "team"] : I.ROLLEN.chat, { system: chatSystem(p.id, gelernt, new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "short" }).format(jetzt())), nachrichten: v, max: 1400, temperatur: netz ? 0.2 : 0.6 }, { ende, wer: "besitzer" });
+      const r = await I.rolle(nachgesehen ? I.ROLLEN.team : I.ROLLEN.chat, { system: chatSystem(p.id, gelernt, new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "full", timeStyle: "short" }).format(jetzt())), nachrichten: v, max: 1400, temperatur: netz ? 0.2 : nachgesehen ? 0.6 : 0.9 }, { ende, wer: "besitzer" });
       return json(200, { ...chatTeile(r.text), von: sag(r) });
     } catch (e) { return json(502, { meldung: "Gerade antwortet kein Modell. Versuch es gleich noch einmal." }); }
   }

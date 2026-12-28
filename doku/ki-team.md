@@ -55,3 +55,6 @@ Instagram: nur Profilseiten gefunden, keine Reels auswertbar.
 
 ## Ideen
 Mila legt Karteikarten direkt in Drive ab, dunkle Fassung für abends.
+
+## Charaktere (28.12.2026)
+Jede Person ist eine erfundene, erwachsene Figur (`CHARAKTERE` in kern/team.mjs: alter, charakter, spruch, frage), gern überzeichnet wie in einer Satire. Gilt nur im Chat (`chatSystem`), Aufträge bleiben sachlich. Anzüglicher Witz ja, Explizites nie; ernst gefragt sagt die Figur, dass sie eine KI ist; geht es Fabian schlecht, lässt sie die Show. Gesprächsmodelle: GPT-OSS steht hinten, weil es freche Fragen steif ablehnt. Nachgesehen wird nur noch bei Fragen zu Fabians Sachen.
