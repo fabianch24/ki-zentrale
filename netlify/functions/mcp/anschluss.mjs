@@ -1992,7 +1992,7 @@ authM.onAuthStateChanged(auth, zeige);
     }, alle = I.ROLLEN.websuche || [];
     const gruppen = [/^gemini/, /^groq/].map((r) => alle.filter((id) => r.test(id))).filter((l) => l.length);
     const funde = (await Promise.all((gruppen.length ? gruppen : [alle]).map(suche))).filter((f) => f && f.text);
-    const n = funde.length ? { text: funde.length === 2 ? "Suche A:\n" + text(funde[0].text, 2600) + "\n\nSuche B:\n" + text(funde[1].text, 2600) + "\n\nWidersprechen sich A und B, sag das im ersten Satz und nenne, welche Angabe von der offiziellen Seite stammt." : funde[0].text, quellen: [...new Set(funde.flatMap((f) => f.quellen))].slice(0, 5) } : null;
+    const n = funde.length ? { text: funde.length === 2 ? "Suche A:\n" + text(funde[0].text, 2600) + "\n\nSuche B:\n" + text(funde[1].text, 2600) + "\n\nWidersprechen sich A und B, sag das im ersten Satz und nenne, welche Angabe von der offiziellen Seite stammt." : (gruppen.length > 1 ? "Nur eine von zwei Suchen hat geklappt. Findet sie keine Vorgabe, nenn das im ersten Satz ungeprüft.\n" : "") + funde[0].text, quellen: [...new Set(funde.flatMap((f) => f.quellen))].slice(0, 5) } : null;
     if (!n || !n.text) return { text: NETZ_LEER, quellen: [], leer: true };
     return { text: NETZ_NUR + (n.quellen.length ? "" : " (keine Quelle geliefert, also als unsicher kennzeichnen)") + ":\n" + n.text + injektionHinweis(n.text), quellen: n.quellen };
   }
