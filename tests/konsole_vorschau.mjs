@@ -44,17 +44,16 @@ const drive = async (u, o) => { const q = new URL(u, location.href).searchParams
   if (d) { window.__drive = d; return ok({ stand: "s2" }); }
   if (q.get("datei")) return ok({ text: "# Leitfaden\\n- **Eins**\\n", stand: "s1" });
   return ok({ eintraege: q.get("pfad") ? [{ name: "Leitfaden.md", ordner: false }] : [{ name: "Koordinator", ordner: true }] }); };
-const kursDaten = { kerzen: Array.from({ length: 36 }, (_, i) => { const a = 170 + Math.sin(i / 5), z = a + Math.cos(i) * 0.3; return [now - (36 - i) * 9e5, a, Math.max(a, z) + .2, Math.min(a, z) - .2, z]; }) };
 const gespraech = (o) => { const d = JSON.parse(o.body), n = d.verlauf.at(-1).x; (window.__reden = window.__reden || []).push(d);
   const j = d.art === "stelle" ? { stelle: { name: d.name, rolle: "Kochhilfe", kann: "Findet schnelle Rezepte mit viel Protein.", anweisung: "Du schlägst Rezepte vor, die in 20 Minuten fertig sind.", beispiele: ["Drei Rezepte für heute", "Einkaufsliste für die Woche"], worte: ["rezept", "kochen"], abt: "alltag", web: false, haut: "#f1c7a5", haar: "#5b3524", oben: "#c77700", frisur: "kurz", brille: false } }
     : d.art === "bewerbung" ? { text: "Hi Fabian, ich bin " + d.name + ". Ich suche dir Rezepte raus, die in 20 Minuten fertig sind. Gibt es etwas, das du nicht isst?" } : /Auftrag/.test(n) ? { text: "Mach ich.", auftrag: "Schreib einen Lernzettel zu Morphemen" } : { text: "Ein Morphem ist die kleinste Einheit mit Bedeutung.\\n- Haus\\n- un-" };
   return new Promise((ok) => setTimeout(() => ok({ ok: true, json: async () => j }), 150)); };
-window.fetch = async (u, o) => String(u).includes("stand.json") ? { ok: true, json: async () => ({ commit: window.__stand || "alt" }) } : String(u).includes("api/gespraech") ? gespraech(o) : String(u).includes("api/kurs") ? { ok: true, json: async () => kursDaten } : String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, skills: [{ name: "grill-me", satz: "Fragt dich aus, bis der Plan steht." }, { name: "3d-im-web", satz: "Baut 3D-Szenen." }], gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
+window.fetch = async (u, o) => String(u).includes("stand.json") ? { ok: true, json: async () => ({ commit: window.__stand || "alt" }) } : String(u).includes("api/gespraech") ? gespraech(o) : String(u).includes("api/drive") ? drive(u, o) : String(u).includes("repodatei") ? repodatei(u, o) : ({ ok: true, json: async () => (String(u).includes("faehigkeiten") ? { summe: 3, skills: [{ name: "grill-me", satz: "Fragt dich aus, bis der Plan steht." }, { name: "3d-im-web", satz: "Baut 3D-Szenen." }], gruppen: [{ name: "Aufträge & Überblick", werkzeuge: [{ name: "tagesstart", satz: "Fristen, Aufträge", bereit: true, aendert: false, info: "Nur lesen" }, { name: "auftrag_neu", satz: "Legt Auftrag an", bereit: true, aendert: true, info: "" }] }, { name: "Videos & Web", werkzeuge: [{ name: "web_lesen", satz: "Liest Seiten", bereit: false, aendert: false, info: "" }] }], wege: [] } : {}) });
 const m = await import("/konsole-seite.js");
 m.starte(document.getElementById("inhalt") || document.body, { fs: fsx, db: {}, uid: "u", email: "fabian@example.test", idToken: async () => "t" });
 </script>`;
 h = h.slice(0, i) + mock + h.slice(j + 9); h = h.replace(/<link rel="modulepreload" href="\/firebase[^>]*>/g, "");
-fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js", "konsole-kurs.js", "konsole-ui.js", "konsole-team.js", "konsole-gesicht.js", "konsole.css"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
+fs.writeFileSync(T + "/index.html", h); for (const f of ["konsole-seite.js", "konsole-netz.js", "konsole-edit.js", "konsole-doku.js", "konsole-ui.js", "konsole-team.js", "konsole-gesicht.js", "konsole.css"]) fs.copyFileSync(new URL("../website/" + f, import.meta.url), T + "/" + f);
 fs.cpSync(new URL("../website/schrift", import.meta.url), T + "/schrift", { recursive: true });
 
 // Vorschau mit Scheindaten (ab 16.12.2026): zeichnet die Konsole ohne Anmeldung und macht Bilder (pc.png, handy.png in <Temp>/konsole-*), meldet JavaScript-Fehler.
@@ -250,13 +249,6 @@ await Promise.all([["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet
   pruefe(n, (await p.evaluate(() => window.__drive)).stand === "s1", "Drive-Datei gespeichert mit Stand");
   await bild("doku"); await quer("Dokumente"); await p.locator(".seite-zurueck").click();
 
-  await haupt("ETF-Kurs"); await warte(600); const handFeld = await p.locator(".etf-hand input").count() === 1;
-  for (const [i, v] of ["1000", "100", "50", "0,4", "3,5"].entries()) await p.locator(".etf-form input").nth(i).fill(v);
-  pruefe(n, (await p.locator(".etf-erg").textContent()).includes("Trag oben den Verkaufskurs"), "ETF-Kurs: ohne eigenen Kurs keine Stückzahl"); await p.locator(".etf-hand input").fill("171,34");
-  await p.locator(".etf-form input").nth(4).fill(""); pruefe(n, (await p.locator(".etf-erg .warn").textContent()).includes("Sicherheitsabstand ist leer") && await p.locator(".etf-form input.fehlt").count() === 1 && handFeld, "ETF-Kurs: leerer Sicherheitsabstand wird gemeldet"); await p.locator(".etf-form input").nth(4).fill("3,5"); pruefe(n, await p.locator(".etf-erg .warn").isHidden() && (await p.locator(".etf-schritte b").nth(3).textContent()) === "19 Stück verkaufen", "ETF-Kurs: Ablauf mit Stückzahl");
-  pruefe(n, (await p.locator(".etf-erg").textContent()).includes("171,34 € (dein Kurs, eingetragen") && !(await p.locator(".s-kurs").textContent()).includes("Tradegate"), "ETF-Kurs: gerechnet wird nur mit dem eigenen Kurs");
-  await warte(1200); await bild("kurs"); await p.locator(".s-kurs").evaluate((e) => (e.scrollTop = 9999)); await bild("kurs-unten"); await quer("ETF-Kurs");
-  pruefe(n, await p.locator(".etf-bild rect").count() === 36 && await p.locator(".etf-erg .etf-preis").textContent() === "20 Stück" && (await p.evaluate(() => localStorage.getItem("konsole-etf"))).includes("1000"), "ETF-Kurs: Kerzen, Stückzahl, Eingaben bleiben auf dem Gerät"); await p.locator(".seite-zurueck:visible").click();
   // Suche
   await sicht("Aktivität"); await p.goBack(); await warte(400); pruefe(n, await p.locator(".s-start").isVisible(), "Zurück-Taste führt zum Start"); await bild("ende");
   await p.getByRole("button", { name: "Suchen (Strg+K)" }).click(); await p.keyboard.type("pausen"); await warte();
@@ -277,8 +269,4 @@ await Promise.all([["pc", 1440, 900, false], ["handy", 390, 844, true], ["tablet
 { const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port() + "/?auftrag=Aus%20dem%20Teilen-Men%C3%BC&link=https%3A%2F%2Fbeispiel.test"); await p.waitForTimeout(1500);
   const v = await p.getByRole("textbox", { name: "Neuer Auftrag" }).inputValue(), c = await p.evaluate(() => (window.__calls || []).length), ok = v === "Aus dem Teilen-Menü\nhttps://beispiel.test" && c === 0 && !p.url().includes("auftrag=");
   pruefe("teilen", ok, "geteilter Text füllt das Auftragsfeld, ohne zu senden " + (ok ? "" : JSON.stringify([v, c, p.url()]))); await p.close(); }
-{ const p = await b.newPage({ viewport: { width: 390, height: 844 } }); await p.goto("http://localhost:" + port() + "/#etf&frei=1000&kauf=100&stueck=50&vp=0,4&abstand=3,5"); await p.waitForTimeout(1500);
-  const vorher = await p.evaluate(() => localStorage.getItem("konsole-etf")); await p.screenshot({ path: T + "/link.png" });
-  await p.getByRole("button", { name: "Übernehmen" }).click(); await p.waitForTimeout(300);
-  await p.locator(".etf-hand input").fill("171,34"); pruefe("link", !vorher && !p.url().includes("#") && await p.locator(".etf-erg .etf-preis").textContent() === "20 Stück" && await p.locator(".etf-angebot").isHidden(), "Werte aus dem Link erst nach „Übernehmen“ gespeichert, Adresse ohne #"); await p.close(); }
 await b.close(); srv.close(); console.log("Bilder in " + T); process.exit(bad ? 1 : 0);
