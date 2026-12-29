@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **29.12.2026:** `ablage_aendern` mit `neu: true` legt fehlende Ordner selbst an (auch beim Hochladen). Die Rückgängig-Leiste der Konsole bricht lange Meldungen um statt sie abzuschneiden.
 - **28.12.2026 Recherche:** bei zwei Suchen läuft die zweite mit englischer Suchanfrage (`aufEnglisch`), weil deutsche Regelfragen teils falsch beantwortet wurden. `/api/hochladen` lehnt Formular-Sendungen ab (Binärdateien kamen verändert an); der Einmal-Link nennt den richtigen content-type.
 - **28.12.2026 (Fabian):** Reiter „Büro“ mit Schreibtischen, Teambesprechung (auch montags von selbst) und Gegenprüfung vor der Abgabe. Einzelheiten am Ende von doku/ki-team.md.
 - **28.12.2026 (Fabian):** Gedächtnis hell als Karte (ein Kreis je Projekt), Kopf höher (iPhone verwischte die Überschrift), neue Mitarbeiter Victor und Nia, Erinnern und Ideen, Werkzeug `mitarbeiter`, mehr Gratis-Modelle. Einzelheiten: doku/ki-team.md Punkte 18 und 19.
