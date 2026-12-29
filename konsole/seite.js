@@ -4,7 +4,6 @@
    Quelle konsole/seite.js, bauen.py kopiert nach website/konsole-seite.js. Aussehen: konsole/stil.css. Keine fremde Bibliothek außer dem Firebase-SDK der Seite. */
 import { zeigeGedaechtnis, merke, sage, netzUnterschied, netzZurueck, auftragSchreiber, auftragFormular } from "/konsole-edit.js";
 import { zeigeDoku } from "/konsole-doku.js";
-import { zeigeKurs, ausLink } from "/konsole-kurs.js";
 import { menue, blatt, mehrKnopf, halten, alleZu, ebene, abgleich, verlaufStart, ziehen } from "/konsole-ui.js";
 import { ABTEILUNGEN, TEAM, SPALTEN, REGELN_MAX, person, zustaendig, spalte, zuPruefen, regelDazu, VERLAUF, ohneVerlauf, mitZuarbeit, uebernehme, kuendbar, entlassene, BESPRECHUNG, erledigtVon, nameSauber, nameFrei, FRISUREN, HAUT, HAAR, OBEN, EIGENE_MAX, wannText } from "/konsole-team.js";
 import { gesicht } from "/konsole-gesicht.js";
@@ -23,7 +22,7 @@ const kiName = (w) => (KIS.find((k) => k[0] === w) || [0, w === "ki" ? "Unbekann
 const erste = (t) => String(t || "").split("\n")[0].slice(0, 140);
 
 export function starte(box, { fs, db, uid, email, idToken }) {
-  const etfWerte = ausLink(location.hash); // vor dem Aufräumen der Adresse lesen
+  try { localStorage.removeItem("konsole-etf"); } catch (e) { /* egal */ } // Reste einer entfernten Ansicht vom Gerät löschen (29.12.2026), Zeile kann ab Februar 2027 weg
   if (location.hash) history.replaceState(null, "", location.pathname + location.search); // Adresse ohne #-Anhang (Fabian, 15.12.)
   const ref = (n) => fs.doc(db, "nutzer", uid, "daten", n), D = { log: [], tage: {}, auf: [], nutzung: {}, team: {}, chat: {}, netz: { knoten: {} } }, ansichten = {};
   let netzAb = null, netzWeg = null, gedAb = null;
@@ -52,9 +51,9 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   };
   // Seiten über der Konsole (Dokumente, Werkzeuge, Statistik, eingebettete Apps): eine zur Zeit, „Zurück“ schließt
   let seite = null, doku = null, werkzeugBox = null, skillBox = null, personBox = null, personId = "";
-  let seitenArt = null, seiteAb = null, dokuRolle = [], kursAus = null;
+  let seitenArt = null, seiteAb = null, dokuRolle = [];
   const rollend = () => [doku, ...doku.querySelectorAll(".seite-inhalt, .panel")];
-  const schliesseSeite = () => { if (!seite) return; seitenArt = null; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); if (kursAus) { kursAus(); kursAus = null; } seite = null; werkzeugBox = null; skillBox = null; personBox = null; seiteAb(); };
+  const schliesseSeite = () => { if (!seite) return; seitenArt = null; if (seite === doku) { dokuRolle = rollend().map((e) => e.scrollTop); seite.hidden = true; } else seite.remove(); seite = null; werkzeugBox = null; skillBox = null; personBox = null; seiteAb(); };
   const zuMach = (s, rueck) => () => { schliesseSeite(); if (rueck) setTimeout(rueck, 0); }; // rueck: wohin „Zurück“ führt, wenn die Seite von einer anderen aus kam
   const alsEbene = (s, rueck) => { seite = s; seiteAb = ebene(zuMach(s, rueck)); };
   const zeigeSeite = (titel, inhaltEl, extra, rueck) => { schliesseSeite();
@@ -63,7 +62,6 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   const oeffneDoku = () => { if (doku) { schliesseSeite(); doku.hidden = false; alsEbene(doku); seitenArt = { art: "doku" }; rollend().forEach((e, i) => { e.scrollTop = dokuRolle[i] || 0; }); return; } const k = el("div", "", "seite-inhalt s-doku"); doku = zeigeSeite("Dokumente", k); zeigeDoku(k, { idToken }); seitenArt = { art: "doku" }; };
   const oeffneSkills = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Skills", k); seitenArt = { art: "skills" }; skillBox = k; bau("skills"); if (!FA) faLaden(); };
   const oeffneWerkzeuge = () => { const k = el("div", "", "seite-inhalt"); zeigeSeite("Werkzeuge", k); seitenArt = { art: "werkzeuge" }; werkzeugBox = k; bau("faehig"); if (!FA) faLaden(); };
-  const oeffneKurs = (werte) => { const k = el("div", "", "seite-inhalt s-kurs"); zeigeSeite("ETF-Kurs", k); seitenArt = { art: "kurs" }; kursAus = zeigeKurs(k, { idToken, werte }); };
   const einbetten = (name, url) => {
     const fr = el("iframe", "", "", { src: url, title: name, allow: "clipboard-write; fullscreen; microphone", referrerpolicy: "strict-origin-when-cross-origin", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" });
     zeigeSeite(name, fr, [el("a", "Neuer Tab ↗", "", { href: url, target: "_blank", rel: "noopener" })]);
@@ -94,7 +92,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     { t: "Klausurtrainer", f: () => app("Klausurtrainer", "https://prufungstrainer.netlify.app") }, { t: "Kraftbuch", f: () => app("Kraftbuch", "https://fabians-kraftbuch.netlify.app") },
     { t: "Moodle ↗", f: () => window.open("https://moodle.studiumdigitale.uni-frankfurt.de/moodle/my/courses.php", "_blank", "noopener") }, { t: "OLAT ↗", f: () => window.open("https://olat-ce.server.uni-frankfurt.de/olat/", "_blank", "noopener") },
     { t: "Claude ↗", f: () => popup("Claude", "https://claude.ai") }, { t: "ChatGPT ↗", f: () => popup("ChatGPT", "https://chatgpt.com") }, { t: "Gemini ↗", f: () => popup("Gemini", "https://gemini.google.com") }] });
-  const hauptMenue = () => [...(schmal.matches ? [{ t: "Aktivität", f: () => wechsle("hintergrund") }] : []), { t: "Aktualisieren", f: () => aktualisieren() }, { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }, { t: "ETF-Kurs", f: () => oeffneKurs() }];
+  const hauptMenue = () => [...(schmal.matches ? [{ t: "Aktivität", f: () => wechsle("hintergrund") }] : []), { t: "Aktualisieren", f: () => aktualisieren() }, { t: "Gedächtnis bearbeiten", f: () => zeigeGed("liste") }, { t: "Dokumente", f: oeffneDoku }, { t: "Apps öffnen …", f: appsMenue }, { t: "Skills", f: () => oeffneSkills() }, { t: "Werkzeuge", f: oeffneWerkzeuge }, { t: "Statistik", f: statistik }];
   const marke = el("div", "", "marke"), gruss = el("h1", "Hallo"), lage = el("p", "", "lage"); marke.append(gruss, lage);
   const kopfZeile = () => { const links = aktiv === "start" ? [marke] : [el("h1", ANSICHTEN.find((a) => a[0] === aktiv)[1], "unter")];
     bar.replaceChildren(...links, knopf("⌕", () => oeffneSchnell(), "ui-mehr such", { "aria-label": "Suchen (Strg+K)" }), mehrKnopf("Menü", hauptMenue));
@@ -532,11 +530,11 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     ["gespraeche", (d) => { D.chat = (d.exists() && d.data().m) || {}; }, () => {}],
     ["nutzung", (d) => { D.nutzung = (d.exists() && d.data().ki) || {}; neu(); }, () => {}],
     ["ki-gedaechtnis", (d) => { D.netz = d.exists() ? d.data() : { knoten: {} }; neu(); }, () => {}]], abos = quellen.map(([n, f, e]) => fs.onSnapshot(ref(n), f, e));
-  /* ---- Aktualisieren (28.12.2026): Daten frisch vom Server, beim ETF-Kurs den Kurs; ist eine neue Fassung veröffentlicht, lädt die Seite neu und macht an derselben Stelle weiter ---- */
+  /* ---- Aktualisieren (28.12.2026): Daten frisch vom Server; ist eine neue Fassung veröffentlicht, lädt die Seite neu und macht an derselben Stelle weiter ---- */
   const holeStand = () => fetch("/stand.json", { cache: "no-store" }).then((r) => r.json()).then((j) => j.commit || "").catch(() => "");
   let fassung = ""; holeStand().then((c) => { fassung = c; });
   // Felder, die nach dem Neuladen nicht von selbst wiederkommen: lieber nicht neu laden, als Text zu verlieren
-  const ungesichert = () => (seitenArt && seitenArt.art === "bewerbung") || !!document.querySelector(".ui-decke") || [...wf.querySelectorAll("textarea,input:not([type=search]):not([type=file]):not([type=checkbox])")].some((f) => f !== ein && f !== (seitenArt || {}).feld && !f.closest(".antwort-box,.s-kurs") && f.offsetParent && f.value && f.value !== f.defaultValue);
+  const ungesichert = () => (seitenArt && seitenArt.art === "bewerbung") || !!document.querySelector(".ui-decke") || [...wf.querySelectorAll("textarea,input:not([type=search]):not([type=file]):not([type=checkbox])")].some((f) => f !== ein && f !== (seitenArt || {}).feld && !f.closest(".antwort-box") && f.offsetParent && f.value && f.value !== f.defaultValue);
   const aktualisieren = async () => {
     const c = await holeStand();
     if (c && fassung && c !== fassung) {
@@ -544,8 +542,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
       const { feld, ...wo } = seitenArt || {}; merkeOrt();
       try { sessionStorage.setItem("konsole-weiter", JSON.stringify({ t: Date.now(), ein: ein.value, wahl, entwurf, wo, text: feld ? feld.value : "" })); } catch (e) { if (ein.value || (feld && feld.value)) { sage("Neue Fassung da. Schick erst deinen Text ab."); return; } }
       location.reload(); return new Promise(() => {}); }
-    const art = (seitenArt || {}).art; if (art === "kurs") document.dispatchEvent(new Event("visibilitychange")); // kurs.js holt dann Kurs und Kerzen neu
-    if (art === "skills" || art === "werkzeuge") faLaden();
+    const art = (seitenArt || {}).art; if (art === "skills" || art === "werkzeuge") faLaden();
     if (art === "doku" && !doku.querySelector("textarea")) { const d = doku; schliesseSeite(); d.remove(); doku = null; oeffneDoku(); }
     const hole = fs.getDocFromServer || fs.getDoc;
     try { await Promise.race([Promise.all(quellen.map(async ([n, f]) => f(await hole(ref(n))))), new Promise((_, ab) => setTimeout(() => ab(new Error("zeit")), 8000))]); sage("Aktuell, Stand " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr"); }
@@ -554,7 +551,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   let weiter = null; try { weiter = JSON.parse(sessionStorage.getItem("konsole-weiter")); sessionStorage.removeItem("konsole-weiter"); } catch (e) { /* egal */ }
   if (weiter && Date.now() - weiter.t < 60000) { ein.value = weiter.ein || ""; Object.assign(wahl, weiter.wahl); Object.assign(entwurf, weiter.entwurf); sage("Neue Fassung geladen");
     // Eigene Mitarbeiter kommen erst mit den Daten
-    const { art, id } = weiter.wo || {}; let n = 0; const auf = () => { if ((art === "person" || art === "reden") && !person(id)) { if (++n < 20) setTimeout(auf, 250); return; } if (seite) return; if (art === "person") oeffnePerson(id); else if (art === "reden") { const c = reden(id); c.t.value = weiter.text || ""; } else if (art === "kurs") oeffneKurs(); else if (art === "doku") oeffneDoku(); else if (art === "skills") oeffneSkills(); else if (art === "werkzeuge") oeffneWerkzeuge(); }; setTimeout(auf, 600); setTimeout(() => { try { zeigeWahl(); } catch (e) { wahl.ma = ""; zeigeWahl(); } }, 700); }
+    const { art, id } = weiter.wo || {}; let n = 0; const auf = () => { if ((art === "person" || art === "reden") && !person(id)) { if (++n < 20) setTimeout(auf, 250); return; } if (seite) return; if (art === "person") oeffnePerson(id); else if (art === "reden") { const c = reden(id); c.t.value = weiter.text || ""; } else if (art === "doku") oeffneDoku(); else if (art === "skills") oeffneSkills(); else if (art === "werkzeuge") oeffneWerkzeuge(); }; setTimeout(auf, 600); setTimeout(() => { try { zeigeWahl(); } catch (e) { wahl.ma = ""; zeigeWahl(); } }, 700); }
   // Ab 22.12.2026: /konsole?auftrag=Text füllt das Feld vor (iPhone-Kurzbefehl, Teilen-Menü). Gesendet wird erst mit dem Knopf, nie von selbst.
   const von = new URLSearchParams(location.search), geteilt = [von.get("titel"), von.get("auftrag"), von.get("link")].filter(Boolean).join("\n");
   const endeVerlauf = verlaufStart({ tiefe: () => (aktiv === "start" ? 0 : 1), start: () => wechsle("start") });
@@ -564,7 +561,6 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   // Nach einem Neuladen kommen die Listen erst mit den Daten: dann noch einmal an die Stelle, außer es wurde schon gescrollt
   const ziel = rolle[aktiv] || 0; if (ziel) { let n = 0; const nach = () => { if (window.scrollY > 0 && Math.abs(window.scrollY - ziel) > 2) return; window.scrollTo(0, ziel); if (Math.abs(window.scrollY - ziel) > 2 && ++n < 20) setTimeout(nach, 150); }; setTimeout(nach, 150); }
   window.addEventListener("pagehide", merkeOrt);
-  if (etfWerte) oeffneKurs(etfWerte);
   if (geteilt) { ein.value = geteilt.slice(0, 8000); history.replaceState(null, "", location.pathname); setTimeout(() => ein.focus(), 300); }
   let weg = false; setTimeout(() => import("/konsole-netz.js").then((m) => { if (!weg) netzAb = m.zeigeNetz(netzBox, { fs, db, uid }); }).catch((e) => netzBox.append(el("p", "Netz nicht geladen: " + e.message, "leise"))), 0); netzWeg = () => { weg = true; };
   return () => { document.removeEventListener("keydown", taste); document.removeEventListener("keydown", strgK); alleZu(); schliesseSeite(); schliesseSchnell(); clearTimeout(neuZeit); window.removeEventListener("pagehide", merkeOrt); endeVerlauf(); ziehenAb(); abos.forEach((a) => a()); if (netzWeg) netzWeg(); if (netzAb) netzAb(); if (gedAb) gedAb(); };
