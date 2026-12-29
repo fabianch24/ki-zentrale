@@ -214,7 +214,7 @@ WERKZEUGE.push(
     description: "Liest eine Datei aus Dokumente\\Claude (Ordner je Projekt, z. B. „Koordinator/Leitfaden.md“). Text (lange mit von/bis) oder Word als nummerierte Absätze; liefert den stand für ablage_aendern.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, von: { type: "integer", minimum: 1 }, bis: { type: "integer", minimum: 1 }, frage: { type: "string", description: "Optional, nur Textdateien: ein kostenloses Modell liest und liefert nur die Antwort (spart Tokens)." } }, required: ["pfad"] } },
   { name: "ablage_aendern", title: "Dokumente\\Claude: Datei ändern",
-    description: "Ändert eine Datei in Dokumente\\Claude (auch bei ausgeschaltetem PC, Drive hält die alte Fassung). Text: ersetzen (alt genau einmal) oder inhalt (neu: true = neue Datei). Word: absaetze mit {op: text|weg|verschieben|neu, nr, nach, text, wie}, Nummern wie bei ablage_lesen, nacheinander gezählt. Ganze Datei (PDF, Bild, Word …) austauschen oder neu (neu: true): hochladen: true liefert einen Einmal-Link für curl. stand aus ablage_lesen mitgeben, sonst wird bei Änderung nichts geschrieben.",
+    description: "Ändert eine Datei in Dokumente\\Claude (auch bei ausgeschaltetem PC, Drive hält die alte Fassung). Text: ersetzen (alt genau einmal) oder inhalt (neu: true = neue Datei, fehlende Ordner entstehen). Word: absaetze mit {op: text|weg|verschieben|neu, nr, nach, text, wie}, Nummern wie bei ablage_lesen, nacheinander gezählt. Ganze Datei (PDF, Bild, Word …) austauschen oder neu (neu: true): hochladen: true liefert einen Einmal-Link für curl. stand aus ablage_lesen mitgeben, sonst wird bei Änderung nichts geschrieben.",
     inputSchema: { type: "object", properties: { pfad: { type: "string" }, stand: { type: "string" }, neu: { type: "boolean" }, inhalt: { type: "string" }, hochladen: { type: "boolean" },
       ersetzen: { type: "array", maxItems: 60, items: { type: "object", properties: { alt: { type: "string" }, neu: { type: "string" } }, required: ["alt", "neu"] } },
       absaetze: { type: "array", maxItems: 60, items: { type: "object", properties: { op: { type: "string", enum: ["text", "weg", "verschieben", "neu"] }, nr: { type: "integer" }, nach: { type: "integer" }, wie: { type: "integer" }, text: { type: "string" } }, required: ["op"] } } }, required: ["pfad"] } },
@@ -1515,7 +1515,17 @@ authM.onAuthStateChanged(auth, zeige);
     } catch (e) { const m = String((e && e.message) || e).slice(0, 200); return json(/inzwischen geändert/.test(m) ? 409 : 502, { meldung: m }); }
   }
 
+  // Neue Datei in einem Ordner, den es noch nicht gibt: Ordner anlegen und einmal wiederholen (das Skript selbst legt keine an).
   async function ablage(a, daten) {
+    try { return await ablageRoh(a, daten); }
+    catch (e) {
+      const ordner = String(daten.pfad || "").replace(/\\/g, "/").split("/").filter((x) => x.trim()).slice(0, -1).join("/");
+      if (!daten.neu || !ordner || !/^Google-Skript: ordner fehlt/.test(e.message)) throw e;
+      await ablageRoh(a, { was: "claude-ordnen", schritte: [{ ordner }] });
+      return ablageRoh(a, daten);
+    }
+  }
+  async function ablageRoh(a, daten) {
     const tok = await firebaseIdToken(a && a.rt);
     const r = await holen(env("STUDIUM_URL") || STUDIUM_SKRIPT, { method: "POST", body: JSON.stringify({ ...daten, token: tok }), redirect: "follow", signal: AbortSignal.timeout(22000) });
     const j = await r.json().catch(() => null);
@@ -1572,7 +1582,7 @@ authM.onAuthStateChanged(auth, zeige);
     if (!speicher) throw new Error("Hochladen geht hier nicht (kein Speicher).");
     if (!Object.hasOwn(KOPF_BYTES, endung(pfad))) throw new Error("Diese Dateiart geht nicht. Erlaubt: " + Object.keys(KOPF_BYTES).join(", "));
     const teile = pfad.replace(/\\/g, "/").split("/").map((x) => x.trim()).filter(Boolean), name = teile.pop();
-    const j = await ablage(a, { was: "claude-liste", pfad: teile.join("/") }), da = (j.eintraege || []).filter((x) => !x.ordner && x.name === name);
+    const j = await ablage(a, { was: "claude-liste", pfad: teile.join("/") }).catch((e) => { if (arg.neu === true && /ordner fehlt/.test(e.message)) return {}; throw e; }), da = (j.eintraege || []).filter((x) => !x.ordner && x.name === name);
     if (da.length > 1) throw new Error("Mehrdeutig: " + da.length + "× " + name);
     if (arg.neu === true && da.length) throw new Error("Die Datei gibt es schon. Zum Ersetzen neu weglassen.");
     if (arg.neu !== true && !da.length) throw new Error("Die Datei gibt es nicht. Zum Anlegen neu: true.");

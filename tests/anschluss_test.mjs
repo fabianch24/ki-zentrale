@@ -18,7 +18,7 @@ const REPO = { "src/app/10-kern.js": "const a = 1;\nconst b = 2;\nconst c = 3;\n
 const GIT = { kopf: "kopf1", blobs: [], baum: null, commit: null, ref: null, konflikt: false };
 const env = (k) => ENV[k];
 const protokollZeilen = [];
-let dazwischen = null, konflikte = 0, stand = 0, firestore = null, modellAufrufe = 0, ablageRuf = null;
+let dazwischen = null, konflikte = 0, stand = 0, firestore = null, modellAufrufe = 0, ablageRuf = null, ordnerAngelegt = null;
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
@@ -88,6 +88,8 @@ const holen = async (url, opt = {}) => {
     if (d.token !== "fb-id") return antwortJson({ ok: false, fehler: "anmeldung" });
     if (d.was === "claude-liste") return antwortJson({ ok: true, pfad: d.pfad, eintraege: [{ name: "Gedächtnis", ordner: true, geaendert: "2026-12-08T08:00:00Z" }, { name: "Leitfaden.md", ordner: false, groesse: 2048, geaendert: "2026-12-08T08:00:00Z" }] });
     if (d.was === "claude-lesen") return antwortJson(d.pfad.endsWith(".docx") ? { ok: true, name: "Guide.docx", geaendert: "2026-12-08T08:00:00Z", absaetze: ["Guide", "Machen"] } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T08:00:00Z", text: "# Leitfaden\nZeile 2\nZeile 3\n" });
+    if (d.was === "claude-schreiben" && d.pfad.startsWith("Neu/") && !(ordnerAngelegt || []).includes("Neu/Tief")) return antwortJson({ ok: false, fehler: "ordner fehlt: Neu" });
+    if (d.was === "claude-ordnen" && d.schritte[0].ordner) ordnerAngelegt = [...(ordnerAngelegt || []), d.schritte[0].ordner];
     if (d.was === "claude-ordnen") return antwortJson({ ok: true, probe: d.probe, ergebnisse: d.schritte.map((x, i) => ({ nr: i + 1, status: d.probe ? "wuerde" : i ? "ziel-da" : "ok", text: x.weg ? "Papierkorb " + x.weg : x.von + " -> " + x.nach })) });
     if (d.was === "claude-ersetzen") return antwortJson({ ok: true, name: "x", geaendert: "2026-12-08T10:00:00Z", neu: d.neu });
     if (d.was === "claude-schreiben") return antwortJson(d.stand === "alt" ? { ok: false, fehler: "geaendert", geaendert: "2026-12-08T09:30:00Z" } : { ok: true, name: "Leitfaden.md", geaendert: "2026-12-08T09:00:00Z" });
@@ -374,6 +376,8 @@ const aw = await ruf("ablage_lesen", { pfad: "Guide.docx" });
 ok(!aw.isError && /  2│Machen/.test(aw.content[0].text), "ablage_lesen: Word-Absätze mit Nummer");
 const as = await ruf("ablage_aendern", { pfad: "Leitfaden.md", ersetzen: [{ alt: "Zeile 2", neu: "Zeile zwei" }], stand: "2026-12-08T08:00:00Z" });
 ok(!as.isError && /Gespeichert/.test(as.content[0].text) && ablageRuf.was === "claude-schreiben" && ablageRuf.ersetzen[0].neu === "Zeile zwei" && ablageRuf.stand, "ablage_aendern: Ersetzungen an das Google-Skript");
+const fo = await ruf("ablage_aendern", { pfad: "Neu/Tief/a.md", inhalt: "x", neu: true });
+ok(!fo.isError && /Angelegt|Gespeichert/.test(fo.content[0].text) && ordnerAngelegt[0] === "Neu/Tief", "ablage_aendern: fehlender Ordner wird bei neuer Datei angelegt");
 const ak = await ruf("ablage_aendern", { pfad: "Leitfaden.md", inhalt: "x", stand: "alt" });
 ok(ak.isError && /inzwischen geändert/.test(ak.content[0].text), "ablage_aendern: geänderte Datei wird nicht überschrieben");
 ok((await ruf("ablage_aendern", { pfad: "x.md", inhalt: "k=AIza" + "x".repeat(35) })).isError && (await ruf("ablage_aendern", { pfad: "x.md" })).isError, "ablage_aendern: keine Schlüssel, ohne Inhalt nichts");

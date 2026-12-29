@@ -146,7 +146,7 @@ canvas{display:block;margin:8px auto;max-width:100%;border-radius:var(--r2)}
 .ed-knoepfe{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px}.ed-knoepfe .warn{margin-left:auto}
 .ed-frist{font-size:var(--s1);border:1px solid var(--line);border-radius:99px;padding:1px 8px;white-space:nowrap}.ed-frist.bald{border-color:var(--warn);color:var(--warn)}.ed-frist.vorbei{opacity:.55}
 .pflege summary{cursor:pointer;padding:8px 4px}
-.ed-undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--fuss));z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 24px);padding:6px 8px 6px 14px;border-radius:var(--r2);background:var(--flaeche2);border:1px solid var(--line);box-shadow:0 6px 24px  var(--schatten)}.ed-undo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.ed-undo button{white-space:nowrap}
+.ed-undo{position:fixed;left:12px;right:12px;margin:0 auto;width:fit-content;bottom:calc(12px + var(--fuss));z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 24px);padding:6px 8px 6px 14px;border-radius:var(--r2);background:var(--flaeche2);border:1px solid var(--line);box-shadow:0 6px 24px  var(--schatten)}.ed-undo span{overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;min-width:0}.ed-undo button{white-space:nowrap}
 
 /* ---- Dokumente ---- */
 .dk{display:grid;gap:12px;grid-template-columns:minmax(240px,320px) minmax(0,1fr);min-height:0}.dk>.panel{overflow:auto;min-height:0}
