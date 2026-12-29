@@ -10,7 +10,7 @@ import { VERDACHT } from "./unimail.mjs";
 // ---------- skill_holen ----------
 const EIGENE_QUELLE = "fabianch24/ki-zentrale";
 export const SKILL_QUELLEN = {
-  "fabianch24/ki-zentrale": "Fabians eigene Skills (produkt-chef, eigenes-design, frontend-design, grill-me, hyperframes, agent-browser, find-skills u. a.)",
+  "fabianch24/ki-zentrale": "Fabians eigene Skills (produkt-chef, eigenes-design, frontend-design, grill-me, hyperframes, agent-browser, find-skills, web-design-guidelines u. a.)",
   "anthropics/skills": "Offizielle Skills von Anthropic (Word, PDF, PowerPoint, Excel, Design, Entwicklung)",
   "anthropics/knowledge-work-plugins": "Anthropic-Plugins für Büro- und Wissensarbeit (Recherche, Daten, Texte)",
   "K-Dense-AI/scientific-agent-skills": "Skills für wissenschaftliches Arbeiten (Literatur, Statistik, Auswertung)",
