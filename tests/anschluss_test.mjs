@@ -395,6 +395,11 @@ ENV.KI_NUTZER = "fabian@test.de";
 ok(protokollZeilen.length >= 5 && protokollZeilen.every((z) => /updateMask\.fieldPaths=e\./.test(z.url)) && !JSON.stringify(protokollZeilen).includes("Antwort von Gemini"), "Protokoll: jede Werkzeug-Anfrage wird als Zeile aufgezeichnet, ohne Antworttext");
 { const k = await (await anfrage("/konsole")).text(); ok(k.includes("/konsole.css") && k.includes("/konsole-seite.js") && !k.includes("background:#2f6fde"), "Konsole: Design des Entwurfs und Seitenskript sind in der Hülle"); }
 ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
+{ // Konsole: jeder Werkzeugname hat eine Bezeichnung in Alltagssprache
+  const seite = readFileSync(new URL("../konsole/seite.js", import.meta.url), "utf8"), liste = (await (await mcp({ jsonrpc: "2.0", id: 31, method: "tools/list" })).json()).result.tools;
+  const fehlt = liste.map((t) => t.name).filter((n) => !new RegExp("[\"|]" + n + ":").test(seite));
+  ok(liste.length > 40 && !fehlt.length, "Konsole: Alltagsnamen für alle Werkzeuge" + (fehlt.length ? " (fehlt: " + fehlt.join(", ") + ")" : ""));
+}
 { // Wochenrückblick (ab 18.12.2026)
   const J = Date.UTC(2026, 11, 18, 12), e = { a: { t: J - 1000, wer: "claude", w: "repo_lesen", p: "kraftbuch", ms: 900, ok: true }, b: { t: J - 2000, wer: "claude", w: "repo_lesen", p: "kraftbuch", ms: 1500, ok: false, q: "x.js" },
     c: { t: J - 3 * 86400000, wer: "gemini", w: "ki_frage", ms: 400, ok: true }, d: { t: J - 20 * 86400000, wer: "codex", w: "alt", ok: true }, kaputt: null };

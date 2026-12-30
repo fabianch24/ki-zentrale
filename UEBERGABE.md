@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **30.12.2026:** Aktivität in der Konsole nennt die Werkzeuge in Alltagssprache (`AKT_NAMEN` in konsole/seite.js; neues Werkzeug dort eintragen, der Test verlangt es).
 - **30.12.2026:** `auftraege_lesen` mit `alle: true` kürzt Erledigte, die älter als einen Tag sind, und zeigt nur die 20 neuesten (voll über `kennung`); Antwortmenge zählt Datei-Uploads nicht mehr mit.
 - **30.12.2026:** `wochenrueckblick` zeigt „Meiste Antwortmenge“ je Werkzeug (etwa Tausend Tokens, zählt ab 30.12.): danach entscheiden, welche Antwort gekürzt wird.
 - **30.12.2026:** Konsole gegen die Prüfliste web-design-guidelines geprüft (axe ohne Verstöße auf allen Ansichten): Namen der Knöpfe passen zum Sichtbaren, Überschriften in Reihenfolge, Orange dunkler (Kontrast), Filterfelder beschriftet. Falle: ein unsichtbares Element mit position:absolute in einer seitlich scrollenden Leiste verschiebt am Handy die Leiste unten (Elternteil position:relative).
