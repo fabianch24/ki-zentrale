@@ -29,4 +29,5 @@ ok(konfig(env).host === "imap.server.uni-frankfurt.de" && konfig(env).port === 9
 r = await mailFristen({}, env, (cfg) => ({ ...nachbau(cfg), async *fetch() { yield { uid: 9, envelope: {}, source: Buffer.from("From: a@b.de\r\nSubject: Abgabe\r\nDate: Mon, 14 Dec 2026 10:00:00 +0000\r\nContent-Type: text/plain\r\n\r\nBitte laden Sie Blatt 6 bis zum 19.12.2026 hoch.\r\nHallo zusammen.") }; } }));
 ok(/uid 9/.test(r) && /19\.12\.2026/.test(r) && !/Hallo zusammen/.test(r), "Fristen: " + r);
 ok(datumSaetze("Nichts hier").length === 0, "ohne Datum");
+{ const ab = new Date("2026-12-30T04:00:00Z"); ok(datumSaetze("Ihre Bewerbung Nr. 5 vom 01.10.2026", ab).length === 0 && datumSaetze("Abgabe bis 13.01.", ab).length === 1 && datumSaetze("Ihre Anmeldung vom 01.12., Frist ist der 2027-01-11.", ab).length === 1 && datumSaetze("Frist war der 20.12.", ab).length === 0, "Vergangene Daten sind keine Fristen, Daten ohne Jahr gelten nach vorn"); }
 console.log(fehler ? fehler + " Fehler" : "unimail_test: alles ok"); process.exit(fehler ? 1 : 0);
