@@ -32,11 +32,11 @@ const FAEHIG = {
   unterlagen_suchen: ["Dateien", "Durchsucht Vorlesungen, Folien und Bücher nach einem Stichwort."], unterlagen_lesen: ["Dateien", "Liest eine Unterlage gezielt in Teilen."],
   doku_suchen: ["Dateien", "Sucht in der aktuellen Dokumentation von Programmbibliotheken."], skill_holen: ["Dateien", "Holt eine fertige Arbeitsanleitung (Skill) zum Anwenden."],
   gedaechtnis_suchen: ["Gedächtnis", "Findet Wissen im gemeinsamen Gedächtnisnetz."], gedaechtnis_merken: ["Gedächtnis", "Merkt sich Entscheidungen, Regeln und Offenes."],
-  gedaechtnis_pflegen: ["Gedächtnis", "Räumt das Netz auf: verbindet, benennt um, löscht."], gedaechtnis_weg: ["Gedächtnis", "Löscht einen Gedächtnisknoten."],
+  gedaechtnis_pflegen: ["Gedächtnis", "Räumt das Netz auf: verbindet, benennt um, löscht."], gedaechtnis_weg: ["Gedächtnis", "Merkt sich, welcher Weg im Netz geholfen hat."],
   meldungen_lesen: ["Gedächtnis", "Liest Meldungen der Server-KIs an Claude."],
   repo_stand: ["Code & Repos", "Zeigt den Stand eines Projekts (Zweige, letzte Änderungen)."], repo_lesen: ["Code & Repos", "Liest Dateien eines Projekts, auch lange in Teilen."],
   repo_suchen: ["Code & Repos", "Sucht im Code eines Projekts."], repo_aendern: ["Code & Repos", "Ändert Dateien in einem Commit: ohne zweig direkt auf main (Klausurtrainer: geht dann live), mit zweig auf einem Arbeitszweig."],
-  projekt_suchen: ["Code & Repos", "Durchsucht die Dokumentation aller drei Projekte."],
+  projekt_suchen: ["Code & Repos", "Durchsucht die Dokumentation aller App-Projekte."],
   github_laeufe: ["Code & Repos", "Zeigt die letzten GitHub-Abläufe und ob sie geklappt haben."], github_lauf: ["Code & Repos", "Zeigt Einzelheiten und Fehler eines Ablaufs."],
   github_starten: ["Code & Repos", "Startet einen GitHub-Ablauf."], skript_aktualisieren: ["Code & Repos", "Vergleicht und veröffentlicht ein Google-Skript aus dem Repo, ohne PC."], firebase_regeln: ["Code & Repos", "Vergleicht und veröffentlicht Firestore-Regeln und Index-Ausnahmen einer App, ohne PC."],
   unimail_suchen: ["Mail", "Sucht in deiner Uni-Mail (nur lesen)."], unimail_lesen: ["Mail", "Liest eine Uni-Mail."], unimail_fristen: ["Mail", "Findet Fristen und Termine in der Uni-Mail."],
@@ -117,7 +117,7 @@ const WERKZEUGE = [
       fach: FACH,
       anzahl: { type: "integer", minimum: 1, maximum: 15 } }, required: ["suche"] } },
   { name: "projekt_suchen", title: "Projekt-Doku und Code durchsuchen",
-    description: "Sucht in der Doku aller drei Repos: Bauplan und Änderungsprotokoll des Klausurtrainers, Übergaben (Stand, Regeln), LIESMICH und Versionsverlauf des Kraftbuchs, LIESMICH der KI-Zentrale, dazu Kopfkommentare der Klausurtrainer-Quelldateien. Zuerst hier suchen statt ganze Dateien zu lesen.",
+    description: "Sucht in der Doku aller Repos: Bauplan und Änderungsprotokoll des Klausurtrainers, Übergaben (Stand, Regeln), LIESMICH und Versionsverlauf des Kraftbuchs, LIESMICH der KI-Zentrale, Übergabe und Konzept von Sideout, dazu Kopfkommentare der Klausurtrainer-Quelldateien. Zuerst hier suchen statt ganze Dateien zu lesen.",
     inputSchema: { type: "object", properties: { suche: { type: "string" }, anzahl: { type: "integer", minimum: 1, maximum: 12 } }, required: ["suche"] } },
   { name: "gedaechtnis_suchen", title: "Gedächtnis lesen",
     description: "Liest das gemeinsame Gedächtnis aller Projekte. Vor größeren Aufgaben nach Projekt oder Thema suchen statt Dateien lesen. Mit suche: Treffer ausführlich, Nachbarn kurz (voll: true = alles); ohne: wichtigste Knoten. „Achtung:“-Fakten zuerst.",
@@ -285,7 +285,7 @@ export const driveKennung = (s) => { const m = s && s.a === "l" && /^w-(.+)-[SFA
 const kennungText = (s) => { const k = driveKennung(s); return k ? " · kennung " + k : ""; };
 const NUR_LESEN = new Set(["ki_modelle", "unterlagen_suchen", "projekt_suchen", "gedaechtnis_suchen", "meldungen_lesen", "github_laeufe", "github_lauf", "repo_stand", "repo_lesen", "repo_suchen", "lagebericht", "kontext", "unterlagen_lesen", "ablage_liste", "ablage_lesen", "auftraege_lesen", "tagesstart", "wochenplan", "wochenrueckblick", "web_lesen", "bild_ansehen", "unimail_suchen", "unimail_lesen", "unimail_fristen", "skill_holen", "datei_lesen", "doku_suchen"]);
 // Ändernde Werkzeuge klar kennzeichnen (14.12.2026): destructiveHint = ändert oder löscht Bestehendes oder startet etwas, sonst nur Neues anlegen.
-const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen", "github_starten", "gedaechtnis_weg", "gedaechtnis_pflegen", "skript_aktualisieren", "firebase_regeln"]);
+const AENDERT_HART = new Set(["repo_aendern", "ablage_aendern", "ablage_ordnen", "github_starten", "gedaechtnis_pflegen", "skript_aktualisieren", "firebase_regeln"]);
 for (const w of WERKZEUGE) w.annotations = { readOnlyHint: NUR_LESEN.has(w.name), openWorldHint: w.name.startsWith("ki_"), ...(NUR_LESEN.has(w.name) ? {} : { destructiveHint: AENDERT_HART.has(w.name) }) };
 // Kurzinfo je Werkzeug für die Konsole (Reichweite, Kosten, Umkehrbarkeit); alles andere ist nur lesend oder siehe Beschreibung.
 // Auswertung des Protokolls (ab 18.12.2026): eintraege = Feld e des Dokuments protokoll ({kennung: {t, wer, w, p, ms, ok, n}}).
@@ -339,15 +339,15 @@ export function protokollBericht(eintraege, tage, jetztMs, summen) {
     (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "") + (x.f ? ": " + x.f : "")).join("; ") : "");
 }
 export const KURZINFO = {
-  repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch oder ki-zentrale, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
+  repo_aendern: "Reichweite: ein Commit in klausurtrainer, kraftbuch, ki-zentrale oder volleyball, ohne zweig direkt auf main (Klausurtrainer: geht danach live). Kosten: keine, aber ein Push startet GitHub-Läufe, die Minuten kosten. Umkehrbar: Commit zurücknehmen (git revert); ein Zweig lässt main unberührt.",
   github_starten: "Reichweite: startet einen Ablauf auf main (kann veröffentlichen). Kosten: verbraucht GitHub-Minuten (bis 1.1.2027 keine da). Nicht umkehrbar, aber folgenlos, wenn der Lauf scheitert.",
   skript_aktualisieren: "Reichweite: ersetzt ein Google-Skript samt Web-App durch den Stand von main im Repo. Kosten: keine. Umkehrbar: ja, der alte Stand bleibt als Version bei Google (aktion zurueck).",
   firebase_regeln: "Reichweite: ersetzt die Firestore-Regeln einer App durch den Stand von main oder schaltet Suchindizes einzelner Felder ab, sieht keine Nutzerdaten. Kosten: keine. Umkehrbar: ja (zurueck, index_an).",
   ablage_aendern: "Reichweite: Dateien im Claude-Ordner (Dokumente\\Claude). Kosten: keine. Umkehrbar: nur wenn die Datei vorher gesichert war.",
   ablage_ordnen: "Reichweite: verschiebt, benennt um oder legt in den Papierkorb (Claude-Ordner), überschreibt nie. Kosten: keine. Umkehrbar: ja (von/nach vertauschen, Papierkorb 30 Tage).",
-  gedaechtnis_weg: "Reichweite: löscht einen Knoten im Gedächtnisnetz. Kosten: keine. Nicht umkehrbar.",
+  gedaechtnis_weg: "Reichweite: stärkt Verbindungen im Gedächtnisnetz oder legt sie an, löscht nichts. Kosten: keine.",
   gedaechtnis_pflegen: "Reichweite: verbindet, benennt um oder löscht Knoten im Netz. Kosten: keine. Löschen ist nicht umkehrbar.",
-  gedaechtnis_merken: "Reichweite: legt Knoten im Gedächtnisnetz an. Kosten: keine. Umkehrbar mit gedaechtnis_weg.",
+  gedaechtnis_merken: "Reichweite: legt Knoten im Gedächtnisnetz an. Kosten: keine. Umkehrbar mit gedaechtnis_pflegen.",
   ki_frage: "Reichweite: ein kostenloses Modell (Gemini, Groq, Cerebras, Mistral, Cloudflare). Kosten: keine (bezahlte Modelle sind gesperrt), aber begrenztes Gratis-Kontingent. Antwort ungeprüft.",
   ki_rat: "Reichweite: mehrere kostenlose Modelle. Kosten: keine, verbraucht aber mehrere Gratis-Kontingente auf einmal.",
   video_ansehen: "Reichweite: Gemini liest ein Video. Kosten: keine (Gratis-Kontingent). Grenze: lange Videos können das Kontingent aufbrauchen.",
@@ -2342,7 +2342,7 @@ dl{margin:0}dt{font-weight:700;margin-top:.7em}dd{margin:0 0 0 0;color:var(--mut
 <h2>Das Team</h2><dl>${TEAM.map((m) => `<dt>${esc(m.name)}, ${esc(m.rolle)}</dt><dd>${esc(m.kann)}</dd>`).join("")}</dl>
 <h2>Tasten</h2><p><code>n</code> neuer Auftrag, <code>/</code> Aufträge suchen, <code>s</code> Gedächtnis suchen, <code>Esc</code> Feld verlassen.</p>
 <h2>Automatik im Hintergrund</h2><ul><li>Alle 5 Minuten (und sofort nach dem Senden) arbeitet der Server offene kostenlose Aufträge ab.</li><li>Aufträge an Claude, die du selbst schickst, startet der Server über dein Claude-Abo, höchstens fünf am Tag.</li><li>Täglich: Morgenbriefing aus Fristen, Aufträgen und neuen Uni-Mails.</li><li>Fristen in den nächsten 3 Tagen werden zu Aufträgen mit Checkliste.</li><li>Montags: Wochenplan, Gedächtnis-Wartung (nur Meldung), Verdichten langer Knoten und eine Sicherung.</li></ul>
-<h2>Prüfen und sichern</h2><ul><li><b>Selbsttest</b> (Konsole, rechte Spalte): prüft alle lesenden Werkzeuge mit einem Klick.</li><li><b>Sicherung laden</b>: Gedächtnis und Aufträge als JSON-Datei.</li></ul>
+<h2>Prüfen und sichern</h2><ul><li><b>Selbsttest</b> (Konsole, Menü ⋯ › Werkzeuge): prüft alle lesenden Werkzeuge mit einem Klick.</li><li><b>Sicherung laden</b>: Gedächtnis und Aufträge als JSON-Datei.</li></ul>
 <h2>Anschlüsse für KIs</h2><p>Vollständig: <code>${esc(origin)}/mcp</code> · Nur Kernwerkzeuge (kleinere Liste, spart Tokens): <code>${esc(origin)}/mcp/klein</code></p>
 <h2>Werkzeuge (${WERKZEUGE.length})</h2>${gruppen.map(([g, l]) => `<h3>${esc(g)}</h3><dl>${l.map((w) => `<dt>${esc(w.name)}</dt><dd>${esc((FAEHIG[w.name] || [])[1] || String(w.description || "").split(/(?<=[.!?])\s/)[0])}</dd>`).join("")}</dl>`).join("")}
 </main></body></html>`;
