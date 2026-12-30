@@ -80,11 +80,23 @@ export async function mailLesen(arg, env, verb = verbinden) {
 // bestätigte Fristen selbst als Knoten typ termin an (Mail-Text ist fremd, nie automatisch übernehmen).
 const DATUM = /\b(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2}))?|\b(\d{4})-(\d{2})-(\d{2})\b/;
 const FRIST_WORT = /frist|abgabe|abgeben|einreichen|hochladen|bis (zum|spätestens|einschließlich)|anmeld|deadline|spätestens|findet statt|entfällt|verschoben|klausur|prüfung/i;
-export function datumSaetze(text) {
+// Liegt jedes Datum im Satz vor dem Tag der Mail, ist es keine Frist („Ihre Bewerbung vom 01.10.“). Ohne Jahreszahl: nächstes
+// Vorkommen, höchstens zwei Monate zurück gilt als vergangen (im Dezember heißt „10.01.“ der Januar danach).
+function nurVergangen(satz, ab) {
+  const tag = Date.UTC(ab.getUTCFullYear(), ab.getUTCMonth(), ab.getUTCDate()), alle = [...satz.matchAll(new RegExp(DATUM.source, "g"))];
+  return alle.length > 0 && alle.every((m) => {
+    if (m[4]) return Date.UTC(+m[4], +m[5] - 1, +m[6]) < tag;
+    const j = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : 0;
+    let t = Date.UTC(j || ab.getUTCFullYear(), +m[2] - 1, +m[1]);
+    if (!j && t < tag - 60 * 864e5) t = Date.UTC(ab.getUTCFullYear() + 1, +m[2] - 1, +m[1]);
+    return t < tag;
+  });
+}
+export function datumSaetze(text, ab) {
   const aus = [];
   for (const s of String(text).split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ„"(])|\n+/)) {
     const z = s.replace(/\s+/g, " ").trim();
-    if (z.length > 3 && DATUM.test(z) && (FRIST_WORT.test(z) || z.length < 140)) aus.push(z.slice(0, 220));
+    if (z.length > 3 && DATUM.test(z) && (FRIST_WORT.test(z) || z.length < 140) && !(ab && nurVergangen(z, ab))) aus.push(z.slice(0, 220));
   }
   return aus.slice(0, 6);
 }
@@ -97,7 +109,7 @@ export async function mailFristen(arg, env, verb = verbinden) {
     const aus = [];
     for await (const m of c.fetch(nimm, { source: true, envelope: true }, { uid: true })) {
       const p = await simpleParser(m.source), t = (p.subject || "") + "\n" + (p.text || String(p.html || "").replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " "));
-      const sae = datumSaetze(t);
+      const sae = datumSaetze(t, p.date);
       if (sae.length) aus.push({ uid: m.uid, kopf: "uid " + m.uid + " · " + datum(p.date) + " · " + kurz(adr(p.from && p.from.value), 50) + " · " + kurz(p.subject, 100) + warnung(t), sae });
     }
     if (!aus.length) return nimm.length + " Mails geprüft, keine Datumsangaben gefunden.";
