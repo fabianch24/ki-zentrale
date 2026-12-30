@@ -4,7 +4,7 @@
 @font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(/schrift/ibm-plex-mono-600.woff2) format("woff2")}
 @font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(/schrift/instrument-serif-400.woff2) format("woff2")}
 @font-face{font-family:"Syne";font-style:normal;font-weight:500 800;font-display:swap;src:url(/schrift/syne-500-800.woff2) format("woff2")}
-:root{--bg:#f3f4f6;--flaeche:#fff;--flaeche2:#e8eaee;--ink:#16181d;--mute:#59606d;--line:#d9dce2;--acc:#16181d;--acc-ink:#fff;--acc-soft:#e8eaee;--los:#16181d;--warn:#a34a00;--bad:#c01f3a;--ok:#14784f;--glas:#fff;--dran:#c8400a;--schatten:rgba(22,24,29,.18);
+:root{--bg:#f3f4f6;--flaeche:#fff;--flaeche2:#e8eaee;--ink:#16181d;--mute:#59606d;--line:#d9dce2;--acc:#16181d;--acc-ink:#fff;--acc-soft:#e8eaee;--los:#16181d;--warn:#a34a00;--bad:#c01f3a;--ok:#14784f;--glas:#fff;--dran:#b83a08;--schatten:rgba(22,24,29,.18);
 /* Abteilungen: je eine Farbe, sonst bleibt die Konsole schwarz-weiß */
 --alltag:#ffe49a;--wissen:#c9dcff;--apps:#ffd0dc;--leitung:#d5ecd0;
 --r1:12px;--r2:20px;--s1:13px;--s2:15px;--s3:17px;--s4:28px;--schrift:"Syne",system-ui,sans-serif;--lese:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--zier:"Instrument Serif",Georgia,serif;
@@ -13,7 +13,7 @@
 html{overscroll-behavior-y:none}body:has(.ui-decke),body:has(.seite:not([hidden])){overflow:hidden}
 .ui-blatt-koerper,.ui-menue,.seite-inhalt,.netz-karte{overscroll-behavior:contain}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--s2)/1.5 var(--lese);-webkit-tap-highlight-color:transparent}
-main{max-width:none;padding:0}main>p,main>h1,main>button{margin:16px}
+main{max-width:none;padding:0}h1,h2,h3{text-wrap:balance}.ki-zahl,.akt-zahlen,.st-tag,.fa-n,.spalte h3 span{font-variant-numeric:tabular-nums}.kopf,.ki{position:relative}.nur-vor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}main>p,main>h1,main>button{margin:16px}
 a{color:var(--acc)}p{margin:4px 0}h1,h2,h4,h5{margin:0}code,.mono{font-family:var(--mono);font-size:var(--s1)}
 .leise{color:var(--mute);font-size:var(--s1)}.voll,.dk-text,.ed-form textarea{font-family:var(--lese)}.warn{color:var(--bad)}
 input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--flaeche2);border:1px solid transparent;border-radius:var(--r1);padding:10px 12px;max-width:100%;min-width:0}

@@ -226,7 +226,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     b.koerper.append(el("p", "Offene Aufträge für " + n + ": " + wartet, "leise"), el("p", "Diese Woche kostenlos erledigt: " + frei + " Aufträge, " + D.log.filter((e) => e.t > woche && e.m).length + " Aufrufe an kostenlose Modelle", "leise")); };
   /* Eine Karte je Sache, die auf Fabian wartet: Frage (Knöpfe oder Text) oder Ergebnis (Passt so, Nachbessern) */
   const duKarte = (x) => { const p = person(zustaendig(x)), k = el("article", "", "du-karte g-" + p.abt), kopf = el("div", "", "du-kopf"), frage = x.s === "frage";
-    kopf.append(gesicht(p, 44), el("h3", frage ? p.name + " fragt" : erledigtVon(x) ? erledigtVon(x) + " hat es erledigt" : p.name + " ist fertig"), mehrKnopf("Auftrag", aktionen(x)));
+    kopf.append(gesicht(p, 44), el("h2", frage ? p.name + " fragt" : erledigtVon(x) ? erledigtVon(x) + " hat es erledigt" : p.name + " ist fertig"), mehrKnopf("Auftrag", aktionen(x)));
     if (frage) k.append(kopf, el("p", String(x.e || x.x || "").slice(0, 400)), el("p", "Zu: " + erste(ohneVerlauf(x.x)), "leise du-zu"), antwortFeld(x));
     else { const t = knopf("", () => oeffneAuftrag(x.id), "du-text"), z = el("div", "", "wahlen"); t.append(el("span", (zuarbeit(x) ? "Zusammen " + zuarbeit(x) + ": " : "") + erste(ohneVerlauf(x.x)), "leise du-zu"), el("span", klartext(x.z || x.e), "du-erg"), el("span", "Ganz lesen", "du-mehr")); z.append(knopf("Passt so", () => annehmen(x), "ak"), knopf("Nachbessern", () => nachbessern(x))); k.append(kopf, ...(x.svg ? [animation(x)[0]] : []), t, ...(pruefText(x) ? [el("p", pruefText(x), "leise")] : []), z); }
     return halten(k, "Auftrag", aktionen(x)); };
@@ -235,14 +235,14 @@ export function starte(box, { fs, db, uid, email, idToken }) {
   // Was jemand gerade wirklich tut, nur aus den Aufträgen abgeleitet
   const lageVon = (p) => { const l = D.auf.filter((x) => zustaendig(x) === p.id), zahl = (s) => l.filter((x) => spalte(x) === s).length, fr = l.filter((x) => x.s === "frage").length, du = zahl("du"), offen = l.filter((x) => spalte(x) === "offen" && !x.ab).length, merkt = l.filter((x) => x.ab && x.s !== "erledigt").length, woche = l.filter((x) => x.s === "erledigt" && (x.te || x.t || 0) > Date.now() - WOCHE).length;
     return fr ? ["frage", "hat eine Frage"] : zahl("arbeit") ? ["arbeit", "arbeitet gerade"] : du ? ["du", du === 1 ? "Ergebnis für dich" : du + " Ergebnisse für dich"] : offen ? ["offen", p.wer === "frei" ? offen + " in der Schlange" : "wartet auf deinen Start"] : merkt ? ["ruhe", merkt === 1 ? "1 Erinnerung gemerkt" : merkt + " Erinnerungen gemerkt"] : woche ? ["ruhe", woche + " erledigt diese Woche"] : ["ruhe", "frei"]; };
-  const kopfKnopf = (p) => { const [art, t] = lageVon(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t }), bild = el("span", "", "kopf-bild"); bild.append(gesicht(p, 60)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
-    b.append(bild, el("b", p.name), el("span", p.rolle, "kopf-rolle")); return b; };
+  const kopfKnopf = (p) => { const [art, t] = lageVon(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art), bild = el("span", "", "kopf-bild"); bild.append(gesicht(p, 60)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
+    b.append(bild, el("b", p.name), el("span", p.rolle, "kopf-rolle"), el("span", t, "nur-vor")); return b; };
   ansichten.start = () => {
     const h = new Date().getHours(), w = warten(D.auf), cl = D.auf.filter(wartetClaude), n = w.length;
     gruss.textContent = (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend") + ", Fabian";
     lage.textContent = n ? (n === 1 ? "Eine Sache wartet" : n + " Sachen warten") + " auf dich." : "Nichts wartet auf dich.";
     duBox.replaceChildren(...w.slice(0, 3).map(duKarte)); if (n > 3) duBox.append(knopf("Alle " + n + " ansehen", () => { BF.stand = "du"; wechsle("auf"); }, "breit"));
-    if (cl.length) { const k = el("article", "", "du-karte wartet-karte g-apps"), kopf = el("div", "", "du-kopf"); kopf.append(gesicht(person("claude"), 44), el("h3", "Claude wartet auf deinen Start")); k.append(kopf, el("p", cl.length === 1 ? erste(ohneVerlauf(cl[0].x)) : cl.length + " Aufträge"), ...(cl.length === 1 && cl[0].ch ? [el("p", cl[0].ch, "leise")] : []), claudeStart(cl.length === 1 ? cl[0].id : "")); duBox.append(k); }
+    if (cl.length) { const k = el("article", "", "du-karte wartet-karte g-apps"), kopf = el("div", "", "du-kopf"); kopf.append(gesicht(person("claude"), 44), el("h2", "Claude wartet auf deinen Start")); k.append(kopf, el("p", cl.length === 1 ? erste(ohneVerlauf(cl[0].x)) : cl.length + " Aufträge"), ...(cl.length === 1 && cl[0].ch ? [el("p", cl[0].ch, "leise")] : []), claudeStart(cl.length === 1 ? cl[0].id : "")); duBox.append(k); }
     // Das Briefing der Planung von heute (legt der Server ab 5 Uhr an): die ersten drei Punkte
     const jetzt = new Date(), mb = D.auf.find((x) => x.id === "mb" + jetzt.getFullYear() + String(jetzt.getMonth() + 1).padStart(2, "0") + String(jetzt.getDate()).padStart(2, "0") && x.e), punkte = mb ? klartext(mb.e.split("— Rohdaten —")[0]).split("\n").map((z) => z.trim()).filter((z) => /^•/.test(z)).slice(0, 3).map((z) => z.replace(/^•\s*/, "")) : [];
     tagBox.hidden = !mb; if (mb) { const kopf = el("div", "", "du-kopf"), ul = el("ul"); kopf.append(gesicht(person("victor"), 44), el("h2", "Heute wichtig")); ul.append(...punkte.map((z) => el("li", z))); tagBox.replaceChildren(kopf, punkte.length ? ul : el("p", klartext(mb.e).slice(0, 220)), knopf("Ganzes Briefing", () => oeffneAuftrag(mb.id), "breit")); }
@@ -261,7 +261,7 @@ export function starte(box, { fs, db, uid, email, idToken }) {
     if (arbeit) return ["an", kurz(arbeit)]; if (frage) return ["frage", String(frage.e || kurz(frage))]; if (offen) return ["wartet", kurz(offen)];
     if (fertig) return ["aus", "Zuletzt: " + kurz(fertig)];
     const t = p.wer === "frei" ? 0 : kiStand(p.wer).t; return ["aus", t ? "Zuletzt hier " + vor(t) : "Noch nichts zu tun"]; };
-  const tisch = (p, beste) => { const [art, t] = lageVon(p), [an, was] = schirm(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art, { "aria-label": p.name + " " + p.rolle + " " + t + (beste ? ", Mitarbeiter der Woche" : "") }), schirmEl = el("span", "", "schirm s-" + an), bild = el("span", "", "kopf-bild");
+  const tisch = (p, beste) => { const [art, t] = lageVon(p), [an, was] = schirm(p), b = knopf("", () => oeffnePerson(p.id), "kopf l-" + art), schirmEl = el("span", "", "schirm s-" + an), bild = el("span", "", "kopf-bild");
     schirmEl.append(el("span", was, "schirm-text")); bild.append(gesicht(p, 56)); if (art === "frage" || art === "du") bild.append(el("span", art === "frage" ? "?" : "✓", "blase", { "aria-hidden": "true" })); else if (art === "arbeit") bild.append(el("span", "", "blase tut"));
     b.append(schirmEl, bild, el("b", p.name), el("span", p.rolle, "kopf-rolle"), el("span", t, "kopf-lage"), ...(beste ? [el("span", "Mitarbeiter der Woche", "beste")] : [])); return b; };
   // Protokoll einer Besprechung: wer was gesagt hat, darunter die Beschlüsse zum Losschicken
@@ -384,8 +384,8 @@ export function starte(box, { fs, db, uid, email, idToken }) {
 
   /* ---- Aktivität, oberer Teil: die KIs und die letzten 24 Stunden ---- */
   const aktOben = () => {
-    kiBox.replaceChildren(...KIS.map(([w, n]) => { const s = kiStand(w), alt = s.t ? Date.now() - s.t : 1e12, b = knopf("", () => kiBlatt(w, n), "ki", { "aria-label": n + ", zuletzt " + (s.t ? vor(s.t) : "nie") + (s.p != null ? ", " + s.p + " % genutzt" : "") }), bk = el("span", "", "ki-balken"), f = el("span"); f.style.width = (s.p || 0) + "%"; bk.append(f);
-      b.append(el("span", "", "punkt ki-" + w), el("b", n), bk, el("span", s.p != null ? s.p + " %" : "", "ki-zahl"), el("span", alt < 6e5 ? "arbeitet" : alt < 864e5 ? "bereit" : "ruht", "ki-stand" + (alt < 6e5 ? " an" : ""))); return b; }));
+    kiBox.replaceChildren(...KIS.map(([w, n]) => { const s = kiStand(w), alt = s.t ? Date.now() - s.t : 1e12, b = knopf("", () => kiBlatt(w, n), "ki"), bk = el("span", "", "ki-balken"), f = el("span"); f.style.width = (s.p || 0) + "%"; bk.append(f);
+      b.append(el("span", "", "punkt ki-" + w), el("b", n), bk, el("span", s.p != null ? s.p + " %" : "", "ki-zahl"), el("span", "zuletzt " + (s.t ? vor(s.t) : "nie"), "nur-vor"), el("span", alt < 6e5 ? "arbeitet" : alt < 864e5 ? "bereit" : "ruht", "ki-stand" + (alt < 6e5 ? " an" : ""))); return b; }));
     // Aktivität: heutige Aufrufe, Fehler und eine kleine Kurve der letzten 24 Stunden
     const t0 = new Date().setHours(0, 0, 0, 0), heute = D.log.filter((e) => e.t >= t0), fehlerN = heute.filter((e) => e.ok === false).length, jetzt = Date.now(), eimer = Array(12).fill(0);
     for (const e of D.log) { const i = 11 - Math.floor((jetzt - e.t) / 72e5); if (i >= 0 && i < 12) eimer[i]++; }
