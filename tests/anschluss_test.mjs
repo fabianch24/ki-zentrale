@@ -403,6 +403,7 @@ ok(modellAufrufe >= 3, "Modelle wurden über den Kern gefragt");
   ok(/Letzte Fehler: .*ki_frage: Zeitüberschreitung/.test(A.intern.protokollBericht({ a: { t: J - 1000, wer: "claude", w: "ki_frage", ok: false, ms: 5, f: "Zeitüberschreitung" } }, 7, J)), "Wochenrückblick: Grund eines Fehlers");
   ok(/Skills: vom Connector geladen: produkt-chef 1; per Werkzeug skill_holen: pdf 1/.test(A.intern.protokollBericht({ a: { t: J - 9, w: "skill_holen", q: "produkt-chef", ms: 0, n: 0, ok: true }, b: { t: J - 8, w: "skill_holen", q: "pdf", ms: 40, n: 900, ok: true } }, 7, J)), "Wochenrückblick: Skills vom Connector getrennt gezählt");
   ok(/^Keine Protokollzeilen/.test(A.intern.protokollBericht({}, 7, J)) && /^Keine Protokollzeilen/.test(A.intern.protokollBericht(undefined, 7, J)), "Wochenrückblick: leeres Protokoll");
+  ok(/Meiste Antwortmenge \(etwa Tausend Tokens\): repo_lesen 10, ki_frage 2\n/.test(A.intern.protokollBericht({ a: { t: J - 9, w: "ki_frage", n: 8000 }, b: { t: J - 8, w: "repo_lesen", n: 30000 }, c: { t: J - 7, w: "repo_lesen", n: 10000 }, d: { t: J - 6, w: "klein", n: 100 } }, 7, J)), "Wochenrückblick: größte Antwortmengen je Werkzeug");
   const r = await (await mcp({ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "wochenrueckblick", arguments: { tage: 3 } } })).json();
   ok(r.result && !r.result.isError || (r.result && /Protokoll|Firestore/.test(r.result.content[0].text)), "Wochenrückblick: Aufruf über den Connector antwortet");
 }
