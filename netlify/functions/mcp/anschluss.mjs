@@ -315,7 +315,7 @@ export function verdichte(summen, zeilen) {
     if (!x || typeof x.t !== "number") continue;
     const sk = x.w === "skill_holen" ? { sk: { [x.ms === 0 && x.n === 0 ? "c" : "w"]: { [x.q || "Liste"]: 1 } } } : {};
     const k = tagSchluessel(x.t);
-    aus[k] = plus(aus[k] || {}, { n: 1, f: x.ok === false ? 1 : 0, ...(x.m ? { frei: 1, z: x.n || 0 } : {}), wer: { [x.wer || "?"]: 1 }, p: { [x.p || "?"]: 1 }, w: { [x.w || "?"]: 1 }, ms: { [x.w || "?"]: x.ms || 0 }, gr: { [x.w || "?"]: x.n || 0 }, ...sk });
+    aus[k] = plus(aus[k] || {}, { n: 1, f: x.ok === false ? 1 : 0, ...(x.m ? { frei: 1, z: x.n || 0 } : {}), wer: { [x.wer || "?"]: 1 }, p: { [x.p || "?"]: 1 }, w: { [x.w || "?"]: 1 }, ms: { [x.w || "?"]: x.ms || 0 }, gr: { [x.w || "?"]: x.w === "ablage_aendern" && x.n > 5000 ? 0 : x.n || 0 }, ...sk });
   }
   return aus;
 }
@@ -965,7 +965,9 @@ authM.onAuthStateChanged(auth, zeige);
       const m = (vonFirestore({ mapValue: { fields: (await r.json()).fields || {} } }) || {}).eintraege || {}, STAND = { offen: "offen", arbeit: "in Arbeit", frage: "Rückfrage", erledigt: "erledigt" };
       const liste = Object.entries(m).filter(([_id, x]) => x && !x.weg && (arg.kennung ? String(arg.kennung).trim() === _id : arg.alle || x.s === "offen" || x.s === "frage" || !x.s) && (!arg.fuer || !x.an || x.an === "egal" || x.an === arg.fuer))
         .sort((x, y) => (x[1].t || 0) - (y[1].t || 0));
-      return liste.length ? liste.length + " Aufträge:\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + (person(x.ma) && x.ma !== x.an ? " (" + person(x.ma).name + ((x.st || []).length ? ", Zuarbeit: " + x.st.map((s) => (person(s) || { name: s }).name).join(", ") : "") + ")" : "") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC · " + (x.wer0 ? "angelegt von einer KI" : /^(mb|fw|wp|gw|gv|bs)\d/.test(id) ? "Automatik" : "von Fabian") + "\n  " + String(x.x || "").slice(0, arg.kennung ? 8000 : 2000).replace(/\n/g, "\n  ") + (arg.kennung && x.svg ? "\n  Zeichnung (SVG): " + x.svg : "") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, 500) : "") + (x.u ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "") + (x.v ? "\n  Vorarbeit (automatisch, ungeprüft): " + String(x.v).slice(0, 1800) : "")).join("\n") + gelernt : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
+      // Mit alle: true kommen Erledigte nur angerissen (sonst Zehntausende Zeichen je Aufruf); der volle Text über kennung
+      const knapp = (x) => !!arg.alle && !arg.kennung && x.s === "erledigt";
+      return liste.length ? liste.length + " Aufträge" + (liste.some(([, x]) => knapp(x)) ? " (Erledigte gekürzt, voll mit kennung)" : "") + ":\n" + liste.map(([id, x]) => "- " + id + " · für " + (x.an || "egal") + (person(x.ma) && x.ma !== x.an ? " (" + person(x.ma).name + ((x.st || []).length ? ", Zuarbeit: " + x.st.map((s) => (person(s) || { name: s }).name).join(", ") : "") + ")" : "") + " · " + (STAND[x.s] || "offen") + " · " + new Date(x.t || 0).toISOString().slice(0, 16).replace("T", " ") + " UTC · " + (x.wer0 ? "angelegt von einer KI" : /^(mb|fw|wp|gw|gv|bs)\d/.test(id) ? "Automatik" : "von Fabian") + "\n  " + String(x.x || "").slice(0, arg.kennung ? 8000 : knapp(x) ? 160 : 2000).replace(/\n/g, "\n  ") + (arg.kennung && x.svg ? "\n  Zeichnung (SVG): " + x.svg : "") + (x.e ? "\n  Ergebnis/Frage: " + String(x.e).slice(0, knapp(x) ? 160 : 500) : "") + (x.u && !knapp(x) ? "\n  Übergabe: " + String(x.u).slice(0, 1000) : "") + (x.v && !knapp(x) ? "\n  Vorarbeit (automatisch, ungeprüft): " + String(x.v).slice(0, 1800) : "")).join("\n") + (liste.every(([, x]) => knapp(x)) ? "" : gelernt) : "Keine " + (arg.alle ? "" : "offenen ") + "Aufträge.";
     }
     if (name === "lernkarten") {
       const thema = text(arg.thema, 120).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim(); if (!thema) throw new Error("thema fehlt");
