@@ -315,7 +315,7 @@ export function verdichte(summen, zeilen) {
     if (!x || typeof x.t !== "number") continue;
     const sk = x.w === "skill_holen" ? { sk: { [x.ms === 0 && x.n === 0 ? "c" : "w"]: { [x.q || "Liste"]: 1 } } } : {};
     const k = tagSchluessel(x.t);
-    aus[k] = plus(aus[k] || {}, { n: 1, f: x.ok === false ? 1 : 0, ...(x.m ? { frei: 1, z: x.n || 0 } : {}), wer: { [x.wer || "?"]: 1 }, p: { [x.p || "?"]: 1 }, w: { [x.w || "?"]: 1 }, ms: { [x.w || "?"]: x.ms || 0 }, ...sk });
+    aus[k] = plus(aus[k] || {}, { n: 1, f: x.ok === false ? 1 : 0, ...(x.m ? { frei: 1, z: x.n || 0 } : {}), wer: { [x.wer || "?"]: 1 }, p: { [x.p || "?"]: 1 }, w: { [x.w || "?"]: 1 }, ms: { [x.w || "?"]: x.ms || 0 }, gr: { [x.w || "?"]: x.n || 0 }, ...sk });
   }
   return aus;
 }
@@ -328,9 +328,12 @@ export function protokollBericht(eintraege, tage, jetztMs, summen) {
   const fehler = z.filter((x) => x.ok === false);
   const langsam = Object.entries(g.w).filter(([, n]) => n >= 2).map(([w, n]) => [w, Math.round(g.ms[w] / n / 100) / 10, n]).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const sk = g.sk || {};
+  // Was Kontingent kostet: die Antworten der Werkzeuge landen im Gespräch (grob 4 Zeichen je Token)
+  const gross = Object.entries(g.gr || {}).filter(([, n]) => n >= 4000).sort((a, b) => b[1] - a[1]).slice(0, 5);
   return "Rückblick " + tage + " Tage: " + g.n + " Aufrufe, " + (g.f || 0) + " Fehler (" + Math.round((g.f || 0) / g.n * 100) + " %)\n" +
     "Je KI: " + liste(g.wer, 6) + "\nJe Projekt: " + liste(g.p, 6) + "\nOft genutzt: " + liste(g.w, 8) +
     (langsam.length ? "\nLangsam (Ø Sekunden, Aufrufe): " + langsam.map(([w, s, n]) => w + " " + s + " s (" + n + ")").join(", ") : "") +
+    (gross.length ? "\nMeiste Antwortmenge (etwa Tausend Tokens): " + gross.map(([w, n]) => w + " " + Math.round(n / 4000)).join(", ") : "") +
     "\nJe Tag: " + Object.entries(proTag).sort().map(([k, d]) => k.slice(5, 7) + "-" + k.slice(7) + " " + d.n).join(", ") +
     (sk.c || sk.w ? "\nSkills: vom Connector geladen: " + (liste(sk.c, 9) || "keine") + "; per Werkzeug skill_holen: " + (liste(sk.w, 9) || "keine") : "") +
     (fehler.length ? "\nLetzte Fehler: " + fehler.sort((a, b) => b.t - a.t).slice(0, 5).map((x) => new Date(x.t).toISOString().slice(5, 16).replace("T", " ") + " " + x.w + (x.q ? " (" + String(x.q).slice(0, 40) + ")" : "") + (x.f ? ": " + x.f : "")).join("; ") : "");
@@ -1595,7 +1598,7 @@ authM.onAuthStateChanged(auth, zeige);
     const a = JSON.parse(z), t0 = jetzt();
     try {
       const j = await ablage(a, { was: "claude-ersetzen", pfad: k.pfad, daten: bytes.toString("base64"), ...(k.neu ? { neu: true } : { stand: k.stand }) });
-      await protokoll(a, "ablage_aendern", { pfad: k.pfad }, jetzt() - t0, true, bytes.length);
+      await protokoll(a, "ablage_aendern", { pfad: k.pfad }, jetzt() - t0, true, 0); // n ist die Antwortgröße, nicht die Dateigröße
       return json(200, { ok: true, meldung: (j.neu ? "Angelegt: " : "Ersetzt: ") + k.pfad, stand: j.geaendert, bytes: bytes.length }, { "cache-control": "no-store" });
     } catch (x) { return json(502, { meldung: String((x && x.message) || x).slice(0, 200) }); }
   }
