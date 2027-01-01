@@ -1184,7 +1184,7 @@ authM.onAuthStateChanged(auth, zeige);
     const m = KANAL.exec(u);
     return m ? m[1].toLowerCase() : "";
   }
-  async function kanalVideos(name, ende) {
+  async function kanalVideos(name, ende, genug = () => false) {
     const seite = await (await holen("https://www.tiktok.com/@" + name, { headers: BROWSER, signal: AbortSignal.timeout(8000) })).text();
     const sec = (/"secUid":"([\w-]{20,})"/.exec(seite) || [])[1], zahl = Number((/"videoCount":(\d+)/.exec(seite) || [])[1]) || 0;
     if (!sec) throw new Error("TikTok gibt zu @" + name + " keine Videoliste heraus (Kanal privat, falsch geschrieben oder TikTok sperrt gerade).");
@@ -1197,6 +1197,8 @@ authM.onAuthStateChanged(auth, zeige);
       const l = (j.itemList || []).filter((v) => /^\d{5,25}$/.test(v.id));
       for (const v of l) videos.set(v.id, { id: v.id, zeit: Number(v.createTime) || 0, titel: String(v.desc || "").slice(0, 400), dauer: Number((v.video || {}).duration) || 0, aufrufe: Number((v.stats || {}).playCount) || 0 });
       if (!j.hasMorePrevious) { ganz = true; break; }
+      // Große Kanäle: nur so weit blättern wie nötig, sonst bleibt zu wenig Zeit zum Ansehen
+      if (genug([...videos.keys()])) break;
       const c = l.length ? Number(l[l.length - 1].createTime) * 1000 : 0;
       zeiger = c && c !== zeiger ? c : zeiger - 7 * 86400000;
       if (zeiger < 1472706000000) { ganz = true; break; }
@@ -1222,8 +1224,10 @@ authM.onAuthStateChanged(auth, zeige);
     return false;
   }
   async function kanalAnsehen(name, arg, a, ende) {
-    const [{ videos, zahl, ganz }, { k }] = await Promise.all([kanalVideos(name, ende - 17000), kanaeleLesen(a)]);
+    const { k } = await kanaeleLesen(a);
     const alt = k[name] || {}, fertig = (v) => alt[v.id] && alt[v.id].z;
+    const anzahl = Math.min(Math.max(Math.floor(Number(arg.anzahl)) || 3, 1), 5);
+    const { videos, zahl, ganz } = await kanalVideos(name, ende - 17000, arg.liste ? undefined : (ids) => ids.filter((id) => !(alt[id] || {}).z).length >= anzahl);
     const tag = (v) => new Date(v.zeit * 1000).toISOString().slice(0, 10);
     const link = (v) => "https://www.tiktok.com/@" + name + "/video/" + v.id;
     const kopf = (v) => "### " + tag(v) + " · " + v.dauer + " s · " + v.aufrufe + " Aufrufe · " + link(v) + "\nBeschreibung: " + (v.titel || "(keine)");
@@ -1235,7 +1239,7 @@ authM.onAuthStateChanged(auth, zeige);
     }
     const offen = videos.filter((v) => !fertig(v));
     if (!offen.length) return stand(videos.length) + " Nichts Neues. Mit liste: true stehen alle Kurzfassungen da.";
-    const dran = offen.slice(0, Math.min(Math.max(Math.floor(Number(arg.anzahl)) || 3, 1), 5)), neu = {};
+    const dran = offen.slice(0, anzahl), neu = {};
     const frage = "Kurz auf Deutsch, höchstens 120 Wörter: 1) Was wird konkret empfohlen oder behauptet (Werkzeuge, Befehle, Einstellungen, Zahlen wörtlich, auch aus Einblendungen)? 2) Was davon wird nur behauptet, was wird gezeigt? Keine Einleitung, nichts erfinden." + (arg.frage ? " Außerdem: " + text(arg.frage, 500) : "");
     const bloecke = await Promise.all(dran.map(async (v, i) => {
       // Der TikTok-Auflöser erlaubt nur eine Anfrage pro Sekunde
@@ -1259,7 +1263,7 @@ authM.onAuthStateChanged(auth, zeige);
     }));
     const gemerkt = await kanaeleMerken(a, name, neu).catch(() => false);
     const gesehen = videos.filter((v) => fertig(v) || (neu[v.id] || {}).z).length;
-    return stand(gesehen) + " " + FREMD + (gemerkt ? "" : " Achtung: Stand nicht gespeichert.") + "\n\n" + bloecke.join("\n\n") + "\n\n" + (videos.length > gesehen ? "Noch " + (videos.length - gesehen) + " offen: denselben Aufruf wiederholen." : "Kanal vollständig gesehen.");
+    return stand(gesehen) + " " + FREMD + (gemerkt ? "" : " Achtung: Stand nicht gespeichert.") + "\n\n" + bloecke.join("\n\n") + "\n\n" + (videos.length > gesehen || !ganz ? "Noch " + (ganz ? videos.length - gesehen : "weitere") + " offen: denselben Aufruf wiederholen." : "Kanal vollständig gesehen.");
   }
   async function videoAnsehen(arg, ende, a) {
     const k = env("GEMINI_API_KEY");
