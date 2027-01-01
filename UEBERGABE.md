@@ -108,6 +108,7 @@ Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole)
 - Erinnern: Sobald GitHub Actions wieder läuft, Secrets im Repo fabianch24/kraftbuch neu eintragen (kraftbuch.yml, rundmail.yml, uebungsvideo.yml).
 
 ## Tokens sparen (gilt in jeder Sitzung)
+- Geheimnisse in den Repos suchen: `python3 -I werkzeug/geheimnis_pruefen.py` (gitleaks, ganze Geschichte aller 4 Repos, meldet nur Neues). Läuft wöchentlich mit der GitHub-Projekte-Runde.
 - Nur lesen, was die Aufgabe braucht: lange Dateien erst mit `grep -n '^## '` gliedern, dann Abschnitte mit `sed -n`. Änderungsprotokolle nur oben (`head`) oder per `grep`.
 - Nie lesen: gebaute Dateien (website/, index.html, fragen/, material.mjs, projekt.mjs), firebase/-SDK, wissen/*.txt, Bilder.
 - Testausgaben gefiltert (`| tail -20`, `grep -i -E 'fehler|fail'`); fehlgeschlagene Tests einzeln wiederholen statt der ganzen Reihe.
