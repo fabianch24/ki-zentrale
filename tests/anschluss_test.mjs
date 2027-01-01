@@ -22,6 +22,12 @@ let dazwischen = null, konflikte = 0, stand = 0, firestore = null, modellAufrufe
 const antwortJson = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
 const holen = async (url, opt = {}) => {
   url = String(url);
+  // Ganzer TikTok-Kanal: Profilseite, Videoliste in zwei Seiten, Auflöser, eigenes Firestore-Dokument
+  if (url === "https://www.tiktok.com/@testkanal") return new Response('<script>{"secUid":"MS4wLjABAAAAtesttesttesttest","videoCount":5}</script>');
+  if (url.startsWith("https://www.tiktok.com/api/creator/item_list/")) { const v = (n) => ({ id: "700000" + n, createTime: 1798000000 + n * 1000, desc: "Tipp " + n, video: { duration: 30 }, stats: { playCount: n * 10 } }); const erste = Number(new URL(url).searchParams.get("cursor")) > 1798000003000; return antwortJson(erste ? { itemList: [v(4), v(3)], hasMorePrevious: true } : { itemList: [v(2), v(1)], hasMorePrevious: false }); }
+  if (url.includes("tikwm.com") && url.includes("testkanal")) return antwortJson({ data: { play: "https://beispiel.test/v.mp4" } });
+  if (globalThis.__kanal && url.includes("/v1beta/files/")) return antwortJson({ state: "ACTIVE", uri: "u", mimeType: "video/mp4" });
+  if (url.includes("/daten/kanaele")) { if (opt.method === "PATCH") { globalThis.__kanaele = { ...JSON.parse(opt.body), updateTime: "2027-01-01T00:00:00Z" }; return antwortJson({}); } return globalThis.__kanaele ? antwortJson(globalThis.__kanaele) : antwortJson({}, 404); }
   if (url.includes("generativelanguage.googleapis.com/upload/v1beta/files") && !url.includes("upload_id")) return new Response("{}", { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=abc" } });
   if (url.includes("upload_id=abc")) return antwortJson({ file: { name: "files/abc123", expirationTime: "2026-12-15T00:00:00Z" } });
   if (url === "https://beispiel.test/bild.png") return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
@@ -191,6 +197,14 @@ ok(!fl.isError && /Antwort von/.test(fl.content[0].text) && /Ersatz: Gemini Flas
 ok(!vzz.isError && /Antwort von Gemini/.test(vzz.content[0].text) && /flash-lite/.test(vzz.content[0].text), "video_ansehen: Flash zu langsam, automatisch Flash-Lite");
 const vt = await ruf("video_ansehen", { url: "https://www.tiktok.com/@x/video/1" });
 ok(!vt.isError && /TikTok-Video nicht auflösbar/.test(vt.content[0].text), "video_ansehen: TikTok ohne Auflösung meldet klar, was zu tun ist");
+globalThis.__kanal = true;
+const k1 = await ruf("video_ansehen", { url: "https://www.tiktok.com/@testkanal?_r=1", anzahl: 3 });
+ok(!k1.isError && /4 Videos abrufbar \(Profil zählt 5\), davon 3 gesehen/.test(k1.content[0].text) && /video\/7000004/.test(k1.content[0].text) && /Antwort von Gemini/.test(k1.content[0].text) && /Noch 1 offen/.test(k1.content[0].text), "video_ansehen: Kanal-Link listet alle Seiten und sieht die neuesten an");
+const k2 = await ruf("video_ansehen", { url: "@testkanal" });
+ok(!k2.isError && /video\/7000001/.test(k2.content[0].text) && !/video\/7000004/.test(k2.content[0].text) && /vollständig gesehen/.test(k2.content[0].text), "video_ansehen: Gesehenes wird übersprungen");
+const k3 = await ruf("video_ansehen", { url: "@testkanal", liste: true });
+ok((k3.content[0].text.match(/^✓ /gm) || []).length === 4 && /Antwort von Gemini/.test(k3.content[0].text), "video_ansehen: Kanal-Liste mit gemerkten Kurzfassungen");
+globalThis.__kanal = false;
 const ig = await ruf("video_ansehen", { url: "https://www.instagram.com/reel/OHNE12345/?x=1" });
 ok(!ig.isError && /Instagram-Video nicht abrufbar/.test(ig.content[0].text) && /Nichts über den Inhalt raten/.test(ig.content[0].text), "video_ansehen: Reel ohne Video wird klar gemeldet, nicht geraten");
 const vl = await ruf("video_ansehen", { url: "http://localhost/x.mp4" });
