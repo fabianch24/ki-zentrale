@@ -17,6 +17,7 @@ Fabians einziger Claude-Connector (MCP): https://fabians-ki-zentrale.netlify.app
 Die KI-Zentrale wird seine „eigene KI“, eine Kommandozentrale (Head-Konsole), in der alles verknüpft ist. Er will Aufträge dort statt im Claude-Chat schreiben, und sie finden ihren Weg zu Claude, Codex (mit eigenem Abo, kein OpenAI-Key) oder Gemini. Er wünscht sich „etwas Cooles“ daraus: KI-Treffpunkt mit gemeinsamem Gedächtnis, Aufgaben und Übergaben zwischen Claude und Codex, Diskussionsrunde Claude/Gemini. Lokales Claude Code am PC nur da einbinden, wo sinnvoll: als weiterer Teilnehmer (Konsolen-Aufträge abholen, gemeinsames Gedächtnis).
 
 ## Stand
+- **01.01.2027 (Fabian):** `video_ansehen` nimmt ganze TikTok-Kanäle (Link oder `@name`): Liste ohne Anmeldung wie bei yt-dlp, je Aufruf bis 5 neue Videos, Kurzfassungen in `daten/kanaele`, Gesehenes wird übersprungen. Fällt TikTok oder der Auflöser tikwm.com aus, sagt das Werkzeug es.
 - **30.12.2026:** falsche Werkzeug-Beschreibungen berichtigt (`gedaechtnis_weg` stärkt Wege und löscht nichts; Hilfeseite, Doku-Suche mit Sideout).
 - **30.12.2026:** `unimail_fristen` lässt Sätze weg, deren Daten alle vor dem Tag der Mail liegen („Bewerbung vom 01.10.“).
 - **30.12.2026:** Aktivität in der Konsole nennt die Werkzeuge in Alltagssprache (`AKT_NAMEN` in konsole/seite.js; neues Werkzeug dort eintragen, der Test verlangt es).
