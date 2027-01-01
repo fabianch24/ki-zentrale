@@ -16,6 +16,7 @@ Ausführliche Anleitungen (MIT, 18 Stück, Stand three.js r188): github.com/Clou
 - Licht: Hemisphere plus eine Richtungssonne mit weichem Schatten; `toneMapping = ACESFilmicToneMapping`; für Glanz eine Umgebung (RoomEnvironment).
 - Kamera mit Absicht: 35 bis 50 Grad Sichtwinkel, feste schöne Blickwinkel als Knöpfe, sanfte Fahrten.
 - Bewegung mit Beschleunigen und Abbremsen, Ausholen vor der Aktion; Flugbahnen als echte Parabel.
+- „Sieht besser aus“ reicht nie als Auftrag: Effekte beim Namen nennen und einzeln einbauen, nach jedem ein Bild (HDRI-Himmel, PBR-Texturen, Normal-Mapping, weiche Schatten, planare Spiegelung, volumetrischer Nebel, HDR-Bloom, ACES-Tonemapping, instanziertes Gras, GPU-Partikel). Am Handy jeweils prüfen, ob die Bildrate es trägt.
 
 ## Handy
 `setPixelRatio(Math.min(devicePixelRatio, 2))`, gleiche Dinge instanzieren, unbewegte Schatten einfrieren, `renderer.info.render.calls` beobachten, nur zeichnen, wenn sich etwas ändert. Ohne WebGL eine verständliche Meldung.
