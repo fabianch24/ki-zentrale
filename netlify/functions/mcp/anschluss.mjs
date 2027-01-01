@@ -1240,6 +1240,8 @@ authM.onAuthStateChanged(auth, zeige);
     const bloecke = await Promise.all(dran.map(async (v, i) => {
       // Der TikTok-Auflöser erlaubt nur eine Anfrage pro Sekunde
       await new Promise((ok) => setTimeout(ok, i * 1100));
+      // Bilder-Posts haben keine Länge: es gibt kein Video, nur die Beschreibung
+      if (!v.dauer) { neu[v.id] = { z: "(Bilder-Post, nicht angesehen) " + v.titel, t: tag(v) }; return kopf(v) + "\n(Bilder-Post: nur die Beschreibung)"; }
       const d = (alt[v.id] || {}).d;
       let t = "";
       try { t = String(await videoAnsehen({ ...(d ? { datei: d } : { url: link(v) }), schnell: true, frage, max_tokens: 900 }, ende - 2500)); } catch (e) { t = "Fehler: " + meldung(e); }
@@ -1295,7 +1297,10 @@ authM.onAuthStateChanged(auth, zeige);
     let tiktokUrl = "";
     if (!datei && !yt && /^https?:\/\/(?:[\w-]+\.)?tiktok\.com\//i.test(String(arg.url || "").trim())) {
       try {
-        const aufl = await (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
+        const frag = async () => (await holen("https://www.tikwm.com/api/?url=" + encodeURIComponent(String(arg.url).trim()), { signal: AbortSignal.timeout(8000) })).json();
+        let aufl = await frag();
+        // Der Auflöser erlaubt nur eine Anfrage pro Sekunde (bei Kanälen kommen mehrere kurz nacheinander)
+        for (let i = 0; i < 2 && aufl && /limit/i.test(String(aufl.msg || "")) && jetzt() < ende - 12000; i++) { await new Promise((ok) => setTimeout(ok, 1300 + i * 900)); aufl = await frag(); }
         tiktokUrl = (aufl && aufl.data && (aufl.data.play || aufl.data.wmplay)) || ""; titelInfo = String((aufl && aufl.data && aufl.data.title) || "").slice(0, 500); coverUrl = String((aufl && aufl.data && (aufl.data.origin_cover || aufl.data.cover)) || "");
       } catch (e) { /* unten Hinweis */ }
       if (!/^https:\/\//.test(tiktokUrl)) return "TikTok-Video nicht auflösbar (der Auflöser war nicht erreichbar oder das Video ist privat). Bitte die MP4-Datei unter einer öffentlichen https-Adresse bereitstellen oder den Inhalt beschreiben.";
