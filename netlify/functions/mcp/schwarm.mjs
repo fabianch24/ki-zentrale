@@ -39,7 +39,7 @@ export async function schwarm({ I, aufgabe, material = "", ende, jetzt }) {
   // Das erste Modell bekommt nur gut die Hälfte der Zeit: ist es zu langsam, antwortet noch ein schnelles, statt dass der Teil ausfällt.
   const frag = async (liste, system, user, bis, max = 1500, nichtFamilie = null) => {
     const anfrage = { system, nachrichten: [{ rolle: "user", text: user }], max, temperatur: 0.2 };
-    try { return await I.rolle(liste, anfrage, { ende: jetzt() + Math.max(3500, (bis - jetzt()) * 0.55), wer: "besitzer", nichtFamilie }); }
+    try { return await I.rolle(liste, anfrage, { ende: Math.min(bis, jetzt() + Math.max(3500, (bis - jetzt()) * 0.55)), wer: "besitzer", nichtFamilie }); }
     catch (e) {
       if ((e instanceof Fehler && e.code === "keinmodell") || bis - jetzt() < 2000) throw e;
       return I.rolle(I.ROLLEN.schnell, anfrage, { ende: bis, wer: "besitzer", ohne: liste.slice(0, 1) });
@@ -76,7 +76,7 @@ export async function schwarm({ I, aufgabe, material = "", ende, jetzt }) {
     const familie = I.MODELLE[fertig.get(da[0].nr).id] ? I.MODELLE[fertig.get(da[0].nr).id].familie : null;
     try {
       const r = await frag(I.ROLLEN.stark, PRUEFEN, "Aufgabe:\n" + aufgabe + "\n\nTeilergebnisse:\n" + roh.slice(0, 20000) + stoff.slice(0, 20000), ende, 2500, familie);
-      antwort = r.text.trim(); pruefer = name(I, r.id);
+      antwort = r.text.trim().replace(/^(## Ergebnis\s*)+/, "## Ergebnis\n"); pruefer = name(I, r.id);
     } catch (e) { antwort = "(Nicht geprüft und nicht zusammengeführt: Das Prüfmodell hat nicht rechtzeitig geantwortet. Teilergebnisse:)\n\n" + roh; }
   }
   const zeilen = plan.teile.map((t) => { const f = fertig.get(t.nr); return t.nr + ". " + t.titel + " (" + t.art + ") → " + (f && f.text ? name(I, f.id) : "nicht erledigt" + (f ? ": " + f.fehler : ", keine Zeit mehr")) + (t.nach.length ? ", nach " + t.nach.join("+") : ""); });
