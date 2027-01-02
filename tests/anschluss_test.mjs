@@ -159,7 +159,7 @@ ok((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).status =
   ok(r4.error ? r4.error.code === -32602 : true, "Argumente als Text: kein Absturz");
 }
 const liste = await (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-ok(liste.result.tools.length === 45 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 45 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
+ok(liste.result.tools.length === 46 && liste.result.tools.find((w) => w.name === "kontext").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "lagebericht").annotations.readOnlyHint === true && liste.result.tools.find((w) => w.name === "meldungen_lesen").annotations.readOnlyHint === true && liste.result.tools.every((w) => w.inputSchema && w.inputSchema.type === "object" && w.description) && liste.result.tools.find((w) => w.name === "repo_aendern").annotations.destructiveHint === true && liste.result.tools.find((w) => w.name === "repo_lesen").annotations.readOnlyHint === true, "tools/list: 46 Werkzeuge mit Schema (ab 5.50 mit repo_suchen und lagebericht), Schreiben als solches markiert");
 const vorl = await (await mcp({ jsonrpc: "2.0", id: 3, method: "prompts/list" })).json();
 ok(vorl.result.prompts.some((x) => x.name === "tagesstart") && vorl.result.prompts.length >= 5, "prompts/list: Vorlagen vorhanden");
 const vg = await (await mcp({ jsonrpc: "2.0", id: 4, method: "prompts/get", params: { name: "abgabe", arguments: { fach: "Sb1" } } })).json();
@@ -179,6 +179,8 @@ const rlm = await ruf("repo_lesen", { pfade: ["src/app/10-kern.js", "src/app/10-
 ok(!rlm.isError && /2 Dateien/.test(rlm.content[0].text) && /Ausgelagert/.test(rlm.content[0].text), "repo_lesen mit pfade und frage: mehrere Dateien in einem Aufruf");
 const ulf = await ruf("unterlagen_lesen", { name: "Aufgabe 4", frage: "Was ist verlangt?" });
 ok(!ulf.isError && /Ausgelagert an ein kostenloses Modell/.test(ulf.content[0].text), "unterlagen_lesen mit frage: ausgelagert");
+const sw = await ruf("ki_schwarm", { aufgabe: "Erkläre Graphem und Phonem mit Beispielen." });
+ok(!sw.isError && /Team:\n1\./.test(sw.content[0].text) && /Geprüft und zusammengeführt/.test(sw.content[0].text), "ki_schwarm: verteilt, prüft, führt zusammen");
 const fu = await ruf("ki_frage", { aufgabe: 'werkzeug ki_modelle {}' });
 ok(!fu.isError && /gemini-lite/.test(fu.content[0].text), "ki_frage: Umweg 'werkzeug <name> {json}' ruft ein anderes Werkzeug");
 const fx = await ruf("ki_frage", { aufgabe: "werkzeug gibtsnicht {}" });
