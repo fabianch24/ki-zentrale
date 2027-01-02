@@ -26,4 +26,7 @@ ok(r.rufe.at(-1).o.nichtFamilie === "a" && /## Ergebnis/.test(r.text) && /Tests 
 r = await lauf({ teilAus: true }); ok(/2\. Tests \(code\) → nicht erledigt: ausfall/.test(r.text) && /## Ergebnis/.test(r.text), "ein Teil fällt aus, Rest läuft");
 r = await lauf({ pruefAus: true }); ok(/Nicht geprüft/.test(r.text) && /E-C/.test(r.text), "Prüfer fällt aus: Teilergebnisse kommen trotzdem");
 r = await lauf({ plan: "kaputt" }); ok(/Ganze Aufgabe/.test(r.text), "ohne Plan: ein Teil");
+{ let versuch = 0; const I = { MODELLE: { a: { name: "A", familie: "a" } }, ROLLEN: Object.fromEntries(["schnell", "code", "stark", "deutsch", "pruefer", "allgemein"].map((k) => [k, ["a"]])),
+  rolle: async (l, q) => { if (/Du verteilst/.test(q.system)) return { text: '{"teile":[{"auftrag":"x"}]}', id: "a" }; if (/Erledige nur/.test(q.system) && versuch++ === 0) throw new Error("zu langsam"); return { text: "gut", id: "a" }; } };
+  ok(/1\. Teil 1 \(analyse\) → A/.test(await schwarm({ I, aufgabe: "x", ende: Date.now() + 24000, jetzt: () => Date.now() })), "langsames erstes Modell: Ersatz übernimmt"); }
 console.log("schwarm: " + n + " Prüfungen ok");

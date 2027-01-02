@@ -36,12 +36,19 @@ const tokens = (s) => Math.round(String(s || "").length / 4);
 const name = (I, id) => (I.MODELLE[id] ? I.MODELLE[id].name : id);
 
 export async function schwarm({ I, aufgabe, material = "", ende, jetzt }) {
-  const frag = (liste, system, user, bis, max = 1500, extra = {}) =>
-    I.rolle(liste, { system, nachrichten: [{ rolle: "user", text: user }], max, temperatur: 0.2, ...extra }, { ende: bis, wer: "besitzer" });
+  // Das erste Modell bekommt nur gut die Hälfte der Zeit: ist es zu langsam, antwortet noch ein schnelles, statt dass der Teil ausfällt.
+  const frag = async (liste, system, user, bis, max = 1500, nichtFamilie = null) => {
+    const anfrage = { system, nachrichten: [{ rolle: "user", text: user }], max, temperatur: 0.2 };
+    try { return await I.rolle(liste, anfrage, { ende: jetzt() + Math.max(3500, (bis - jetzt()) * 0.55), wer: "besitzer", nichtFamilie }); }
+    catch (e) {
+      if ((e instanceof Fehler && e.code === "keinmodell") || bis - jetzt() < 2000) throw e;
+      return I.rolle(I.ROLLEN.schnell, anfrage, { ende: bis, wer: "besitzer", ohne: liste.slice(0, 1) });
+    }
+  };
   const stoff = material ? "\n\nMaterial:\n" + material : "";
   // 1. Aufteilen
   let plan = null;
-  try { plan = planLesen((await frag(I.ROLLEN.schnell, PLANER, "Aufgabe:\n" + aufgabe + (material ? "\n\nMaterial liegt dem Team vor (Anfang):\n" + material.slice(0, 3000) : ""), Math.min(ende, jetzt() + 7000), 900)).text); }
+  try { plan = planLesen((await frag(I.ROLLEN.schnell, PLANER, "Aufgabe:\n" + aufgabe + (material ? "\n\nMaterial liegt dem Team vor (Anfang):\n" + material.slice(0, 3000) : ""), Math.min(ende, jetzt() + 6000), 900)).text); }
   catch (e) { if (e instanceof Fehler && e.code === "keinmodell") throw e; }
   if (!plan) plan = { teile: [{ nr: 1, titel: "Ganze Aufgabe", art: "analyse", schwer: true, auftrag: aufgabe, nach: [] }], rest: [] };
   // 2. Verteilen: erst alles Unabhängige gleichzeitig, dann was darauf aufbaut
@@ -62,13 +69,13 @@ export async function schwarm({ I, aufgabe, material = "", ende, jetzt }) {
     welle++;
   }
   const da = plan.teile.filter((t) => fertig.get(t.nr) && fertig.get(t.nr).text);
-  if (plan.teile.length && !da.length) throw new Fehler(502, "ausfall");
+  if (plan.teile.length && !da.length) throw new Error("Kein Teil wurde fertig (" + [...new Set([...fertig.values()].map((f) => f.fehler))].join(", ") + "). Aufgabe kleiner stellen oder weniger Material mitgeben.");
   // 3. Prüfen und zusammenführen, möglichst durch eine andere Modellfamilie
   let antwort = "", pruefer = "", roh = da.map((t) => "### Teil " + t.nr + ": " + t.titel + "\n" + fertig.get(t.nr).text).join("\n\n");
   if (da.length) {
     const familie = I.MODELLE[fertig.get(da[0].nr).id] ? I.MODELLE[fertig.get(da[0].nr).id].familie : null;
     try {
-      const r = await I.rolle(I.ROLLEN.stark, { system: PRUEFEN, nachrichten: [{ rolle: "user", text: "Aufgabe:\n" + aufgabe + "\n\nTeilergebnisse:\n" + roh.slice(0, 30000) + stoff.slice(0, 30000) }], max: 2500, temperatur: 0.1 }, { ende, wer: "besitzer", nichtFamilie: familie });
+      const r = await frag(I.ROLLEN.stark, PRUEFEN, "Aufgabe:\n" + aufgabe + "\n\nTeilergebnisse:\n" + roh.slice(0, 20000) + stoff.slice(0, 20000), ende, 2500, familie);
       antwort = r.text.trim(); pruefer = name(I, r.id);
     } catch (e) { antwort = "(Nicht geprüft und nicht zusammengeführt: Das Prüfmodell hat nicht rechtzeitig geantwortet. Teilergebnisse:)\n\n" + roh; }
   }
